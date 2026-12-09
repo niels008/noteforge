@@ -9,6 +9,23 @@ cargo test --workspace      # 27 tests
 cargo run -p noteforge-cli  # laptop and phone edit one note offline, then sync
 ```
 
+## Desktop app
+
+The app is Tauri 2 with a Vite front end in `crates/app/src-ui`. Needs Rust, Node 22+ and the Tauri CLI
+(`cargo install tauri-cli --version "^2" --locked`).
+
+```
+cd crates/app
+npm install
+cargo tauri dev     # starts Vite and the app with hot reload
+npm test            # front-end unit tests (Markdown renderer, including XSS cases)
+npm run build       # required once before `cargo test --workspace` on a fresh clone:
+                    # Tauri embeds dist/ at compile time
+```
+
+Notes are stored in SQLite under the OS app-data directory (`notes.db`). They are not encrypted at rest
+yet; rely on full-disk encryption (FileVault, BitLocker, LUKS) until the encryption milestone.
+
 ## Layout
 
 | Path | What it holds |

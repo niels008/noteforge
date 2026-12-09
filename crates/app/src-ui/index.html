@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Noteforge</title>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -16,6 +16,7 @@
   </aside>
   <main id="editor" hidden>
     <div class="bar">
+      <button id="back" title="Back to notes" aria-label="Back to notes">&larr;</button>
       <input id="title" type="text" placeholder="Title" aria-label="Title" autocomplete="off">
       <button id="pin" title="Pin to top" aria-pressed="false">Pin</button>
       <button id="mode" title="Toggle preview (Ctrl/Cmd+E)">Preview</button>
@@ -29,7 +30,6 @@
     <p>No note selected</p>
     <button id="new-empty">Create a note</button>
   </div>
-  <script src="markdown.js"></script>
-  <script src="app.js"></script>
+  <script type="module" src="./app.js"></script>
 </body>
 </html>

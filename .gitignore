@@ -1,4 +1,6 @@
 /target
 Cargo.lock.bak
 /crates/app/gen
+node_modules/
+/crates/app/dist
 .DS_Store

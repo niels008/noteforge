@@ -1,3 +1,5 @@
+import { render as renderMarkdown, toggleTask } from "./markdown.js";
+
 const { invoke } = window.__TAURI__.core;
 const $ = (id) => document.getElementById(id);
 const els = {
@@ -11,6 +13,13 @@ let previewing = false;
 let saveTimer = null;
 let dirty = false;
 let armTimer = null;
+
+const narrow = window.matchMedia("(max-width: 700px)");
+
+// On small screens the list and the editor are separate screens; this switches between them.
+function showScreen(editor) {
+  document.body.classList.toggle("show-editor", editor);
+}
 
 function setStatus(text, isError = false) {
   els.status.textContent = text;
@@ -73,7 +82,7 @@ function showEditor(show) {
 }
 
 function renderPreview() {
-  els.preview.innerHTML = window.Markdown.render(els.body.value);
+  els.preview.innerHTML = renderMarkdown(els.body.value);
 }
 
 function setPreviewing(on) {
@@ -107,6 +116,7 @@ async function select(id) {
   setPreviewing(false);
   setStatus("");
   showEditor(true);
+  showScreen(true);
   await refreshList();
   if (!note.title && !note.body) els.title.focus();
 }
@@ -155,8 +165,13 @@ async function deleteCurrent() {
   await call("delete_note", { id });
   currentId = null;
   const rest = await call("list_notes", { query: els.search.value });
-  if (rest.length > 0) await select(rest[0].id);
-  else { showEditor(false); await refreshList(); }
+  if (rest.length > 0 && !narrow.matches) await select(rest[0].id);
+  else { showEditor(false); showScreen(false); await refreshList(); }
+}
+
+async function goBack() {
+  await flush();
+  showScreen(false);
 }
 
 // ---- wiring -------------------------------------------------------------------------------------
@@ -166,6 +181,7 @@ els.body.addEventListener("input", scheduleSave);
 els.pin.addEventListener("click", () => { setPinned(!pinned); dirty = true; flush(); });
 els.mode.addEventListener("click", () => setPreviewing(!previewing));
 els.del.addEventListener("click", deleteCurrent);
+$("back").addEventListener("click", goBack);
 $("new").addEventListener("click", newNote);
 $("new-empty").addEventListener("click", newNote);
 
@@ -179,7 +195,7 @@ els.search.addEventListener("input", () => {
 els.preview.addEventListener("change", (e) => {
   const box = e.target;
   if (box.matches('input[type="checkbox"][data-line]')) {
-    els.body.value = window.Markdown.toggleTask(els.body.value, Number(box.dataset.line));
+    els.body.value = toggleTask(els.body.value, Number(box.dataset.line));
     renderPreview();
     scheduleSave();
   }
@@ -200,6 +216,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) flush
 
 (async function init() {
   const notes = await call("list_notes", { query: "" });
-  if (notes.length > 0) await select(notes[0].id);
+  // Wide: open the latest note. Narrow: start on the list so the user picks one.
+  if (notes.length > 0 && !narrow.matches) await select(notes[0].id);
   else { showEditor(false); await refreshList(); }
 })();

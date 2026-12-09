@@ -14,6 +14,8 @@
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 body {
+  /* Keep content clear of notches and system bars on phones (needs viewport-fit=cover). */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   display: flex; background: var(--bg); color: var(--text);
   font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
@@ -68,3 +70,21 @@ button.danger.armed { background: var(--danger); color: var(--accent-text); bord
 #preview li.done { color: var(--muted); text-decoration: line-through; }
 #preview a { color: var(--accent); cursor: default; text-decoration: underline; }
 #preview hr { border: none; border-top: 1px solid var(--border); margin: 1.2em 0; }
+
+/* ---- small screens: the list and the editor become two screens ---------------------------------- */
+#back { display: none; }
+@media (max-width: 700px) {
+  #sidebar { width: 100%; min-width: 0; border-right: none; }
+  body.show-editor #sidebar { display: none; }
+  body:not(.show-editor) #editor, body:not(.show-editor) #empty { display: none; }
+  #back { display: inline-block; }
+  .bar { flex-wrap: wrap; }
+  #title { flex-basis: 100%; order: 1; }
+  #status { position: static; padding: 4px 14px; text-align: right; }
+}
+/* Fingers need bigger targets than pointers. */
+@media (pointer: coarse) {
+  button { min-height: 44px; min-width: 44px; }
+  #search { min-height: 44px; }
+  #list li { padding: 12px 10px; }
+}
