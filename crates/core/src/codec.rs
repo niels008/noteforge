@@ -1,13 +1,29 @@
 //! Compact binary encoding of a document [`Body`].
 //!
-//! Layout: one kind byte, then length-prefixed (u32 little-endian) UTF-8 strings. Optional strings
-//! carry a presence byte; sets carry an element count. Decoding never trusts lengths: every read is
-//! bounds-checked and nothing is pre-allocated from an untrusted count.
+//! Layout: a header, one kind byte, then length-prefixed (u32 little-endian) UTF-8 strings. Optional
+//! strings carry a presence byte; sets carry an element count. Decoding never trusts lengths: every
+//! read is bounds-checked and nothing is pre-allocated from an untrusted count.
+//!
+//! # Versions
+//!
+//! - **v1 (legacy, no header):** the payload starts directly with the kind byte (1, 2 or 3). Still
+//!   decoded so data written before versioning keeps working. Never written any more.
+//! - **v2+:** the payload starts with [`MARKER`] (`0`, which was never a valid kind), then a version
+//!   byte, then the kind byte and fields.
+//!
+//! To change the layout: bump [`FORMAT_VERSION`], keep decoding every older version, and add a test
+//! that decodes golden bytes of the old version. An unknown (newer) version is rejected with
+//! [`CodecError::UnsupportedVersion`] rather than guessed at.
 
 use std::collections::BTreeSet;
 use std::fmt;
 
 use crate::model::{Body, Book, Note, Tag};
+
+/// First byte of every payload written by this version of the codec (legacy payloads start with a kind).
+const MARKER: u8 = 0;
+/// Layout version written by [`encode_body`].
+pub const FORMAT_VERSION: u8 = 2;
 
 const KIND_NOTE: u8 = 1;
 const KIND_BOOK: u8 = 2;
@@ -18,6 +34,8 @@ pub enum CodecError {
     Truncated,
     BadUtf8,
     BadKind(u8),
+    /// Written by a newer version of the app than this one understands.
+    UnsupportedVersion(u8),
     TrailingBytes,
 }
 
@@ -27,6 +45,9 @@ impl fmt::Display for CodecError {
             CodecError::Truncated => write!(f, "payload ended unexpectedly"),
             CodecError::BadUtf8 => write!(f, "payload contains invalid UTF-8"),
             CodecError::BadKind(k) => write!(f, "unknown document kind {k}"),
+            CodecError::UnsupportedVersion(v) => {
+                write!(f, "document format version {v} is newer than this app supports")
+            }
             CodecError::TrailingBytes => write!(f, "unexpected bytes after document"),
         }
     }
@@ -119,6 +140,8 @@ impl<'a> Reader<'a> {
 
 pub fn encode_body(body: &Body) -> Vec<u8> {
     let mut w = Writer(Vec::new());
+    w.u8(MARKER);
+    w.u8(FORMAT_VERSION);
     match body {
         Body::Note(n) => {
             w.u8(KIND_NOTE);
@@ -144,7 +167,14 @@ pub fn encode_body(body: &Body) -> Vec<u8> {
 
 pub fn decode_body(bytes: &[u8]) -> Result<Body, CodecError> {
     let mut r = Reader { buf: bytes, pos: 0 };
-    let body = match r.u8()? {
+    let kind = match r.u8()? {
+        MARKER => match r.u8()? {
+            FORMAT_VERSION => r.u8()?,
+            other => return Err(CodecError::UnsupportedVersion(other)),
+        },
+        legacy_kind => legacy_kind, // v1: no header, the first byte is the kind
+    };
+    let body = match kind {
         KIND_NOTE => Body::Note(Note {
             book: r.opt()?,
             title: r.str()?,
@@ -201,6 +231,51 @@ mod tests {
         for body in bodies {
             assert_eq!(decode_body(&encode_body(&body)).unwrap(), body);
         }
+    }
+
+    #[test]
+    fn new_payloads_carry_a_version_header() {
+        let bytes = encode_body(&Body::Tag(Tag::default()));
+        assert_eq!(&bytes[..3], &[MARKER, FORMAT_VERSION, KIND_TAG]);
+    }
+
+    #[test]
+    fn legacy_v1_payloads_still_decode() {
+        // Golden bytes from before versioning: kind, then fields, no header.
+        let tag = [KIND_TAG, 2, 0, 0, 0, b'h', b'i', 0];
+        assert_eq!(
+            decode_body(&tag).unwrap(),
+            Body::Tag(Tag { name: "hi".into(), color: None })
+        );
+        let note = [
+            KIND_NOTE, 0, // no book
+            1, 0, 0, 0, b'T', // title "T"
+            1, 0, 0, 0, b'B', // body "B"
+            0, 0, 0, 0, // no tags
+            1, // pinned
+        ];
+        assert_eq!(
+            decode_body(&note).unwrap(),
+            Body::Note(Note {
+                book: None,
+                title: "T".into(),
+                body: "B".into(),
+                tags: BTreeSet::new(),
+                pinned: true,
+            })
+        );
+    }
+
+    #[test]
+    fn newer_versions_are_rejected_explicitly() {
+        let future = [MARKER, FORMAT_VERSION + 1, KIND_TAG, 0, 0, 0, 0, 0];
+        assert_eq!(
+            decode_body(&future),
+            Err(CodecError::UnsupportedVersion(FORMAT_VERSION + 1))
+        );
+        // Version 0 and 1 never existed with a header.
+        assert_eq!(decode_body(&[MARKER, 0]), Err(CodecError::UnsupportedVersion(0)));
+        assert_eq!(decode_body(&[MARKER, 1]), Err(CodecError::UnsupportedVersion(1)));
     }
 
     #[test]
