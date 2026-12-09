@@ -1,0 +1,13 @@
+[package]
+name = "noteforge-cli"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Demo binary that simulates two devices syncing notes offline"
+
+[[bin]]
+name = "noteforge"
+path = "src/main.rs"
+
+[dependencies]
+noteforge-core = { path = "../core" }

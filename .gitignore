@@ -1,0 +1,4 @@
+/target
+Cargo.lock.bak
+/crates/app/gen
+.DS_Store

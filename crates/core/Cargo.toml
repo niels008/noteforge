@@ -1,0 +1,8 @@
+[package]
+name = "noteforge-core"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Local-first note store core: data model, version vectors, sync and conflict handling (std only)"
+
+[dependencies]

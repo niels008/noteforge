@@ -1,0 +1,73 @@
+# noteforge
+
+A Rust core for a local-first, offline-capable Markdown note app. This first milestone is the part
+that is hardest to get right and easiest to test: the document model and device-to-device sync with
+deterministic conflict handling. It uses only the standard library.
+
+```
+cargo test --workspace      # 27 tests
+cargo run -p noteforge-cli  # laptop and phone edit one note offline, then sync
+```
+
+## Layout
+
+| Path | What it holds |
+|---|---|
+| `crates/core/src/version.rs` | Version vectors: tell "newer" from "concurrent" |
+| `crates/core/src/clock.rs` | Hybrid logical clock stamps; injectable time source for tests |
+| `crates/core/src/model.rs` | `Note`, `Book`, `Tag`, `Doc`, and the `Envelope` peers exchange |
+| `crates/core/src/codec.rs` | Binary encoding of a document body, hardened against hostile input |
+| `crates/core/src/replica.rs` | One device's database: change feed, pull sync, conflict resolution |
+| `crates/core/tests/replica.rs` | Two-device scenarios and a 3-replica randomized convergence test |
+| `crates/cli` | Demo binary |
+
+## How sync works
+
+- Every write bumps the writing device's counter in the document's version vector and takes a stamp
+  from the device's hybrid logical clock.
+- A replica pulls everything a peer changed after a checkpoint and applies each envelope:
+  equal or older is ignored, newer replaces, and concurrent is a conflict.
+- A conflict keeps the edit with the larger stamp. For notes, the losing text is preserved as a
+  separate note whose id and content depend only on the loser, so every device that resolves the
+  conflict independently creates the same copy and they converge without coordination.
+- A later delete beats an earlier concurrent edit (the edit survives as a copy); a later edit beats
+  an earlier delete (the note comes back). Deleting blanks the content so deleted text does not
+  linger in tombstones.
+- Clocks may disagree: causal order always wins over wall time because devices fold in every stamp
+  they see.
+
+The tests check convergence, that each note ends as its latest write, that a losing edit is kept at
+most once, idempotent re-sync, clock skew, and corrupt payloads. Four deliberately injected bugs
+(always keep local, replica-dependent copy ids, ignoring seen stamps, keeping text in tombstones) are
+each caught by at least one test.
+
+## Seams for the next milestones
+
+`Envelope` is what travels; `Peer` is what a replica pulls from. Both are the boundaries to build on:
+
+1. **Persistence.** Extract a store trait from `Replica` and implement it with SQLite (`rusqlite`):
+   documents, change feed, checkpoints, and an FTS5 table with the trigram tokenizer for search.
+   Persist the id counter too, because ids are currently `kind:device-counter`.
+2. **End-to-end encryption.** Seal `Envelope.payload` with an AEAD (`aes-gcm` or
+   `chacha20poly1305`). Use a random data key wrapped by a key derived from the password with
+   `argon2`, and bind the header (id, version vector, stamp, deleted flag) as associated data so a
+   server cannot swap payloads between documents. The header stays readable so a server can relay
+   changes; that metadata exposure must be documented to users.
+3. **Server.** An `axum` service that stores and relays envelopes by a server-side sequence number,
+   plus a client type implementing `Peer`. Treat the server as untrusted for content. If hosted in
+   the EU, only ciphertext and minimal metadata should be stored (AVG/GDPR data minimisation).
+4. **Local API and agents.** An `axum` server on loopback with a random token, and an MCP server
+   (`rmcp`) in the same process.
+5. **App shell.** Tauri 2 with CodeMirror 6 for the editor and `comrak` for Markdown rendering.
+
+## Known limits
+
+- Everything is in memory; there is no persistence, networking, encryption, or UI yet.
+- Conflicts are resolved per note, not per line. In the demo, a checklist item added on one device
+  ends up in a conflict copy instead of being merged. Line-level merging needs the common ancestor's
+  text, which this model does not keep yet.
+- Version vectors grow with the number of devices and tombstones are never pruned.
+- Device names must be unique and stable; two devices sharing a name would corrupt causality.
+- Only the standard library could be used while building this, so the crates named above were not
+  compiled against; treat their usage as the plan, not as verified code.
+- Never put real personal data (BSN, salary, bank details, health data) in test fixtures or logs.

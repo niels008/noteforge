@@ -1,0 +1,15 @@
+[package]
+name = "noteforge-app"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Noteforge desktop app (Tauri)"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+noteforge-core = { path = "../core" }
+noteforge-store = { path = "../store" }
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }

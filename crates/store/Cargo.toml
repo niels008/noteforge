@@ -1,0 +1,10 @@
+[package]
+name = "noteforge-store"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "SQLite persistence for a noteforge Replica"
+
+[dependencies]
+noteforge-core = { path = "../core" }
+rusqlite = { version = "0.32", features = ["bundled"] }
