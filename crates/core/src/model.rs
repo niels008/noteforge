@@ -9,6 +9,34 @@ use crate::version::VersionVector;
 /// Document ids are prefixed by kind, e.g. `note:laptop-3`.
 pub type DocId = String;
 
+/// Where a note sits on the planning board. `None` means the note is not on the board.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Status {
+    #[default]
+    None,
+    Backlog,
+    Todo,
+    Doing,
+    Done,
+}
+
+impl Status {
+    pub fn to_u8(self) -> u8 {
+        self as u8
+    }
+
+    pub fn from_u8(v: u8) -> Option<Status> {
+        Some(match v {
+            0 => Status::None,
+            1 => Status::Backlog,
+            2 => Status::Todo,
+            3 => Status::Doing,
+            4 => Status::Done,
+            _ => return None,
+        })
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Note {
     pub book: Option<DocId>,
@@ -17,6 +45,65 @@ pub struct Note {
     pub body: String,
     pub tags: BTreeSet<DocId>,
     pub pinned: bool,
+    pub status: Status,
+    /// In the trash: hidden everywhere until restored or deleted for good.
+    pub trashed: bool,
+}
+
+/// Where a task is in its life. `Done` is the checked state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TaskStatus {
+    #[default]
+    Todo,
+    Doing,
+    Waiting,
+    Done,
+}
+
+impl TaskStatus {
+    pub fn to_u8(self) -> u8 {
+        self as u8
+    }
+
+    pub fn from_u8(v: u8) -> Option<TaskStatus> {
+        Some(match v {
+            0 => TaskStatus::Todo,
+            1 => TaskStatus::Doing,
+            2 => TaskStatus::Waiting,
+            3 => TaskStatus::Done,
+            _ => return None,
+        })
+    }
+}
+
+/// A to-do. Dates are calendar dates (`YYYY-MM-DD`) and times are wall-clock (`HH:MM`) with no time
+/// zone, so a task due "Friday 9:00" stays that on every device. Format is checked by the app layer.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Task {
+    pub title: String,
+    /// Markdown description.
+    pub notes: String,
+    pub status: TaskStatus,
+    /// 0 none, 1 low, 2 medium, 3 high.
+    pub priority: u8,
+    pub due: Option<String>,
+    pub time: Option<String>,
+    /// Set for a subtask.
+    pub parent: Option<DocId>,
+    pub book: Option<DocId>,
+    pub tags: BTreeSet<DocId>,
+}
+
+/// A calendar event. Without `start` it lasts all day.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Event {
+    pub title: String,
+    pub notes: String,
+    pub date: String,
+    pub start: Option<String>,
+    pub end: Option<String>,
+    pub book: Option<DocId>,
+    pub tags: BTreeSet<DocId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -36,6 +123,8 @@ pub enum Body {
     Note(Note),
     Book(Book),
     Tag(Tag),
+    Task(Task),
+    Event(Event),
 }
 
 impl Body {
@@ -45,6 +134,8 @@ impl Body {
             Body::Note(_) => Body::Note(Note::default()),
             Body::Book(_) => Body::Book(Book::default()),
             Body::Tag(_) => Body::Tag(Tag::default()),
+            Body::Task(_) => Body::Task(Task::default()),
+            Body::Event(_) => Body::Event(Event::default()),
         }
     }
 }

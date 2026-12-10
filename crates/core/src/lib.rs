@@ -14,6 +14,6 @@ pub mod replica;
 pub mod version;
 
 pub use clock::{Clock, ManualTime, Stamp, SystemTimeSource, TimeSource};
-pub use model::{Body, Book, Doc, DocId, Envelope, Note, Tag};
+pub use model::{Body, Book, Doc, DocId, Envelope, Event, Note, Status, Tag, Task, TaskStatus};
 pub use replica::{sync, ApplyOutcome, ChangeBatch, Error, Peer, Replica, SyncReport};
 pub use version::{Causality, VersionVector};

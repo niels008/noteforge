@@ -1,22 +1,34 @@
 // Hide the console window on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod index;
+mod mcp;
+mod mcp_server;
+mod samples;
 mod service;
+mod tutorial;
+mod vault;
 
-use std::sync::Mutex;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 
-use service::{NoteSummary, NoteView, Notes};
-use tauri::{Manager, State};
+use service::{EventInput, EventView, Filter, GraphView, LinkRef, NoteSummary, NoteView, Notes, Sidebar, TaskInput, TaskView, VaultInfo};
+use tauri::{Emitter, Manager, State};
 
-type Shared<'a> = State<'a, Mutex<Notes>>;
+type Shared<'a> = State<'a, Arc<Mutex<Notes>>>;
 
 fn lock<'a>(state: &'a Shared) -> Result<std::sync::MutexGuard<'a, Notes>, String> {
     state.lock().map_err(|_| "internal state is unavailable".to_string())
 }
 
 #[tauri::command]
-fn list_notes(state: Shared, query: Option<String>) -> Result<Vec<NoteSummary>, String> {
-    Ok(lock(&state)?.list(query.as_deref()))
+fn list_notes(state: Shared, filter: Option<Filter>, query: Option<String>) -> Result<Vec<NoteSummary>, String> {
+    Ok(lock(&state)?.list(&filter.unwrap_or_default(), query.as_deref()))
+}
+
+#[tauri::command]
+fn sidebar(state: Shared) -> Result<Sidebar, String> {
+    Ok(lock(&state)?.sidebar())
 }
 
 #[tauri::command]
@@ -25,12 +37,87 @@ fn get_note(state: Shared, id: String) -> Result<NoteView, String> {
 }
 
 #[tauri::command]
-fn create_note(state: Shared) -> Result<NoteView, String> {
-    lock(&state)?.create()
+fn create_note(state: Shared, book: Option<String>, tag: Option<String>, status: Option<String>) -> Result<NoteView, String> {
+    lock(&state)?.create(book.as_deref(), tag.as_deref(), status.as_deref())
 }
 
 #[tauri::command]
-fn update_note(state: Shared, id: String, title: String, body: String, pinned: bool) -> Result<(), String> {
+fn add_sample_notes(state: Shared) -> Result<usize, String> {
+    lock(&state)?.add_sample_notes()
+}
+
+#[tauri::command]
+fn remove_sample_notes(state: Shared) -> Result<usize, String> {
+    lock(&state)?.remove_sample_notes()
+}
+
+#[tauri::command]
+fn trash_note(state: Shared, id: String) -> Result<(), String> {
+    lock(&state)?.trash(&id)
+}
+
+#[tauri::command]
+fn restore_note(state: Shared, id: String) -> Result<String, String> {
+    lock(&state)?.restore(&id)
+}
+
+#[tauri::command]
+fn empty_trash(state: Shared) -> Result<usize, String> {
+    lock(&state)?.empty_trash()
+}
+
+#[tauri::command]
+fn set_note_status(state: Shared, id: String, status: String) -> Result<(), String> {
+    lock(&state)?.set_status(&id, &status)
+}
+
+#[tauri::command]
+fn set_note_book(state: Shared, id: String, book: Option<String>) -> Result<String, String> {
+    lock(&state)?.set_book(&id, book.as_deref())
+}
+
+#[tauri::command]
+fn set_note_tags(state: Shared, id: String, tags: Vec<String>) -> Result<(), String> {
+    lock(&state)?.set_note_tags(&id, tags)
+}
+
+#[tauri::command]
+fn create_book(state: Shared, name: String, parent: Option<String>) -> Result<String, String> {
+    lock(&state)?.create_book(&name, parent.as_deref())
+}
+
+#[tauri::command]
+fn rename_book(state: Shared, id: String, name: String) -> Result<(), String> {
+    lock(&state)?.rename_book(&id, &name)
+}
+
+#[tauri::command]
+fn delete_book(state: Shared, id: String) -> Result<(), String> {
+    lock(&state)?.delete_book(&id)
+}
+
+#[tauri::command]
+fn create_tag(state: Shared, name: String) -> Result<String, String> {
+    lock(&state)?.create_tag(&name)
+}
+
+#[tauri::command]
+fn rename_tag(state: Shared, id: String, name: String) -> Result<(), String> {
+    lock(&state)?.rename_tag(&id, &name)
+}
+
+#[tauri::command]
+fn set_tag_color(state: Shared, id: String, color: Option<String>) -> Result<(), String> {
+    lock(&state)?.set_tag_color(&id, color.as_deref())
+}
+
+#[tauri::command]
+fn delete_tag(state: Shared, id: String) -> Result<(), String> {
+    lock(&state)?.delete_tag(&id)
+}
+
+#[tauri::command]
+fn update_note(state: Shared, id: String, title: String, body: String, pinned: bool) -> Result<String, String> {
     lock(&state)?.update(&id, &title, &body, pinned)
 }
 
@@ -39,17 +126,218 @@ fn delete_note(state: Shared, id: String) -> Result<(), String> {
     lock(&state)?.delete(&id)
 }
 
+#[tauri::command]
+fn list_tasks(state: Shared) -> Result<Vec<TaskView>, String> {
+    Ok(lock(&state)?.list_tasks())
+}
+
+#[tauri::command]
+fn create_task(state: Shared, input: TaskInput) -> Result<String, String> {
+    lock(&state)?.create_task(input)
+}
+
+#[tauri::command]
+fn update_task(state: Shared, id: String, input: TaskInput) -> Result<(), String> {
+    lock(&state)?.update_task(&id, input)
+}
+
+#[tauri::command]
+fn delete_task(state: Shared, id: String) -> Result<(), String> {
+    lock(&state)?.delete_task(&id)
+}
+
+#[tauri::command]
+fn list_events(state: Shared) -> Result<Vec<EventView>, String> {
+    Ok(lock(&state)?.list_events())
+}
+
+#[tauri::command]
+fn create_event(state: Shared, input: EventInput) -> Result<String, String> {
+    lock(&state)?.create_event(input)
+}
+
+#[tauri::command]
+fn update_event(state: Shared, id: String, input: EventInput) -> Result<(), String> {
+    lock(&state)?.update_event(&id, input)
+}
+
+#[tauri::command]
+fn delete_event(state: Shared, id: String) -> Result<(), String> {
+    lock(&state)?.delete_event(&id)
+}
+
+#[tauri::command]
+fn vault_info(state: Shared) -> Result<VaultInfo, String> {
+    Ok(lock(&state)?.vault_info())
+}
+
+#[tauri::command]
+fn set_vault(state: Shared, path: String) -> Result<VaultInfo, String> {
+    lock(&state)?.set_vault(&path)
+}
+
+/// Picks up edits made by other programs. The UI calls this when the window regains focus.
+#[tauri::command]
+fn refresh_vault(state: Shared) -> Result<bool, String> {
+    lock(&state)?.refresh()
+}
+
+#[tauri::command]
+fn resolve_link(state: Shared, target: String) -> Result<Option<String>, String> {
+    Ok(lock(&state)?.resolve_link(&target))
+}
+
+#[tauri::command]
+fn note_names(state: Shared) -> Result<Vec<LinkRef>, String> {
+    Ok(lock(&state)?.note_names())
+}
+
+#[tauri::command]
+fn graph(state: Shared) -> Result<GraphView, String> {
+    Ok(lock(&state)?.graph())
+}
+
+/// An embedded attachment as a `data:` URL, so the page never needs file access of its own.
+#[tauri::command]
+fn attachment_url(state: Shared, target: String) -> Result<String, String> {
+    let (mime, bytes) = lock(&state)?.attachment(&target)?;
+    Ok(format!("data:{mime};base64,{}", service::base64(&bytes)))
+}
+
+/// Saves a pasted or dropped image into the vault and returns the name to embed.
+#[tauri::command]
+fn add_image(state: Shared, name: String, data: String) -> Result<String, String> {
+    lock(&state)?.add_image(&name, &data)
+}
+
+// ---- MCP server (lets an AI assistant such as Claude use the app) ----------------------------------------
+
+struct Mcp {
+    dir: PathBuf,
+    cfg: Arc<Mutex<mcp_server::Config>>,
+    running: Mutex<Option<mcp_server::Running>>,
+    notes: Arc<Mutex<Notes>>,
+    on_change: Arc<dyn Fn() + Send + Sync>,
+}
+
+#[derive(serde::Serialize)]
+struct McpStatus {
+    enabled: bool,
+    allow_write: bool,
+    running: bool,
+    port: u16,
+    url: String,
+    token_set: bool,
+    audit_log: String,
+}
+
+impl Mcp {
+    fn status(&self) -> McpStatus {
+        let c = self.cfg.lock().map(|c| c.clone()).unwrap_or_default();
+        McpStatus {
+            enabled: c.enabled,
+            allow_write: c.allow_write,
+            running: self.running.lock().map(|r| r.is_some()).unwrap_or(false),
+            port: c.port,
+            url: format!("http://127.0.0.1:{}/mcp", c.port),
+            token_set: !c.token_hash.is_empty(),
+            audit_log: mcp_server::audit_path(&self.dir).to_string_lossy().to_string(),
+        }
+    }
+
+    fn stop(&self) {
+        if let Some(r) = self.running.lock().ok().and_then(|mut r| r.take()) {
+            r.stop();
+        }
+    }
+
+    fn start(&self) -> Result<(), String> {
+        self.stop();
+        let running = mcp_server::start(self.cfg.clone(), self.notes.clone(), self.dir.clone(), self.on_change.clone())?;
+        *self.running.lock().map_err(|_| "internal state is unavailable")? = Some(running);
+        Ok(())
+    }
+
+    fn save(&self) -> Result<(), String> {
+        self.cfg.lock().map_err(|_| "internal state is unavailable".to_string())?.save(&self.dir)
+    }
+}
+
+#[tauri::command]
+fn mcp_status(mcp: State<Mcp>) -> McpStatus {
+    mcp.status()
+}
+
+/// Switches the server on or off and read-only or read-write. Off and read-only are the defaults.
+#[tauri::command]
+fn mcp_set(mcp: State<Mcp>, enabled: Option<bool>, allow_write: Option<bool>) -> Result<McpStatus, String> {
+    {
+        let mut c = mcp.cfg.lock().map_err(|_| "internal state is unavailable")?;
+        if enabled == Some(true) && c.token_hash.is_empty() {
+            return Err("create an access token first".to_string());
+        }
+        if let Some(e) = enabled {
+            c.enabled = e;
+        }
+        if let Some(w) = allow_write {
+            c.allow_write = w;
+        }
+    }
+    let want = mcp.cfg.lock().map_err(|_| "internal state is unavailable")?.enabled;
+    if want {
+        if mcp.status().running {
+            // already listening: the new write setting is read on every request
+        } else if let Err(e) = mcp.start() {
+            if let Ok(mut c) = mcp.cfg.lock() {
+                c.enabled = false;
+            }
+            mcp.save()?;
+            return Err(e);
+        }
+    } else {
+        mcp.stop();
+    }
+    mcp.save()?;
+    Ok(mcp.status())
+}
+
+/// Creates a new access token and returns it. This is the only time it is ever shown: only a hash is
+/// kept. Any earlier token stops working at once.
+#[tauri::command]
+fn mcp_new_token(mcp: State<Mcp>) -> Result<String, String> {
+    let token = mcp_server::new_token()?;
+    mcp.cfg.lock().map_err(|_| "internal state is unavailable")?.token_hash = mcp_server::hash_token(&token);
+    mcp.save()?;
+    Ok(token)
+}
+
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
-            let notes = Notes::open(dir.join("notes.db"))?;
-            app.manage(Mutex::new(notes));
+            let notes = Arc::new(Mutex::new(Notes::open(dir.join("notes.db"))?));
+            app.manage(notes.clone());
+            // Tell the window to reload when an assistant changed something.
+            let handle = app.handle().clone();
+            let on_change: Arc<dyn Fn() + Send + Sync> = Arc::new(move || { let _ = handle.emit("data-changed", ()); });
+            let cfg = mcp_server::Config::load(&dir);
+            let autostart = cfg.enabled && !cfg.token_hash.is_empty();
+            let mcp = Mcp { dir, cfg: Arc::new(Mutex::new(cfg)), running: Mutex::new(None), notes, on_change };
+            if autostart {
+                if let Err(e) = mcp.start() {
+                    eprintln!("MCP server not started: {e}");
+                }
+            }
+            app.manage(mcp);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            list_notes, get_note, create_note, update_note, delete_note
+            list_notes, sidebar, get_note, create_note, update_note, delete_note, set_note_book, set_note_tags, set_note_status, trash_note, restore_note, empty_trash,
+            list_tasks, create_task, update_task, delete_task, list_events, create_event, update_event, delete_event,
+            create_book, rename_book, delete_book, create_tag, rename_tag, set_tag_color, delete_tag,
+            vault_info, add_sample_notes, remove_sample_notes, set_vault, refresh_vault, resolve_link, note_names, graph, attachment_url, add_image,
+            mcp_status, mcp_set, mcp_new_token
         ])
         .run(tauri::generate_context!())
         .expect("failed to start Noteforge");

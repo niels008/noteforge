@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -7,29 +7,54 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <aside id="sidebar">
-    <div class="side-head">
-      <input id="search" type="search" placeholder="Search notes" aria-label="Search notes" autocomplete="off">
-      <button id="new" title="New note (Ctrl/Cmd+N)" aria-label="New note">+</button>
+  <header id="topbar" data-tauri-drag-region>
+    <div class="tb-left">
+      <button id="tb-side" class="round" title="Toggle sidebar" aria-label="Toggle sidebar">◧</button>
+      <button id="tb-back" class="round" title="Back" aria-label="Back" disabled>‹</button>
+      <button id="tb-fwd" class="round" title="Forward" aria-label="Forward" disabled>›</button>
     </div>
-    <ul id="list" aria-label="Notes"></ul>
-  </aside>
-  <main id="editor" hidden>
-    <div class="bar">
-      <button id="back" title="Back to notes" aria-label="Back to notes">&larr;</button>
-      <input id="title" type="text" placeholder="Title" aria-label="Title" autocomplete="off">
-      <button id="pin" title="Pin to top" aria-pressed="false">Pin</button>
-      <button id="mode" title="Toggle preview (Ctrl/Cmd+E)">Preview</button>
-      <button id="delete" class="danger">Delete</button>
+    <button id="searchbar" class="searchbar" title="Search, or create anything (Ctrl/Cmd+K)">
+      <span class="s-ico">⌕</span><span class="s-text">Search, or create anything…</span><kbd>⌘K</kbd>
+    </button>
+    <div class="tb-right">
+      <button id="tb-new" class="round" title="New task (Ctrl/Cmd+N)" aria-label="New task">＋</button>
+      <button id="tb-rail" class="round" title="Toggle side panel" aria-label="Toggle side panel">◨</button>
     </div>
-    <textarea id="body" placeholder="Write in Markdown…" aria-label="Note body" spellcheck="true"></textarea>
-    <div id="preview" hidden></div>
-    <div id="status" role="status"></div>
-  </main>
-  <div id="empty">
-    <p>No note selected</p>
-    <button id="new-empty">Create a note</button>
+  </header>
+
+  <div id="frame">
+    <aside id="sidebar" aria-label="Navigation">
+      <nav id="nav"></nav>
+      <div class="side-foot"><button id="settings" class="round small" title="Settings" aria-label="Settings">⚙</button></div>
+    </aside>
+    <main id="page" class="card"></main>
+    <aside id="rail" class="card rail" aria-label="Side panel"></aside>
   </div>
+
+  <div id="status" role="status"></div>
+
+  <dialog id="palette" aria-label="Search or create">
+    <div class="pal-input-wrap">
+      <div id="pal-hl" aria-hidden="true"></div>
+      <input id="pal-input" type="text" placeholder="Search, or create anything…" aria-label="Search or create" autocomplete="off" spellcheck="false">
+    </div>
+    <ul id="pal-list" role="listbox"></ul>
+    <div class="pal-hint">Try: <code>new event tomorrow 10:00 Design meeting</code> · <code>call Anna friday 16:00 #work !high</code></div>
+  </dialog>
+
+  <dialog id="dlg">
+    <form method="dialog" id="dlg-form">
+      <h3 id="dlg-title"></h3>
+      <p id="dlg-text"></p>
+      <input id="dlg-input" type="text" autocomplete="off" maxlength="300">
+      <div class="dlg-actions">
+        <button value="cancel" id="dlg-cancel" type="button" class="pill-btn">Cancel</button>
+        <button value="ok" id="dlg-ok" class="pill-btn solid">OK</button>
+      </div>
+    </form>
+  </dialog>
+
+  <datalist id="tag-options"></datalist>
   <script type="module" src="./app.js"></script>
 </body>
 </html>

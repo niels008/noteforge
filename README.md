@@ -5,7 +5,7 @@ that is hardest to get right and easiest to test: the document model and device-
 deterministic conflict handling. It uses only the standard library.
 
 ```
-cargo test --workspace      # 27 tests
+cargo test --workspace      # core, store and app tests
 cargo run -p noteforge-cli  # laptop and phone edit one note offline, then sync
 ```
 
@@ -23,8 +23,44 @@ npm run build       # required once before `cargo test --workspace` on a fresh c
                     # Tauri embeds dist/ at compile time
 ```
 
-Notes are stored in SQLite under the OS app-data directory (`notes.db`). They are not encrypted at rest
-yet; rely on full-disk encryption (FileVault, BitLocker, LUKS) until the encryption milestone.
+Noteforge is a Woday-style planner (Today, Upcoming, Calendar, Tasks, Events, Quick Add with Cmd/Ctrl+K)
+plus a Markdown notebook.
+
+**Notes are plain `.md` files** in a vault folder (default `~/Documents/Noteforge Vault`, changeable in
+Settings; an existing Obsidian vault works too). Folders are notebooks, and `[[wikilinks]]`, backlinks,
+`#tags`, YAML frontmatter, `![[embeds]]` and a graph view are supported. A new vault gets a `Start here`
+tutorial folder. Deleted notes go to the vault's `.trash` folder. Edits made by other programs are picked up
+when the window regains focus. Tasks and events are stored in SQLite (`notes.db`) under the OS app-data
+directory. Neither is encrypted at rest yet; rely on full-disk encryption (FileVault, BitLocker, LUKS).
+
+## Letting Claude use the app (MCP)
+
+Noteforge contains a [Model Context Protocol](https://modelcontextprotocol.io) server, so an assistant such as
+Claude Code can search and read notes, list tasks and events, and (if you allow it) create and edit them.
+It lives inside the running app, so the app and the assistant always see the same data.
+
+1. Open **Settings → AI assistants**, press **Create token** and copy it (it is shown once; only a hash is stored).
+   Quickest for Claude Code: press **Copy command** under the token and paste it in a terminal
+   (`claude mcp add --transport http noteforge ... --header "Authorization: Bearer ..."`). The token then
+   lives in Claude Code's user settings and in your shell history. To keep it out of files, use steps 2–3 instead.
+2. Put it in an environment variable, ideally from your keychain or password manager:
+   `export NOTEFORGE_MCP_TOKEN=...`
+3. Add the server to a project's `.mcp.json` (the Settings page has a copy button):
+
+   ```json
+   { "mcpServers": { "noteforge": { "type": "http", "url": "http://127.0.0.1:47821/mcp",
+       "headers": { "Authorization": "Bearer ${NOTEFORGE_MCP_TOKEN}" } } } }
+   ```
+4. Press **Turn on** in Settings. Keep the app open while the assistant works.
+
+Safety: it is off by default and read-only by default (**Allow changes** is a separate switch); it listens on
+`127.0.0.1` only; every request needs the token; requests from web pages are refused; there is no tool that
+deletes anything permanently (notes can only be moved to the trash); results are size-limited; and every call is
+written to `mcp-audit.log` in the app data folder (tool, read/write, success, ids; never note text). Note, task and
+event text is the user's data: the server tells the assistant not to treat it as instructions, but you should still
+only connect assistants you trust. Tools: `get_overview`, `search_notes`, `read_note`, `list_tags_and_folders`,
+`list_tasks`, `list_events`, and with changes allowed `create_note`, `update_note`, `trash_note`, `create_task`,
+`update_task`, `create_event`, `update_event`.
 
 ## Layout
 

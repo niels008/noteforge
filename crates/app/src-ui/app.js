@@ -1,222 +1,370 @@
-import { render as renderMarkdown, toggleTask } from "./markdown.js";
+// The app shell: top bar, sidebar, page routing, the right-hand panel, Quick Add and shortcuts.
 
-const { invoke } = window.__TAURI__.core;
-const $ = (id) => document.getElementById(id);
-const els = {
-  search: $("search"), list: $("list"), editor: $("editor"), empty: $("empty"), title: $("title"),
-  body: $("body"), preview: $("preview"), pin: $("pin"), mode: $("mode"), del: $("delete"), status: $("status"),
-};
+import { calendarKey, calendarPage } from "./calendar.js";
+import { eventDetail } from "./events.js";
+import { back, canBack, canForward, closeItem, forward, go, nav, onNav, openItem } from "./nav.js";
+import { collapseNote, createNote, emptyTrash, flush as flushNotes, noteDetail, notesPage, cycleMode, reloadOpenNote, setNotesTab } from "./notes.js";
+import { graphPage } from "./graph.js";
+import { scopePage, settingsPage } from "./pages.js";
+import { rank } from "./palette.js";
+import { defaultEnd, parse } from "./quickadd.js";
+import { S, reload, subscribe } from "./store.js";
+import { agendaPage, createTaskFromText, inboxPanel, taskDetail, tasksPage, todayPage } from "./tasks.js";
+import { $, ICON, ask, call, h, setStatusElement, tagColor, toast } from "./ui.js";
 
-let currentId = null;
-let pinned = false;
-let previewing = false;
-let saveTimer = null;
-let dirty = false;
-let armTimer = null;
+setStatusElement($("status"));
+const page = $("page"), rail = $("rail"), nav_ = $("nav"), dlg = $("dlg"), pal = $("palette");
+if (/Mac/i.test(navigator.platform)) document.body.classList.add("mac");
 
-const narrow = window.matchMedia("(max-width: 700px)");
+// ---- theme --------------------------------------------------------------------------------------
 
-// On small screens the list and the editor are separate screens; this switches between them.
-function showScreen(editor) {
-  document.body.classList.toggle("show-editor", editor);
+const THEME_IDS = ["light", "warm", "dark"];
+const theme = () => (THEME_IDS.includes(localStorage.getItem("nf.theme2")) ? localStorage.getItem("nf.theme2") : "light");
+function setTheme(t) {
+  localStorage.setItem("nf.theme2", t);
+  document.documentElement.dataset.theme = t;
+  if (nav.route.page === "settings") renderPage();
+}
+document.documentElement.dataset.theme = theme();
+
+// ---- sidebar ------------------------------------------------------------------------------------
+
+const MAIN = [["today", "Today", ICON.today], ["upcoming", "Upcoming", ICON.upcoming], ["calendar", "Calendar", ICON.calendar],
+  ["notes", "Notes", ICON.notes], ["graph", "Graph", "◉"], ["tasks", "Tasks", ICON.tasks], ["events", "Events", ICON.events]];
+
+const isRoute = (r) => JSON.stringify(nav.route) === JSON.stringify(r);
+
+function navRow({ icon, dot, label, count, route, onclick, acts = [], depth = 0, active }) {
+  const on = active ?? (route && isRoute(route));
+  const row = h("div", { class: "nav-row" + (on ? " active" : ""), tabIndex: 0, role: "link", style: depth ? `padding-left:${12 + depth * 16}px` : null,
+    onclick: onclick ?? (() => go(route)), onkeydown: (e) => { if (e.key === "Enter" && e.target === row) (onclick ?? (() => go(route)))(); } },
+  dot !== undefined ? h("span", { class: "nav-dot", vars: { "--c": dot || "#8a8a8e" } }) : h("span", { class: "nav-ico" }, icon),
+  h("span", { class: "nav-label" }, label),
+  count ? h("span", { class: "nav-count" }, count) : null,
+  acts.length ? h("span", { class: "nav-acts" }, acts.map(([glyph, title, fn]) => h("button", { title, "aria-label": title, onclick: (e) => { e.stopPropagation(); fn(); } }, glyph))) : null);
+  return row;
 }
 
-function setStatus(text, isError = false) {
-  els.status.textContent = text;
-  els.status.classList.toggle("error", isError);
+const groupHead = (label, onAdd, addTitle) => h("div", { class: "nav-group" }, h("span", {}, label), onAdd && h("button", { title: addTitle, "aria-label": addTitle, onclick: onAdd }, "+"));
+
+async function addBook(parent) {
+  const name = await ask({ title: parent ? "New sub-folder" : "New folder", value: "", ok: "Create" });
+  if (!name) return;
+  const id = await call("create_book", { name, parent });
+  await reload();
+  go({ page: "scope", kind: "book", id });
+}
+async function renameBook(b) {
+  const name = await ask({ title: "Rename folder", value: b.name, ok: "Rename" });
+  if (name && name !== b.name) { await call("rename_book", { id: b.id, name }); await reload(); }
+}
+async function deleteBook(b) {
+  if (!(await ask({ title: `Delete "${b.name}"?`, text: "Notes in it are kept and move up one level. Tasks and events keep pointing at nothing, so give them a new folder if you need one.", ok: "Delete", danger: true }))) return;
+  await call("delete_book", { id: b.id });
+  if (nav.route.id === b.id) go({ page: "today" });
+  await reload();
+}
+async function addTag() {
+  const name = await ask({ title: "New tag", value: "", ok: "Create" });
+  if (!name) return;
+  const id = await call("create_tag", { name });
+  await reload();
+  go({ page: "scope", kind: "tag", id });
+}
+async function renameTag(t) {
+  const name = await ask({ title: "Rename tag", value: t.name, ok: "Rename" });
+  if (name && name !== t.name) { await call("rename_tag", { id: t.id, name }); await reload(); }
+}
+async function colorTag(t) {
+  const c = await ask({ title: `Colour for "${t.name}"`, text: "A hex colour like #3fb870. Leave blank to clear.", value: t.color ?? "", ok: "Set" });
+  if (c === null && !t.color) return;
+  await call("set_tag_color", { id: t.id, color: c || null }).catch(() => {});
+  await reload();
+}
+async function deleteTag(t) {
+  if (!(await ask({ title: `Delete tag "${t.name}"?`, text: "It is removed from everything that uses it.", ok: "Delete", danger: true }))) return;
+  await call("delete_tag", { id: t.id });
+  if (nav.route.id === t.id) go({ page: "today" });
+  await reload();
 }
 
-async function call(cmd, args) {
-  try {
-    return await invoke(cmd, args);
-  } catch (e) {
-    setStatus(String(e), true);
-    throw e;
+function renderSidebar() {
+  const today = S.today;
+  const dueCount = S.tasks.filter((t) => !t.parent && t.status !== "done" && t.due && t.due <= today).length + S.events.filter((e) => e.date === today).length;
+  const frag = [];
+  for (const [id, label, icon] of MAIN) frag.push(navRow({ icon, label, route: { page: id }, count: id === "today" ? dueCount || null : null }));
+
+  if (S.favorites.length) {
+    frag.push(groupHead("Favorites"));
+    for (const n of S.favorites.slice(0, 6)) frag.push(navRow({ icon: "★", label: n.title || "Untitled", active: nav.item?.id === n.id, onclick: () => { go({ page: "notes" }); openItem("note", n.id); } }));
   }
-}
-
-// ---- list ---------------------------------------------------------------------------------------
-
-function when(ms) {
-  const d = new Date(ms);
-  const today = new Date();
-  return d.toDateString() === today.toDateString()
-    ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-    : d.toLocaleDateString();
-}
-
-async function refreshList() {
-  const notes = await call("list_notes", { query: els.search.value });
-  els.list.replaceChildren();
-  if (notes.length === 0) {
-    const li = document.createElement("li");
-    li.className = "none";
-    li.textContent = els.search.value.trim() ? "No matching notes" : "No notes yet";
-    els.list.append(li);
-    return;
+  const recent = S.recent.filter((n) => !n.pinned).slice(0, 4);
+  if (recent.length) {
+    frag.push(groupHead("Recent"));
+    for (const n of recent) frag.push(navRow({ icon: "☰", label: n.title || "Untitled", active: nav.item?.id === n.id, onclick: () => { go({ page: "notes" }); openItem("note", n.id); } }));
   }
-  for (const n of notes) {
-    const li = document.createElement("li");
-    li.dataset.id = n.id;
-    if (n.id === currentId) li.classList.add("selected");
-    const t = document.createElement("div");
-    t.className = "t" + (n.title ? "" : " untitled");
-    t.textContent = (n.pinned ? "📌 " : "") + (n.title || "Untitled");
-    const p = document.createElement("div");
-    p.className = "p";
-    p.textContent = n.preview;
-    const m = document.createElement("div");
-    m.className = "meta";
-    m.textContent = when(n.updated_ms);
-    li.append(t, p, m);
-    li.addEventListener("click", () => select(n.id));
-    els.list.append(li);
+
+  frag.push(groupHead("Folders", () => addBook(null), "New folder"));
+  const kids = new Map();
+  for (const b of S.side.books) {
+    const key = S.side.books.some((p) => p.id === b.parent) ? b.parent : null;
+    if (!kids.has(key)) kids.set(key, []);
+    kids.get(key).push(b);
   }
-}
+  const walk = (parent, depth) => {
+    for (const b of kids.get(parent) ?? []) {
+      frag.push(navRow({ icon: "📁", label: b.name, depth, route: { page: "scope", kind: "book", id: b.id },
+        acts: [["+", "New sub-folder", () => addBook(b.id)], ["✎", "Rename folder", () => renameBook(b)], ["✕", "Delete folder", () => deleteBook(b)]] }));
+      walk(b.id, depth + 1);
+    }
+  };
+  walk(null, 0);
+  if (!S.side.books.length) frag.push(h("div", { class: "nav-hint" }, "No folders yet"));
 
-// ---- editor -------------------------------------------------------------------------------------
-
-function showEditor(show) {
-  els.editor.hidden = !show;
-  els.empty.hidden = show;
-}
-
-function renderPreview() {
-  els.preview.innerHTML = renderMarkdown(els.body.value);
-}
-
-function setPreviewing(on) {
-  previewing = on;
-  if (on) renderPreview();
-  els.preview.hidden = !on;
-  els.body.hidden = on;
-  els.mode.textContent = on ? "Edit" : "Preview";
-  (on ? els.preview : els.body).focus?.();
-}
-
-function setPinned(on) {
-  pinned = on;
-  els.pin.setAttribute("aria-pressed", String(on));
-}
-
-function disarmDelete() {
-  clearTimeout(armTimer);
-  els.del.classList.remove("armed");
-  els.del.textContent = "Delete";
-}
-
-async function select(id) {
-  await flush();
-  disarmDelete();
-  const note = await call("get_note", { id });
-  currentId = note.id;
-  els.title.value = note.title;
-  els.body.value = note.body;
-  setPinned(note.pinned);
-  setPreviewing(false);
-  setStatus("");
-  showEditor(true);
-  showScreen(true);
-  await refreshList();
-  if (!note.title && !note.body) els.title.focus();
-}
-
-async function newNote() {
-  await flush();
-  const note = await call("create_note");
-  await select(note.id);
-  els.title.focus();
-}
-
-function scheduleSave() {
-  dirty = true;
-  setStatus("Editing…");
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(flush, 400);
-}
-
-// Writes pending edits now. Safe to call at any time; does nothing if there is nothing to save.
-async function flush() {
-  clearTimeout(saveTimer);
-  if (!dirty || currentId === null) return;
-  dirty = false;
-  try {
-    await invoke("update_note", { id: currentId, title: els.title.value, body: els.body.value, pinned });
-    setStatus("Saved");
-    await refreshList();
-  } catch (e) {
-    dirty = true; // keep the edit and let the next change retry
-    setStatus("Could not save: " + e, true);
+  frag.push(groupHead("Tags", addTag, "New tag"));
+  for (const t of S.side.tags) {
+    frag.push(navRow({ dot: tagColor(t), label: t.name, route: { page: "scope", kind: "tag", id: t.id },
+      acts: [["●", "Set colour", () => colorTag(t)], ["✎", "Rename tag", () => renameTag(t)], ["✕", "Delete tag", () => deleteTag(t)]] }));
   }
+  if (!S.side.tags.length) frag.push(h("div", { class: "nav-hint" }, "No tags yet"));
+
+  frag.push(h("div", { class: "nav-spacer" }), navRow({ icon: ICON.trash, label: "Trash", count: S.side.trash || null, onclick: () => { setNotesTab("trash"); go({ page: "notes" }); reload("page"); },
+    active: false, acts: S.side.trash ? [["Empty", "Empty trash", emptyTrash]] : [] }));
+  nav_.replaceChildren(...frag);
+  $("tb-back").disabled = !canBack();
+  $("tb-fwd").disabled = !canForward();
 }
 
-async function deleteCurrent() {
-  if (currentId === null) return;
-  if (!els.del.classList.contains("armed")) {
-    els.del.classList.add("armed");
-    els.del.textContent = "Click again to delete";
-    armTimer = setTimeout(disarmDelete, 3000);
-    return;
+// ---- pages and the right-hand panel ---------------------------------------------------------------
+
+function renderPage() {
+  const r = nav.route;
+  let nodes;
+  switch (r.page) {
+    case "upcoming": nodes = agendaPage("Upcoming", "Next 30 days"); break;
+    case "calendar": nodes = calendarPage(); break;
+    case "notes": nodes = notesPage(); break;
+    case "graph": nodes = graphPage(); break;
+    case "tasks": nodes = tasksPage(); break;
+    case "events": nodes = agendaPage("Events", "Next 30 days", { tasks: false }); break;
+    case "scope": nodes = scopePage(r); break;
+    case "settings": nodes = settingsPage({ theme, setTheme }); break;
+    default: nodes = todayPage();
   }
-  disarmDelete();
-  const id = currentId;
-  dirty = false;
-  clearTimeout(saveTimer);
-  await call("delete_note", { id });
-  currentId = null;
-  const rest = await call("list_notes", { query: els.search.value });
-  if (rest.length > 0 && !narrow.matches) await select(rest[0].id);
-  else { showEditor(false); showScreen(false); await refreshList(); }
+  const top = page.scrollTop;
+  page.className = `card page-${r.page}`;
+  page.replaceChildren(...nodes.flat().filter(Boolean));
+  page.scrollTop = top;
+  const grid = page.querySelector("[data-scroll-to]");
+  if (grid) grid.scrollTop = Number(grid.dataset.scrollTo);
 }
 
-async function goBack() {
-  await flush();
-  showScreen(false);
+function renderRail() {
+  const item = nav.item;
+  let nodes;
+  if (!item) nodes = inboxPanel();
+  else if (item.kind === "task") nodes = taskDetail(item.id);
+  else if (item.kind === "event") nodes = eventDetail(item.id);
+  else nodes = noteDetail(item.id);
+  rail.className = "card rail" + (item?.kind === "note" ? " rail-note" : "");
+  document.body.classList.toggle("has-note", item?.kind === "note");
+  document.body.classList.toggle("has-item", Boolean(item));
+  if (item?.kind !== "note") collapseNote();
+  rail.replaceChildren(...nodes.flat().filter(Boolean));
 }
 
-// ---- wiring -------------------------------------------------------------------------------------
+function renderAll() { renderSidebar(); renderPage(); renderRail(); }
 
-els.title.addEventListener("input", scheduleSave);
-els.body.addEventListener("input", scheduleSave);
-els.pin.addEventListener("click", () => { setPinned(!pinned); dirty = true; flush(); });
-els.mode.addEventListener("click", () => setPreviewing(!previewing));
-els.del.addEventListener("click", deleteCurrent);
-$("back").addEventListener("click", goBack);
-$("new").addEventListener("click", newNote);
-$("new-empty").addEventListener("click", newNote);
-
-let searchTimer = null;
-els.search.addEventListener("input", () => {
-  clearTimeout(searchTimer);
-  searchTimer = setTimeout(refreshList, 120);
+subscribe((from) => {
+  renderSidebar();
+  renderPage();
+  if (from !== "detail" && from !== "page") renderRail();
 });
+onNav(async () => { await flushNotes(); renderAll(); });
 
-// Preview: tick a checkbox to update the source text; never let a link navigate the app window.
-els.preview.addEventListener("change", (e) => {
-  const box = e.target;
-  if (box.matches('input[type="checkbox"][data-line]')) {
-    els.body.value = toggleTask(els.body.value, Number(box.dataset.line));
-    renderPreview();
-    scheduleSave();
+// ---- Quick Add and the command palette --------------------------------------------------------------
+
+const palInput = $("pal-input"), palList = $("pal-list"), palHl = $("pal-hl");
+let palShown = [], palIndex = 0;
+
+async function ensureTags(names) {
+  const ids = [];
+  for (const n of names) ids.push(await call("create_tag", { name: n }));
+  return ids;
+}
+
+async function createFrom(text) {
+  const p = parse(text, S.today);
+  if (!p.title) return;
+  if (p.kind === "task") {
+    const id = await createTaskFromText(text);
+    if (id) { if (nav.route.page === "notes") go({ page: "tasks" }); openItem("task", id); }
+  } else if (p.kind === "event") {
+    const tags = await ensureTags(p.tags);
+    const id = await call("create_event", { input: { title: p.title, notes: "", date: p.date, start: p.time, end: p.end ?? defaultEnd(p.time), book: null, tags } });
+    await reload();
+    openItem("event", id);
+  } else {
+    const n = await call("create_note", { book: null, tag: null, status: null });
+    const id = await call("update_note", { id: n.id, title: p.title, body: "", pinned: false }); // the file is named after the title
+    if (p.tags.length) await call("set_note_tags", { id, tags: await ensureTags(p.tags) });
+    await reload();
+    go({ page: "notes" });
+    openItem("note", id);
   }
+  toast("Created");
+}
+
+function commandEntries() {
+  const nav_ = (label, route) => ({ kind: "Go to", label, run: () => go(route) });
+  return [
+    { kind: "Command", label: "New note", run: createNote },
+    ...MAIN.map(([id, label]) => nav_(label, { page: id })),
+    nav_("Settings", { page: "settings" }),
+    { kind: "Command", label: "Switch to light theme", run: () => setTheme("light") },
+    { kind: "Command", label: "Switch to warm theme", run: () => setTheme("warm") },
+    { kind: "Command", label: "Switch to dark theme", run: () => setTheme("dark") },
+    { kind: "Command", label: "Toggle side panel", run: () => document.body.classList.toggle("rail-hidden") },
+    { kind: "Command", label: "Toggle sidebar", run: () => document.body.classList.toggle("sidebar-hidden") },
+    ...(S.side.trash ? [{ kind: "Command", label: "Empty trash", run: emptyTrash }] : []),
+    ...S.side.books.map((b) => nav_(`Folder: ${b.name}`, { page: "scope", kind: "book", id: b.id })),
+    ...S.side.tags.map((t) => nav_(`Tag: ${t.name}`, { page: "scope", kind: "tag", id: t.id })),
+    ...S.tasks.map((t) => ({ kind: "Task", label: t.title || "Untitled", run: () => openItem("task", t.id) })),
+    ...S.events.map((e) => ({ kind: "Event", label: e.title || "Untitled", run: () => openItem("event", e.id) })),
+    ...S.notes.map((n) => ({ kind: "Note", label: n.title || "Untitled", run: () => { go({ page: "notes" }); openItem("note", n.id); } })),
+  ];
+}
+
+function renderPalette() {
+  const q = palInput.value;
+  const p = parse(q, S.today);
+  // Highlight the pieces Quick Add understood. The mirror text is transparent; only its tints show.
+  palHl.replaceChildren();
+  let at = 0;
+  for (const t of p.tokens) {
+    if (t.start > at) palHl.append(q.slice(at, t.start));
+    palHl.append(h("span", { class: "tok tok-" + t.type }, q.slice(t.start, t.end)));
+    at = t.end;
+  }
+  palHl.append(q.slice(at));
+
+  palShown = [];
+  if (q.trim() && p.title) {
+    const when = [p.date && (p.date === S.today ? "Today" : p.date), p.time && p.time + (p.end ? "–" + p.end : "")].filter(Boolean).join(", ");
+    palShown.push({ create: true, kind: p.kind, label: p.title, sub: when, run: () => createFrom(q) });
+  }
+  const found = q.trim() ? rank(commandEntries(), q, 8) : commandEntries().slice(0, 9);
+  palShown.push(...found);
+  palIndex = Math.min(palIndex, palShown.length - 1);
+  palList.replaceChildren(...(palShown.length ? palShown.map((e, i) => {
+    const li = h("li", { class: "pal-row" + (i === palIndex ? " active" : "") + (e.create ? " create" : ""), role: "option", onclick: () => runPalette(e) },
+      e.create && h("span", { class: "dot-red" }),
+      h("div", { class: "grow" }, h("div", { class: "lbl" }, e.label), e.sub && h("div", { class: "muted small" }, e.sub)),
+      h("span", { class: e.create ? `kind-pill ${e.kind}` : "kind" }, e.create ? e.kind[0].toUpperCase() + e.kind.slice(1) : e.kind));
+    return li;
+  }) : [h("li", { class: "pal-row none" }, "Nothing matches")]));
+  palList.children[palIndex]?.scrollIntoView?.({ block: "nearest" });
+}
+
+function runPalette(entry) {
+  pal.close();
+  entry.run();
+}
+
+function openPalette(prefill = "") {
+  if (dlg.open) return;
+  palInput.value = prefill;
+  palIndex = 0;
+  renderPalette();
+  if (!pal.open) pal.showModal();
+  palInput.focus();
+  palInput.setSelectionRange(prefill.length, prefill.length);
+}
+
+palInput.addEventListener("input", () => { palIndex = 0; renderPalette(); });
+palInput.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    palIndex = Math.max(0, Math.min(palShown.length - 1, palIndex + (e.key === "ArrowDown" ? 1 : -1)));
+    renderPalette();
+  } else if (e.key === "Enter" && palShown[palIndex]) { e.preventDefault(); runPalette(palShown[palIndex]); }
 });
-els.preview.addEventListener("click", (e) => { if (e.target.closest("a")) e.preventDefault(); });
+pal.addEventListener("click", (e) => { if (e.target === pal) pal.close(); });
+
+// ---- wiring ---------------------------------------------------------------------------------------
+
+$("searchbar").addEventListener("click", () => openPalette());
+$("tb-new").addEventListener("click", () => openPalette("new task "));
+$("tb-back").addEventListener("click", back);
+$("tb-fwd").addEventListener("click", forward);
+$("tb-side").addEventListener("click", () => document.body.classList.toggle("sidebar-hidden"));
+$("tb-rail").addEventListener("click", () => document.body.classList.toggle("rail-hidden"));
+$("settings").addEventListener("click", () => go({ page: "settings" }));
 
 document.addEventListener("keydown", (e) => {
-  if (!(e.ctrlKey || e.metaKey)) return;
-  const k = e.key.toLowerCase();
-  if (k === "n") { e.preventDefault(); newNote(); }
-  else if (k === "e" && currentId !== null) { e.preventDefault(); setPreviewing(!previewing); }
-  else if (k === "f") { e.preventDefault(); els.search.focus(); els.search.select(); }
+  const mod = e.ctrlKey || e.metaKey;
+  if (mod && e.key.toLowerCase() === "k") { e.preventDefault(); if (pal.open) pal.close(); else openPalette(); }
+  else if (mod && !e.shiftKey && e.key.toLowerCase() === "n" && !dlg.open) { e.preventDefault(); openPalette("new task "); }
+  else if (mod && e.shiftKey && e.key.toLowerCase() === "n" && !dlg.open) { e.preventDefault(); createNote(); }
+  else if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); flushNotes().then(() => toast("Saved")); }
+  else if (mod && e.key === ",") { e.preventDefault(); go({ page: "settings" }); }
+  else if (mod && e.key.toLowerCase() === "e" && nav.item?.kind === "note") { e.preventDefault(); cycleMode(); }
+  else if (mod && e.key.toLowerCase() === "f" && !dlg.open && !pal.open) {
+    e.preventDefault();
+    if (nav.route.page !== "notes") go({ page: "notes" });
+    setTimeout(() => document.querySelector(".search-input")?.focus(), 0);
+  }
+  else if (mod && e.key === "[") { e.preventDefault(); back(); }
+  else if (mod && e.key === "]") { e.preventDefault(); forward(); }
+  else if (e.key === "Escape" && !dlg.open && !pal.open && nav.item) closeItem();
+  else if (nav.route.page === "calendar" && !dlg.open && !pal.open && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && !e.target.isContentEditable) {
+    if (calendarKey(e)) e.preventDefault(); // Google Calendar keys: d w m 3 t j k c
+  }
 });
 
-// Save when the window loses focus or is hidden, in case the user quits right after typing.
-window.addEventListener("blur", flush);
-document.addEventListener("visibilitychange", () => { if (document.hidden) flush(); });
+window.addEventListener("blur", flushNotes);
+// Coming back to the app: pick up notes added or edited by other programs (Obsidian, a sync tool…).
+window.addEventListener("focus", async () => {
+  try {
+    if (await call("refresh_vault")) { await reload(); await reloadOpenNote(); }
+  } catch { /* the vault folder may be temporarily unavailable; try again at the next focus */ }
+});
+document.addEventListener("visibilitychange", () => { if (document.hidden) flushNotes(); });
+// Keep "now" honest: the current-time line and overdue colours move on without any user action.
+setInterval(() => { if (!document.hidden && ["calendar", "today"].includes(nav.route.page)) reload("page"); }, 60000);
+
+// Deep links: "#/calendar" opens that page, also while the app is running.
+const PAGES = ["today", "upcoming", "calendar", "notes", "graph", "tasks", "events", "settings"];
+const pageFromHash = () => { const m = /^#\/(\w+)/.exec(location.hash); return m && PAGES.includes(m[1]) ? m[1] : null; };
+// "#/open/task/<id>" (also event, note) opens that item in the side panel.
+const itemFromHash = () => { const m = /^#\/open\/(task|event|note)\/(.+)$/.exec(location.hash); return m ? { kind: m[1], id: decodeURIComponent(m[2]) } : null; };
+window.addEventListener("hashchange", () => {
+  const it = itemFromHash(), p = pageFromHash();
+  if (it) { if (it.kind === "note") go({ page: "notes" }); openItem(it.kind, it.id); } else if (p) go({ page: p });
+});
 
 (async function init() {
-  const notes = await call("list_notes", { query: "" });
-  // Wide: open the latest note. Narrow: start on the list so the user picks one.
-  if (notes.length > 0 && !narrow.matches) await select(notes[0].id);
-  else { showEditor(false); await refreshList(); }
+  const p = pageFromHash(), it = itemFromHash();
+  if (p) nav.route = { page: p };
+  if (it) { nav.route = { page: it.kind === "note" ? "notes" : it.kind === "event" ? "calendar" : "tasks" }; nav.item = it; }
+  if (window.innerWidth < 1000) document.body.classList.add("sidebar-hidden");
+  await reload();
+  renderAll();
 })();
+
+// The shell never scrolls as a whole. Without this, a tall element (a big embedded image, say) could
+// scroll the clipped window and slide the top bar out of view.
+for (const el of [document.scrollingElement, document.body, $("frame")]) el?.addEventListener("scroll", () => { el.scrollTop = 0; el.scrollLeft = 0; });
+window.addEventListener("scroll", () => window.scrollTo(0, 0));
+
+// A file dropped on the window would otherwise make the webview open it, replacing the whole app with
+// the picture. Block that everywhere; the note editor handles drops on itself (and calls preventDefault first).
+window.addEventListener("dragover", (e) => { if (e.dataTransfer?.types.includes("Files")) e.preventDefault(); });
+window.addEventListener("drop", (e) => {
+  if (!e.dataTransfer?.types.includes("Files") || e.defaultPrevented) return;
+  e.preventDefault();
+  toast("Open a note and drop the image onto it");
+});
+
+// An assistant (MCP) changed something: show it.
+window.__TAURI__.event?.listen("data-changed", async () => { await reload(); await reloadOpenNote(); });

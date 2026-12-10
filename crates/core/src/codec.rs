@@ -11,6 +11,11 @@
 //! - **v2+:** the payload starts with [`MARKER`] (`0`, which was never a valid kind), then a version
 //!   byte, then the kind byte and fields.
 //!
+//! - **v3:** notes gain a trailing status byte (planning board column) after `pinned`. v2 notes decode
+//!   with status `None`.
+//! - **v4:** notes gain a trailing `trashed` byte after the status. Older notes decode as not trashed.
+//! - **v5:** two new document kinds, task (4) and event (5). Existing kinds are unchanged.
+//!
 //! To change the layout: bump [`FORMAT_VERSION`], keep decoding every older version, and add a test
 //! that decodes golden bytes of the old version. An unknown (newer) version is rejected with
 //! [`CodecError::UnsupportedVersion`] rather than guessed at.
@@ -18,22 +23,26 @@
 use std::collections::BTreeSet;
 use std::fmt;
 
-use crate::model::{Body, Book, Note, Tag};
+use crate::model::{Body, Book, Event, Note, Status, Tag, Task, TaskStatus};
 
 /// First byte of every payload written by this version of the codec (legacy payloads start with a kind).
 const MARKER: u8 = 0;
 /// Layout version written by [`encode_body`].
-pub const FORMAT_VERSION: u8 = 2;
+pub const FORMAT_VERSION: u8 = 5;
 
 const KIND_NOTE: u8 = 1;
 const KIND_BOOK: u8 = 2;
 const KIND_TAG: u8 = 3;
+const KIND_TASK: u8 = 4;
+const KIND_EVENT: u8 = 5;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CodecError {
     Truncated,
     BadUtf8,
     BadKind(u8),
+    BadStatus(u8),
+    BadTaskStatus(u8),
     /// Written by a newer version of the app than this one understands.
     UnsupportedVersion(u8),
     TrailingBytes,
@@ -45,6 +54,8 @@ impl fmt::Display for CodecError {
             CodecError::Truncated => write!(f, "payload ended unexpectedly"),
             CodecError::BadUtf8 => write!(f, "payload contains invalid UTF-8"),
             CodecError::BadKind(k) => write!(f, "unknown document kind {k}"),
+            CodecError::BadStatus(s) => write!(f, "unknown note status {s}"),
+            CodecError::BadTaskStatus(s) => write!(f, "unknown task status {s}"),
             CodecError::UnsupportedVersion(v) => {
                 write!(f, "document format version {v} is newer than this app supports")
             }
@@ -150,6 +161,8 @@ pub fn encode_body(body: &Body) -> Vec<u8> {
             w.str(&n.body);
             w.set(&n.tags);
             w.u8(n.pinned as u8);
+            w.u8(n.status.to_u8());
+            w.u8(n.trashed as u8);
         }
         Body::Book(b) => {
             w.u8(KIND_BOOK);
@@ -161,18 +174,40 @@ pub fn encode_body(body: &Body) -> Vec<u8> {
             w.str(&t.name);
             w.opt(&t.color);
         }
+        Body::Task(t) => {
+            w.u8(KIND_TASK);
+            w.str(&t.title);
+            w.str(&t.notes);
+            w.u8(t.status.to_u8());
+            w.u8(t.priority);
+            w.opt(&t.due);
+            w.opt(&t.time);
+            w.opt(&t.parent);
+            w.opt(&t.book);
+            w.set(&t.tags);
+        }
+        Body::Event(e) => {
+            w.u8(KIND_EVENT);
+            w.str(&e.title);
+            w.str(&e.notes);
+            w.str(&e.date);
+            w.opt(&e.start);
+            w.opt(&e.end);
+            w.opt(&e.book);
+            w.set(&e.tags);
+        }
     }
     w.0
 }
 
 pub fn decode_body(bytes: &[u8]) -> Result<Body, CodecError> {
     let mut r = Reader { buf: bytes, pos: 0 };
-    let kind = match r.u8()? {
+    let (version, kind) = match r.u8()? {
         MARKER => match r.u8()? {
-            FORMAT_VERSION => r.u8()?,
+            v @ (2..=FORMAT_VERSION) => (v, r.u8()?),
             other => return Err(CodecError::UnsupportedVersion(other)),
         },
-        legacy_kind => legacy_kind, // v1: no header, the first byte is the kind
+        legacy_kind => (1, legacy_kind), // v1: no header, the first byte is the kind
     };
     let body = match kind {
         KIND_NOTE => Body::Note(Note {
@@ -181,6 +216,13 @@ pub fn decode_body(bytes: &[u8]) -> Result<Body, CodecError> {
             body: r.str()?,
             tags: r.set()?,
             pinned: r.u8()? != 0,
+            status: if version >= 3 {
+                let s = r.u8()?;
+                Status::from_u8(s).ok_or(CodecError::BadStatus(s))?
+            } else {
+                Status::None
+            },
+            trashed: version >= 4 && r.u8()? != 0,
         }),
         KIND_BOOK => Body::Book(Book {
             name: r.str()?,
@@ -189,6 +231,29 @@ pub fn decode_body(bytes: &[u8]) -> Result<Body, CodecError> {
         KIND_TAG => Body::Tag(Tag {
             name: r.str()?,
             color: r.opt()?,
+        }),
+        KIND_TASK if version >= 5 => Body::Task(Task {
+            title: r.str()?,
+            notes: r.str()?,
+            status: {
+                let s = r.u8()?;
+                TaskStatus::from_u8(s).ok_or(CodecError::BadTaskStatus(s))?
+            },
+            priority: r.u8()?,
+            due: r.opt()?,
+            time: r.opt()?,
+            parent: r.opt()?,
+            book: r.opt()?,
+            tags: r.set()?,
+        }),
+        KIND_EVENT if version >= 5 => Body::Event(Event {
+            title: r.str()?,
+            notes: r.str()?,
+            date: r.str()?,
+            start: r.opt()?,
+            end: r.opt()?,
+            book: r.opt()?,
+            tags: r.set()?,
         }),
         other => return Err(CodecError::BadKind(other)),
     };
@@ -211,6 +276,8 @@ mod tests {
                 .into_iter()
                 .collect(),
             pinned: true,
+            status: Status::Doing,
+            trashed: false,
         })
     }
 
@@ -262,8 +329,85 @@ mod tests {
                 body: "B".into(),
                 tags: BTreeSet::new(),
                 pinned: true,
+                status: Status::None,
+                trashed: false,
             })
         );
+    }
+
+    #[test]
+    fn v2_notes_decode_with_no_status() {
+        // Golden bytes written by the previous release (header version 2, no status byte).
+        let note = [
+            MARKER, 2, KIND_NOTE, 0, // v2 header, note, no book
+            1, 0, 0, 0, b'T', // title
+            1, 0, 0, 0, b'B', // body
+            0, 0, 0, 0, // no tags
+            0, // not pinned
+        ];
+        let Body::Note(n) = decode_body(&note).unwrap() else { panic!("not a note") };
+        assert_eq!((n.title.as_str(), n.status, n.pinned), ("T", Status::None, false));
+    }
+
+    #[test]
+    fn tasks_and_events_roundtrip() {
+        let task = Body::Task(Task {
+            title: "Pushups".into(),
+            notes: "- [ ] 20".into(),
+            status: TaskStatus::Doing,
+            priority: 2,
+            due: Some("2026-10-29".into()),
+            time: Some("07:30".into()),
+            parent: Some("task:a-1".into()),
+            book: None,
+            tags: ["tag:a".to_string()].into_iter().collect(),
+        });
+        let event = Body::Event(Event {
+            title: "Design review".into(),
+            date: "2026-10-29".into(),
+            start: Some("10:00".into()),
+            end: None,
+            ..Event::default()
+        });
+        for b in [task, event, Body::Task(Task::default()), Body::Event(Event::default())] {
+            assert_eq!(decode_body(&encode_body(&b)).unwrap(), b);
+        }
+    }
+
+    #[test]
+    fn task_kinds_do_not_exist_in_older_versions_and_bad_status_is_rejected() {
+        // A v4 header followed by the task kind byte is not a valid document.
+        assert_eq!(decode_body(&[MARKER, 4, KIND_TASK]), Err(CodecError::BadKind(KIND_TASK)));
+        let mut bytes = encode_body(&Body::Task(Task::default()));
+        // title(4) + notes(4) follow the three header bytes; the status byte comes next.
+        bytes[3 + 4 + 4] = 9;
+        assert_eq!(decode_body(&bytes), Err(CodecError::BadTaskStatus(9)));
+    }
+
+    #[test]
+    fn v3_notes_decode_as_not_trashed() {
+        // Golden bytes written by the previous release (header version 3: status byte, no trashed byte).
+        let note = [
+            MARKER, 3, KIND_NOTE, 0, 1, 0, 0, 0, b'T', 1, 0, 0, 0, b'B', 0, 0, 0, 0,
+            1, // pinned
+            3, // status: doing
+        ];
+        let Body::Note(n) = decode_body(&note).unwrap() else { panic!("not a note") };
+        assert_eq!((n.status, n.pinned, n.trashed), (Status::Doing, true, false));
+    }
+
+    #[test]
+    fn trashed_flag_roundtrips() {
+        let body = Body::Note(Note { trashed: true, title: "x".into(), ..Note::default() });
+        assert_eq!(decode_body(&encode_body(&body)).unwrap(), body);
+    }
+
+    #[test]
+    fn unknown_status_is_rejected() {
+        let mut bytes = encode_body(&Body::Note(Note::default()));
+        let at = bytes.len() - 2; // status byte; the trashed byte follows it
+        bytes[at] = 9;
+        assert_eq!(decode_body(&bytes), Err(CodecError::BadStatus(9)));
     }
 
     #[test]

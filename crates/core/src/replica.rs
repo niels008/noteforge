@@ -13,7 +13,7 @@ use std::ops::Bound::{Excluded, Unbounded};
 
 use crate::clock::{Clock, TimeSource};
 use crate::codec::CodecError;
-use crate::model::{Body, Book, Doc, DocId, Envelope, Note, Tag};
+use crate::model::{Body, Book, Doc, DocId, Envelope, Event, Note, Tag, Task};
 use crate::version::Causality;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -213,6 +213,58 @@ impl Replica {
         Ok(())
     }
 
+    pub fn update_book(&mut self, id: &str, edit: impl FnOnce(&mut Book)) -> Result<(), Error> {
+        let mut book = match &self.live(id)?.body {
+            Body::Book(b) => b.clone(),
+            _ => return Err(Error::WrongKind(id.to_string())),
+        };
+        edit(&mut book);
+        self.write_local(id.to_string(), Body::Book(book), false);
+        Ok(())
+    }
+
+    pub fn update_tag(&mut self, id: &str, edit: impl FnOnce(&mut Tag)) -> Result<(), Error> {
+        let mut tag = match &self.live(id)?.body {
+            Body::Tag(t) => t.clone(),
+            _ => return Err(Error::WrongKind(id.to_string())),
+        };
+        edit(&mut tag);
+        self.write_local(id.to_string(), Body::Tag(tag), false);
+        Ok(())
+    }
+
+    pub fn create_task(&mut self, task: Task) -> DocId {
+        let id = self.fresh_id("task");
+        self.write_local(id.clone(), Body::Task(task), false);
+        id
+    }
+
+    pub fn create_event(&mut self, event: Event) -> DocId {
+        let id = self.fresh_id("event");
+        self.write_local(id.clone(), Body::Event(event), false);
+        id
+    }
+
+    pub fn update_task(&mut self, id: &str, edit: impl FnOnce(&mut Task)) -> Result<(), Error> {
+        let mut task = match &self.live(id)?.body {
+            Body::Task(t) => t.clone(),
+            _ => return Err(Error::WrongKind(id.to_string())),
+        };
+        edit(&mut task);
+        self.write_local(id.to_string(), Body::Task(task), false);
+        Ok(())
+    }
+
+    pub fn update_event(&mut self, id: &str, edit: impl FnOnce(&mut Event)) -> Result<(), Error> {
+        let mut event = match &self.live(id)?.body {
+            Body::Event(e) => e.clone(),
+            _ => return Err(Error::WrongKind(id.to_string())),
+        };
+        edit(&mut event);
+        self.write_local(id.to_string(), Body::Event(event), false);
+        Ok(())
+    }
+
     /// Delete any document. Leaves a tombstone with its content blanked so the deletion syncs.
     pub fn delete(&mut self, id: &str) -> Result<(), Error> {
         let blank = self.live(id)?.body.blanked();
@@ -250,6 +302,50 @@ impl Replica {
             .collect();
         live.sort_by(|a, b| b.0.stamp.cmp(&a.0.stamp));
         live.into_iter().map(|(d, n)| (d.id.as_str(), n)).collect()
+    }
+
+    /// Live tasks, in no particular order.
+    pub fn tasks(&self) -> Vec<(&str, &Task)> {
+        self.docs
+            .values()
+            .filter_map(|d| match (&d.body, d.deleted) {
+                (Body::Task(t), false) => Some((d.id.as_str(), t)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Live events, in no particular order.
+    pub fn events(&self) -> Vec<(&str, &Event)> {
+        self.docs
+            .values()
+            .filter_map(|d| match (&d.body, d.deleted) {
+                (Body::Event(e), false) => Some((d.id.as_str(), e)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Live notebooks, in no particular order.
+    pub fn books(&self) -> Vec<(&str, &Book)> {
+        self.docs
+            .values()
+            .filter_map(|d| match (&d.body, d.deleted) {
+                (Body::Book(b), false) => Some((d.id.as_str(), b)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Live tags, in no particular order.
+    pub fn tags(&self) -> Vec<(&str, &Tag)> {
+        self.docs
+            .values()
+            .filter_map(|d| match (&d.body, d.deleted) {
+                (Body::Tag(t), false) => Some((d.id.as_str(), t)),
+                _ => None,
+            })
+            .collect()
     }
 
     /// Case-insensitive substring search over titles and bodies.
