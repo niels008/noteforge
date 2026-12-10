@@ -33,8 +33,8 @@ button { cursor: pointer; }
 .spacer { flex: 1; }
 
 /* ---- top bar ----------------------------------------------------------------------------------- */
-#topbar { height: 56px; flex: none; display: grid; grid-template-columns: 1fr minmax(240px, 560px) 1fr; align-items: center; gap: 12px; padding: 0 14px; }
-body.mac #topbar { padding-left: 84px; }
+#topbar { height: calc(56px / var(--zoom, 1)); flex: none; display: grid; grid-template-columns: 1fr minmax(240px, 560px) 1fr; align-items: center; gap: 12px; padding: 0 14px; }
+body.mac #topbar { padding-left: calc(84px / var(--zoom, 1)); }
 .tb-left, .tb-right { display: flex; gap: 10px; }
 .tb-right { justify-self: end; }
 .round { width: 38px; height: 38px; border-radius: 50%; border: none; background: rgba(255,255,255,.08); color: var(--frame-text); font-size: 17px; display: grid; place-items: center; padding: 0; }

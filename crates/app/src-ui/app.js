@@ -16,6 +16,9 @@ setStatusElement($("status"));
 const page = $("page"), rail = $("rail"), nav_ = $("nav"), dlg = $("dlg"), pal = $("palette");
 if (/Mac/i.test(navigator.platform)) document.body.classList.add("mac");
 
+import { DEFAULT_ZOOM, getZoom, savedZoom, setZoom, stepZoom } from "./zoom.js";
+setZoom(savedZoom(localStorage)).catch(() => {});
+
 // ---- theme --------------------------------------------------------------------------------------
 
 const THEME_IDS = ["light", "warm", "dark"];
@@ -307,6 +310,9 @@ document.addEventListener("keydown", (e) => {
   else if (mod && !e.shiftKey && e.key.toLowerCase() === "n" && !dlg.open) { e.preventDefault(); openPalette("new task "); }
   else if (mod && e.shiftKey && e.key.toLowerCase() === "n" && !dlg.open) { e.preventDefault(); createNote(); }
   else if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); flushNotes().then(() => toast("Saved")); }
+  else if (mod && (e.key === "=" || e.key === "+")) { e.preventDefault(); setZoom(stepZoom(getZoom(), 1)).then((z) => toast(`Size ${Math.round(z * 100)}%`)); }
+  else if (mod && e.key === "-") { e.preventDefault(); setZoom(stepZoom(getZoom(), -1)).then((z) => toast(`Size ${Math.round(z * 100)}%`)); }
+  else if (mod && e.key === "0") { e.preventDefault(); setZoom(DEFAULT_ZOOM).then((z) => toast(`Size ${Math.round(z * 100)}%`)); }
   else if (mod && e.key === ",") { e.preventDefault(); go({ page: "settings" }); }
   else if (mod && e.key.toLowerCase() === "e" && nav.item?.kind === "note") { e.preventDefault(); cycleMode(); }
   else if (mod && e.key.toLowerCase() === "f" && !dlg.open && !pal.open) {

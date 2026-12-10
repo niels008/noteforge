@@ -4,6 +4,7 @@ import { monthShort } from "./dates.js";
 import { S, reload } from "./store.js";
 import { eventRow, pageHeader, taskList } from "./tasks.js";
 import { noteRows } from "./notes.js";
+import { DEFAULT_ZOOM, getZoom, setZoom, stepZoom } from "./zoom.js";
 import { addExamples, hasExamples, removeExamples } from "./examples.js";
 import { call, h, toast } from "./ui.js";
 
@@ -122,6 +123,16 @@ function mcpCard() {
   return box;
 }
 
+function sizeCard() {
+  const val = h("b", {}, `${Math.round(getZoom() * 100)}%`);
+  const to = async (z) => { try { val.textContent = `${Math.round((await setZoom(z)) * 100)}%`; } catch (e) { toast(String(e), true); } };
+  return h("div", { class: "setting-card" }, h("div", { class: "ico" }, "🔍"),
+    h("div", { class: "grow" }, h("b", {}, "Interface size"), h("div", { class: "muted" }, `Makes everything smaller or larger. Shortcuts: Cmd + plus, Cmd + minus, Cmd + 0 for the default (${Math.round(DEFAULT_ZOOM * 100)}%).`)),
+    h("button", { class: "pill-btn", "aria-label": "Smaller", onclick: () => to(stepZoom(getZoom(), -1)) }, "−"), val,
+    h("button", { class: "pill-btn", "aria-label": "Larger", onclick: () => to(stepZoom(getZoom(), 1)) }, "+"),
+    h("button", { class: "pill-btn", onclick: () => to(DEFAULT_ZOOM) }, "Reset"));
+}
+
 export function settingsPage({ theme, setTheme }) {
   const card = (icon, title, text, right) => h("div", { class: "setting-card" }, h("div", { class: "ico" }, icon), h("div", { class: "grow" }, h("b", {}, title), h("div", { class: "muted" }, text)), right);
   return [
@@ -130,6 +141,7 @@ export function settingsPage({ theme, setTheme }) {
     h("div", { class: "theme-grid" }, THEMES.map(([id, label, text]) =>
       h("button", { class: "theme-card" + (theme() === id ? " on" : ""), "aria-pressed": String(theme() === id), onclick: () => setTheme(id) },
         h("span", { class: `swatch sw-${id}` }, h("i", {}), h("i", {})), h("b", {}, label), h("span", { class: "muted" }, text)))),
+    sizeCard(),
     h("h3", { class: "settings-h" }, "Your vault"),
     vaultCard(card),
     h("h3", { class: "settings-h" }, "AI assistants"),
