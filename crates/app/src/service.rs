@@ -11,10 +11,13 @@ use noteforge_store::Store;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
+#[derive(ts_rs::TS)]
+#[ts(export)]
 pub struct NoteSummary {
     pub id: String,
     pub title: String,
     pub preview: String,
+    #[ts(type = "number")]
     pub updated_ms: u64,
     pub pinned: bool,
     pub book: Option<String>,
@@ -23,6 +26,8 @@ pub struct NoteSummary {
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
+#[derive(ts_rs::TS)]
+#[ts(export)]
 pub struct NoteView {
     pub id: String,
     pub title: String,
@@ -32,6 +37,7 @@ pub struct NoteView {
     pub tags: Vec<String>,
     pub status: String,
     pub trashed: bool,
+    #[ts(type = "number")]
     pub updated_ms: u64,
     /// Notes that link to this one.
     pub backlinks: Vec<LinkRef>,
@@ -39,12 +45,17 @@ pub struct NoteView {
 
 /// Which notes the list shows. `kind` is one of all, pinned, unfiled, book, tag.
 #[derive(Debug, Default, Deserialize)]
+#[derive(ts_rs::TS)]
+#[ts(export)]
 pub struct Filter {
     pub kind: String,
+    #[ts(optional)]
     pub id: Option<String>,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
+#[derive(ts_rs::TS)]
+#[ts(export)]
 pub struct BookView {
     pub id: String,
     pub name: String,
@@ -54,6 +65,8 @@ pub struct BookView {
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
+#[derive(ts_rs::TS)]
+#[ts(export)]
 pub struct TagView {
     pub id: String,
     pub name: String,
@@ -62,6 +75,8 @@ pub struct TagView {
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
+#[derive(ts_rs::TS)]
+#[ts(export)]
 pub struct Sidebar {
     pub total: usize,
     pub pinned: usize,
@@ -72,6 +87,8 @@ pub struct Sidebar {
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
+#[derive(ts_rs::TS)]
+#[ts(export)]
 pub struct TaskView {
     pub id: String,
     pub title: String,
@@ -87,6 +104,8 @@ pub struct TaskView {
 
 /// Everything the UI can change on a task. Sent whole, so one call saves one edit.
 #[derive(Debug, Deserialize)]
+#[derive(ts_rs::TS)]
+#[ts(export)]
 pub struct TaskInput {
     pub title: String,
     #[serde(default)]
@@ -103,6 +122,8 @@ pub struct TaskInput {
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
+#[derive(ts_rs::TS)]
+#[ts(export)]
 pub struct EventView {
     pub id: String,
     pub title: String,
@@ -115,6 +136,8 @@ pub struct EventView {
 }
 
 #[derive(Debug, Deserialize)]
+#[derive(ts_rs::TS)]
+#[ts(export)]
 pub struct EventInput {
     pub title: String,
     #[serde(default)]
@@ -129,12 +152,16 @@ pub struct EventInput {
 
 /// A link target shown in backlink lists and the graph.
 #[derive(Debug, Serialize, PartialEq, Eq)]
+#[derive(ts_rs::TS)]
+#[ts(export)]
 pub struct LinkRef {
     pub id: String,
     pub title: String,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
+#[derive(ts_rs::TS)]
+#[ts(export)]
 pub struct TextLink {
     pub target: String,
     /// The note it points to, or None when that note does not exist (yet).
@@ -143,6 +170,8 @@ pub struct TextLink {
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
+#[derive(ts_rs::TS)]
+#[ts(export)]
 pub struct VaultInfo {
     pub path: String,
     pub notes: usize,
@@ -151,6 +180,8 @@ pub struct VaultInfo {
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
+#[derive(ts_rs::TS)]
+#[ts(export)]
 pub struct GraphView {
     pub nodes: Vec<LinkRef>,
     pub edges: Vec<(String, String)>,

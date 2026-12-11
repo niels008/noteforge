@@ -18,7 +18,8 @@ The app is Tauri 2 with a Vite front end in `crates/app/src-ui`. Needs Rust, Nod
 cd crates/app
 npm install
 cargo tauri dev     # starts Vite and the app with hot reload
-npm test            # front-end unit tests (Markdown renderer, including XSS cases)
+npm run typecheck   # strict TypeScript check of the front end
+npm test            # typecheck + front-end unit tests (Markdown renderer incl. XSS cases, command-map vs Rust)
 npm run build       # required once before `cargo test --workspace` on a fresh clone:
                     # Tauri embeds dist/ at compile time
 ```
@@ -145,4 +146,4 @@ same on macOS, Windows and Linux:
 
 Icons are [Lucide](https://lucide.dev) (ISC licence), the set used by Rust/UI and shadcn/ui. The "Rust UI" themes follow
 [rust-ui.com](https://rust-ui.com)'s theme colours and its button, badge, card and input sizes. Its components are
-Dioxus/Leptos code, so they are not used directly: this app's window is plain HTML, CSS and JavaScript.
+Dioxus/Leptos code, so they are not used directly: this app's window is plain HTML, CSS and strict TypeScript. Types for data crossing the Rust/JS boundary are generated from the Rust structs (ts-rs, written to `crates/app/src-ui/bindings/` by `cargo test`), and a test checks the front end's command map against the Rust `#[tauri::command]`s.

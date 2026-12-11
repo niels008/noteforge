@@ -531,3 +531,24 @@ button.more:hover { text-decoration: underline; }
   outline: 2px solid var(--accent); outline-offset: 2px;
 }
 .item:focus-visible, .blk:focus-visible, .pill:focus-visible, .mini:focus-visible, .nav-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* ---- dialogs and the search palette, as in Rust/UI's Dialog: rounded-2xl, shadow-lg, p-6, bg-black/50 backdrop,
+   title text-lg font-semibold, description text-muted-foreground text-sm, buttons right-aligned ----------- */
+:root[data-theme^="ui"] dialog { border: 1px solid var(--line); border-radius: 1rem; padding: 24px; background: var(--card); color: var(--text); box-shadow: 0 10px 15px -3px oklch(0 0 0 / 0.1), 0 4px 6px -4px oklch(0 0 0 / 0.1); }
+:root[data-theme^="ui"] dialog::backdrop { background: oklch(0 0 0 / 0.5); }
+:root[data-theme^="ui"] dialog h3 { font-size: 18px; line-height: 1; font-weight: 600; margin: 0 0 8px; }
+:root[data-theme^="ui"] dialog p { font-size: 14px; margin: 0 0 16px; }
+:root[data-theme^="ui"] dialog input { margin-bottom: 16px; }
+:root[data-theme^="ui"] .dlg-actions { gap: 8px; }
+:root[data-theme^="ui"] #palette { background: var(--card); color: var(--text); padding: 0; border-radius: 1rem; }
+:root[data-theme^="ui"] .pal-input-wrap { border-bottom-color: var(--line); }
+:root[data-theme^="ui"] #pal-input { color: var(--text); caret-color: var(--text); }
+:root[data-theme^="ui"] #pal-hl .tok { border-radius: 6px; }
+:root[data-theme^="ui"] .tok-kind { background: var(--chip); }
+:root[data-theme^="ui"] .tok-date, :root[data-theme^="ui"] .tok-time { background: color-mix(in oklab, var(--danger) 22%, var(--card)); }
+:root[data-theme^="ui"] .tok-tag { background: color-mix(in oklab, oklch(0.55 0.2 260) 22%, var(--card)); }
+:root[data-theme^="ui"] .tok-priority { background: color-mix(in oklab, oklch(0.7 0.15 75) 28%, var(--card)); }
+:root[data-theme^="ui"] .pal-row { border-radius: var(--rm); }
+:root[data-theme^="ui"] .pal-row.active { background: var(--row); }
+:root[data-theme^="ui"] .pal-row.none, :root[data-theme^="ui"] .pal-row .kind { color: var(--muted); }
+:root[data-theme^="ui"] .pal-hint { color: var(--muted); }

@@ -232,6 +232,8 @@ struct Mcp {
 }
 
 #[derive(serde::Serialize)]
+#[derive(ts_rs::TS)]
+#[ts(export)]
 struct McpStatus {
     enabled: bool,
     allow_write: bool,

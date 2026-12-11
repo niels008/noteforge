@@ -70,15 +70,20 @@ impl KeyStore for OsKeyStore {
 
 /// What the list shows: no secret parts.
 #[derive(Serialize, Clone, Debug, PartialEq)]
+#[derive(ts_rs::TS)]
+#[ts(export, rename = "SecretItem")]
 pub struct Item {
     pub id: String,
     pub name: String,
     pub kind: String,
+    #[ts(type = "number")]
     pub updated_ms: u64,
 }
 
 /// What the form sends. `id: None` creates a new secret.
 #[derive(Deserialize)]
+#[derive(ts_rs::TS)]
+#[ts(export, rename = "SecretInput")]
 pub struct Input {
     pub id: Option<String>,
     pub name: String,
@@ -91,6 +96,8 @@ pub struct Input {
 
 /// Everything about one secret. Sent to the window only when it is opened.
 #[derive(Serialize, Deserialize, Clone)]
+#[derive(ts_rs::TS)]
+#[ts(export, rename = "SecretFull")]
 pub struct Full {
     pub id: String,
     pub name: String,
@@ -99,6 +106,7 @@ pub struct Full {
     pub secret: String,
     pub url: String,
     pub notes: String,
+    #[ts(type = "number")]
     pub updated_ms: u64,
 }
 

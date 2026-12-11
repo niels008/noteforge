@@ -1,0 +1,167 @@
+// Settings: appearance, interface size, the notes vault, MCP access for AI assistants, example data, shortcuts.
+
+import { useEffect, useState } from "react";
+import type { Args, McpStatus, VaultInfo } from "./api";
+import { S, reload } from "./store";
+import { DEFAULT_ZOOM, getZoom, setZoom, stepZoom } from "./zoom";
+import { addExamples, hasExamples, removeExamples } from "./examples";
+import { call, toast } from "./ui";
+import { Button } from "./components/ui/button";
+import { Input } from "./components/ui/input";
+import { SettingRow } from "./components/ui/card";
+import { Switch } from "./components/ui/switch";
+import { Kbd } from "./components/ui/kbd";
+import { CodeBlock } from "./components/ui/code-block";
+import { Icon } from "./components/ui/icon";
+import { PageHeader } from "./components/ui/page-header";
+
+const THEMES: [string, string, string][] = [["ui", "Light", "Clean and neutral, white cards"], ["ui-dark", "Dark", "The same look, in the dark"]];
+const SHORTCUTS: [string, string][] = [["⌘K / Ctrl+K", "Search or create anything"], ["⌘N / Ctrl+N", "New task"], ["⇧⌘N / Ctrl+Shift+N", "New note"], ["⌘F / Ctrl+F", "Search notes"], ["⌘S / Ctrl+S", "Save now"], ["⌘E / Ctrl+E", "Switch between Edit and Preview"], ["⌘B / ⌘I", "Bold / italic"], ["⌘Z / ⇧⌘Z", "Undo / redo"], ["⌘[ and ⌘]", "Back and forward"], ["⌘, / Ctrl+,", "Settings"], ["D W M 3", "Calendar: day, week, month, 3 days"], ["T  J  K", "Calendar: today, next, previous"], ["C", "Calendar: new event"], ["Esc", "Close the side panel"]];
+
+const H = ({ children }: { children: string }) => <h3 className="settings-h">{children}</h3>;
+const errText = (e: unknown) => String(e);
+
+export function SettingsPage({ theme, setTheme }: { theme: () => string; setTheme: (id: string) => void }) {
+  const [current, setCurrent] = useState(theme());
+  return (
+    <div className="flex flex-col gap-3">
+      <PageHeader title="Settings" />
+      <H>Appearance</H>
+      <div className="theme-grid">
+        {THEMES.map(([id, label, text]) => (
+          <button key={id} className={"theme-card" + (current === id ? " on" : "")} aria-pressed={current === id} onClick={() => { setTheme(id); setCurrent(id); }}>
+            <span className={`swatch sw-${id}`}><i /><i /></span><b>{label}</b><span className="muted">{text}</span>
+          </button>
+        ))}
+      </div>
+      <SizeCard />
+      <H>Your vault</H>
+      <VaultCard />
+      <H>AI assistants</H>
+      <McpCard />
+      <H>Tasks and events</H>
+      <ExamplesCard />
+      <SettingRow icon="folder" title="Stored on this computer" text="Tasks and events live in a local database. Notes are plain Markdown files in your vault. Neither is encrypted by Noteforge, so use full-disk encryption (FileVault, BitLocker, LUKS)." />
+      <H>Shortcuts</H>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-2">
+        {SHORTCUTS.map(([k, t]) => <div key={k} className="flex items-center gap-3 text-sm"><Kbd>{k}</Kbd><span>{t}</span></div>)}
+      </div>
+    </div>
+  );
+}
+
+function SizeCard() {
+  const [pct, setPct] = useState(Math.round(getZoom() * 100));
+  const to = async (z: number) => { try { setPct(Math.round((await setZoom(z)) * 100)); } catch (e) { toast(errText(e), true); } };
+  return (
+    <SettingRow icon="zoom-in" title="Interface size" text={`Makes everything smaller or larger. Shortcuts: Cmd + plus, Cmd + minus, Cmd + 0 for the default (${Math.round(DEFAULT_ZOOM * 100)}%).`}>
+      <Button aria-label="Smaller" onClick={() => void to(stepZoom(getZoom(), -1))}>−</Button>
+      <b className="w-12 text-center">{pct}%</b>
+      <Button aria-label="Larger" onClick={() => void to(stepZoom(getZoom(), 1))}>+</Button>
+      <Button onClick={() => void to(DEFAULT_ZOOM)}>Reset</Button>
+    </SettingRow>
+  );
+}
+
+// Where the notes live: a folder of Markdown files, which can also be opened as an Obsidian vault.
+function VaultCard() {
+  const [info, setInfo] = useState<VaultInfo | null>(null);
+  const [path, setPath] = useState("");
+  const [error, setError] = useState("");
+  const paint = (v: VaultInfo) => { setInfo(v); setPath(v.path); setError(""); };
+  useEffect(() => { call("vault_info").then(paint).catch((e) => setError(errText(e))); }, []);
+  const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  const detail = error || (info ? `${info.path}  ·  ${plural(info.notes, "note")}, ${plural(info.folders, "folder")}, ${plural(info.attachments, "attachment")}` : "Loading…");
+  async function use() { try { paint(await call("set_vault", { path })); toast("Vault changed"); await reload(); } catch (e) { toast(errText(e)); } }
+  async function rescan() { try { toast((await call("refresh_vault")) ? "Vault reloaded" : "Already up to date"); await reload(); paint(await call("vault_info")); } catch (e) { toast(errText(e)); } }
+  return (
+    <div className="flex flex-col gap-2">
+      <SettingRow icon="folder" title="Notes vault" text={detail}><Button onClick={() => void rescan()}>Reload from disk</Button></SettingRow>
+      <div className="flex gap-2">
+        <Input aria-label="Vault folder" placeholder="/full/path/to/your/vault" spellCheck={false} autoComplete="off" value={path} onChange={(e) => setPath(e.target.value)} />
+        <Button variant="default" onClick={() => void use()}>Use this folder</Button>
+      </div>
+      <div className="text-sm text-muted-foreground">Point this at an existing Obsidian vault to use it here, or at a new empty folder to start fresh (it gets the tutorial). Files are never deleted when you switch.</div>
+    </div>
+  );
+}
+
+// Optional demo content for trying the planner: dated relative to today, removable in one click.
+function ExamplesCard() {
+  const [has, setHas] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { hasExamples().then(setHas).catch(() => {}); }, []);
+  async function run(add: boolean) {
+    setBusy(true);
+    try {
+      if (add) { toast(`Added ${await addExamples(S.today)} examples`); setHas(true); }
+      else { const n = await removeExamples(); toast(n ? `Removed ${n} examples` : "No examples to remove"); setHas(false); }
+      await reload();
+    } catch (e) { toast(errText(e), true); }
+    setBusy(false);
+  }
+  return (
+    <SettingRow icon="sparkles" title="Example data"
+      text={has ? "Examples are in your planner, and linked notes are in the Examples folder (start with “How linking works”). Removing them touches only items tagged “sample”; the notes go to the trash."
+        : "Adds sample tasks and events around today, plus a few linked notes that show how linking works, all tagged “sample”."}>
+      <Button disabled={busy} onClick={() => void run(false)}>Remove examples</Button>
+      <Button variant="default" disabled={busy} onClick={() => void run(true)}>Add examples</Button>
+    </SettingRow>
+  );
+}
+
+// Lets an AI assistant such as Claude use Noteforge through MCP. Off and read-only by default; the access
+// token is shown once (only its hash is stored) and every call is written to an audit log.
+const configFor = (url: string) => JSON.stringify({ mcpServers: { noteforge: { type: "http", url, headers: { Authorization: "Bearer ${NOTEFORGE_MCP_TOKEN}" } } } }, null, 2);
+const addCmd = (url: string, tok: string) => `claude mcp add --transport http noteforge ${url} --header "Authorization: Bearer ${tok}"`;
+async function copy(text: string, what: string) { try { await navigator.clipboard.writeText(text); toast(`${what} copied`); } catch { toast("Copy failed: select the text and copy it by hand", true); } }
+
+function McpCard() {
+  const [st, setSt] = useState<McpStatus | null>(null);
+  const [token, setToken] = useState<string | null>(null); // kept only while this page is open
+  const [error, setError] = useState("");
+  useEffect(() => { call("mcp_status").then(setSt).catch((e) => setError(errText(e))); return () => setToken(null); }, []);
+  if (error) return <div className="text-sm text-destructive">{error}</div>;
+  if (!st) return <div className="text-sm text-muted-foreground">Loading…</div>;
+
+  const apply = async (args: Args<"mcp_set">) => { try { setSt(await call("mcp_set", args)); } catch (e) { toast(errText(e), true); setSt(await call("mcp_status")); } };
+  const on = st.enabled && st.running;
+  return (
+    <div className="flex flex-col gap-2">
+      <SettingRow icon="bot" title="Let Claude use Noteforge (MCP)"
+        text={on ? `On. Listening on ${st.url} (this computer only), ${st.allow_write ? "read and write" : "read-only"}.` : "Off. When on, an assistant you connect can read your notes, tasks and events, and change them only if you allow it."}>
+        <Button variant={on ? "outline" : "default"} onClick={() => void apply({ enabled: !on })}>{on ? "Turn off" : "Turn on"}</Button>
+      </SettingRow>
+      {(on || st.enabled) && (
+        <SettingRow icon="pencil" title="Allow changes" text="Lets the assistant create and edit notes, tasks and events, and move notes to the trash. It can never delete anything permanently.">
+          <Switch aria-label="Allow changes" checked={st.allow_write} onCheckedChange={(v) => void apply({ allowWrite: v })} />
+        </SettingRow>
+      )}
+      <SettingRow icon="key-round" title="Access token"
+        text={st.token_set ? "A token exists. It is not stored, only a hash, so it cannot be shown again. Create a new one to replace it; the old one stops working at once." : "No token yet. Create one to connect an assistant."}>
+        <Button onClick={async () => { try { setToken(await call("mcp_new_token")); setSt(await call("mcp_status")); } catch (e) { toast(errText(e), true); } }}>{st.token_set ? "Create new token" : "Create token"}</Button>
+      </SettingRow>
+      {token && <TokenBox token={token} url={st.url} />}
+      <div className="muted mcp-foot">{`Everything the assistant does is logged (tool, read or write, ids; never note text) in ${st.audit_log}. Only programs on this computer that have the token can connect. Treat the token like a password.`}</div>
+    </div>
+  );
+}
+
+function TokenBox({ token, url }: { token: string; url: string }) {
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border border-border bg-background p-4 text-sm">
+      <div className="text-muted-foreground">Copy this token now. It will not be shown again.</div>
+      <div className="flex gap-2">
+        <Input readOnly aria-label="Access token" value={token} onFocus={(e) => e.currentTarget.select()} />
+        <Button variant="default" onClick={() => void copy(token, "Token")}><Icon name="copy" />Copy</Button>
+      </div>
+      <div className="text-muted-foreground">Easiest for Claude Code: paste this one line in a terminal. Claude Code then keeps the token in its own user settings file, and your shell history will contain it too.</div>
+      <CodeBlock>{addCmd(url, token)}</CodeBlock>
+      <div><Button variant="default" onClick={() => void copy(addCmd(url, token), "Command")}>Copy command</Button></div>
+      <div className="text-muted-foreground">Or, to keep the token out of files, put it in an environment variable (ideally from your password manager or keychain), then add this server to a project's .mcp.json for Claude Code:</div>
+      <CodeBlock>export NOTEFORGE_MCP_TOKEN=&lt;the token&gt;</CodeBlock>
+      <CodeBlock>{configFor(url)}</CodeBlock>
+      <div><Button onClick={() => void copy(configFor(url), ".mcp.json snippet")}>Copy .mcp.json snippet</Button></div>
+    </div>
+  );
+}

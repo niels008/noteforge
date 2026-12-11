@@ -1,0 +1,47 @@
+// Smoke test: the React pages render on the server without throwing, and carry the controls people need.
+// (Effects such as loading from the backend do not run here.)
+import { renderToString } from "react-dom/server";
+import { beforeAll, describe, expect, it } from "vitest";
+
+beforeAll(() => { (globalThis as Record<string, unknown>).window = { addEventListener() {}, removeEventListener() {} }; });
+
+describe("react pages", () => {
+  it("renders Settings with both themes, the size card and the shortcuts", async () => {
+    const { SettingsPage } = await import("./SettingsPage");
+    const html = renderToString(<SettingsPage theme={() => "ui"} setTheme={() => {}} />);
+    expect(html).toContain("Light");
+    expect(html).toContain("Dark");
+    expect(html).toContain("Interface size");
+    expect(html).toContain("Search or create anything");
+    expect(html).toContain('aria-pressed="true"');
+  });
+
+  it("renders Secrets with its header and the privacy note, and no secret value", async () => {
+    const { SecretsPage } = await import("./SecretsPage");
+    const html = renderToString(<SecretsPage />);
+    expect(html).toContain("Secrets");
+    expect(html).toContain("not visible to assistants");
+    expect(html).toContain("clipboard after 30 seconds");
+  });
+});
+
+describe("task pages", () => {
+  it("render Today, Upcoming and Tasks with no data, showing the empty states", async () => {
+    const { TodayPage, AgendaPage, TasksPage } = await import("./TaskPages");
+    (globalThis as Record<string, unknown>).localStorage = { getItem: () => null, setItem() {} };
+    expect(renderToString(<TodayPage />)).toContain("Nothing planned");
+    expect(renderToString(<AgendaPage title="Upcoming" sub="Next 30 days" />)).toContain("Nothing coming up");
+    const tasks = renderToString(<TasksPage />);
+    expect(tasks).toContain("No tasks yet");
+    expect(tasks).toContain('aria-label="Board view"');
+  });
+});
+
+describe("side panel", () => {
+  it("renders the inbox empty state and the not-found states", async () => {
+    const { InboxPanel, TaskDetail, EventDetail } = await import("./RailPanels");
+    expect(renderToString(<InboxPanel />)).toContain("All clear");
+    expect(renderToString(<TaskDetail id="nope" />)).toContain("no longer exists");
+    expect(renderToString(<EventDetail id="nope" />)).toContain("no longer exists");
+  });
+});

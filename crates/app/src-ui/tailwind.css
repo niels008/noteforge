@@ -1,0 +1,21 @@
+/* Tailwind utilities only (no preflight), so the existing stylesheet keeps working while pages move to React.
+   shadcn/Rust UI token names are mapped onto this app's own theme variables, so Light/Dark follow data-theme. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+@theme inline {
+  --color-background: var(--card);
+  --color-foreground: var(--text);
+  --color-muted: var(--row);
+  --color-muted-foreground: var(--muted);
+  --color-border: var(--line);
+  --color-input: var(--border-input);
+  --color-primary: var(--accent);
+  --color-primary-foreground: var(--on-accent);
+  --color-destructive: var(--danger);
+  --color-destructive-foreground: var(--on-danger);
+  --color-ring: var(--ring-ui);
+  --radius-md: var(--radius);
+  --radius-xl: var(--r-card);
+}

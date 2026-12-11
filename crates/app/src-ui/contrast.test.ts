@@ -1,0 +1,53 @@
+// Guards against unreadable colour pairs (like white text on a near-white accent): reads the theme colours
+// from style.css and checks WCAG contrast for the pairs the interface really uses.
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+
+const css = readFileSync(new URL("./style.css", import.meta.url), "utf8");
+
+function block(selector: string): Record<string, string> {
+  const start = css.search(new RegExp("^" + selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*\\{", "m"));
+  const body = css.slice(css.indexOf("{", start) + 1, css.indexOf("\n}", start));
+  return Object.fromEntries([...body.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+}
+
+function toLinear(v: string): { rgb: number[]; alpha: number } {
+  const m = /^oklch\(\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+)%)?\s*\)$/.exec(v);
+  if (m) {
+    const [L, C, H] = [Number(m[1]), Number(m[2]), (Number(m[3]) * Math.PI) / 180];
+    const a = C * Math.cos(H), b = C * Math.sin(H);
+    const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3, mm = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3, s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+    const rgb = [4.0767416621 * l - 3.3077115913 * mm + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * mm - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * mm + 1.707614701 * s].map((x) => Math.min(1, Math.max(0, x)));
+    return { rgb, alpha: m[4] === undefined ? 1 : Number(m[4]) / 100 };
+  }
+  const h = /^#([0-9a-f]{6})$/i.exec(v);
+  if (!h) throw new Error("unsupported colour " + v);
+  const rgb = [0, 2, 4].map((i) => { const c = parseInt(h[1].slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+  return { rgb, alpha: 1 };
+}
+const lum = ([r = 0, g = 0, b = 0]: number[]): number => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+const ratio = (a: number[], b: number[]): number => { const [x, y] = [lum(a), lum(b)]; return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+
+const themes = { light: block(':root, :root[data-theme="ui"]'), dark: block(':root[data-theme="ui-dark"]') };
+const TEXT = 4.5, GRAPHIC = 3;
+const pairs: [string, string, number, string][] = [
+  ["--text", "--card", TEXT, "text on cards"], ["--muted", "--card", TEXT, "muted text on cards"], ["--muted", "--row", TEXT, "muted text on rows"], ["--muted", "--chip", TEXT, "muted text in chips"],
+  ["--frame-text", "--frame", TEXT, "sidebar text"], ["--frame-muted", "--frame", TEXT, "sidebar muted text"], ["--frame-text", "--frame-active", TEXT, "active sidebar item"], ["--frame-muted", "--frame-hover", TEXT, "muted text on hover"],
+  ["--danger", "--card", TEXT, "danger text"], ["--event-text", "--event-bg", TEXT, "calendar event text"], ["--card", "--text", TEXT, "primary button"],
+  ["--on-accent", "--accent", TEXT, "selected day / today marker"], ["--on-danger", "--danger", TEXT, "delete confirmation / error"],
+  ["--accent", "--card", GRAPHIC, "accent graphics"], ["--border-input", "--card", GRAPHIC, "text field border"],
+  ["--pr-0", "--card", GRAPHIC, "task circle, no priority"], ["--pr-1", "--card", GRAPHIC, "task circle, low"], ["--pr-2", "--card", GRAPHIC, "task circle, medium"], ["--pr-3", "--card", GRAPHIC, "task circle, high"],
+];
+
+describe("theme colours are readable", () => {
+  for (const [name, t] of Object.entries(themes)) {
+    for (const [fg, bg, need, label] of pairs) {
+      it(`${name}: ${label} (${fg} on ${bg}) is at least ${need}:1`, () => {
+        const frame = toLinear(t["--frame"]).rgb;
+        const solid = (k: string, under: number[]): number[] => { const { rgb, alpha } = toLinear(t[k]); return alpha < 1 ? rgb.map((x, i) => x * alpha + under[i] * (1 - alpha)) : rgb; };
+        const back = solid(bg, frame);
+        expect(ratio(solid(fg, back), back)).toBeGreaterThanOrEqual(need);
+      });
+    }
+  }
+});
