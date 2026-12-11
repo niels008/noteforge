@@ -14,6 +14,7 @@ import { AgendaPage, TasksPage, TodayPage } from "./TaskPages";
 import { icon as lucide } from "./icons";
 import { $, call, dialogOpen, setStatusElement, toast } from "./ui";
 import { createRoot } from "react-dom/client";
+import { lockApp } from "./lock";
 import { LockScreen } from "./LockScreen";
 import { DialogHost } from "./DialogHost";
 import { CommandPalette, closePalette, openPalette, paletteOpen } from "./CommandPalette";
@@ -139,6 +140,7 @@ document.addEventListener("keydown", (e) => {
   else if (mod && (e.key === "=" || e.key === "+")) { e.preventDefault(); setZoom(stepZoom(getZoom(), 1)).then((z) => toast(`Size ${Math.round(z * 100)}%`)); }
   else if (mod && e.key === "-") { e.preventDefault(); setZoom(stepZoom(getZoom(), -1)).then((z) => toast(`Size ${Math.round(z * 100)}%`)); }
   else if (mod && e.key === "0") { e.preventDefault(); setZoom(DEFAULT_ZOOM).then((z) => toast(`Size ${Math.round(z * 100)}%`)); }
+  else if (mod && !e.shiftKey && e.key.toLowerCase() === "l") { e.preventDefault(); void lockApp(); }
   else if (mod && e.key === ",") { e.preventDefault(); go({ page: "settings" }); }
   else if (mod && e.key.toLowerCase() === "e" && nav.item?.kind === "note") { e.preventDefault(); cycleMode(); }
   else if (mod && e.key.toLowerCase() === "f" && !dialogOpen() && !paletteOpen()) {

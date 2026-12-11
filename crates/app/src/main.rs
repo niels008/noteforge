@@ -399,6 +399,11 @@ async fn unlock(app: tauri::AppHandle, gate: State<'_, UnlockGate>) -> Result<()
     open_data(&app).map_err(|e| e.to_string())
 }
 
+/// Locks the app again. The data lives in memory once opened, so the surest way to forget it is to start
+/// the app afresh: it comes back on the lock page, with the database closed and the assistant server stopped.
+#[tauri::command]
+fn lock_app(app: tauri::AppHandle) { app.restart() }
+
 struct UnlockGate(tauri::async_runtime::Mutex<()>);
 
 fn main() {
@@ -409,13 +414,18 @@ fn main() {
             // Only one copy of the app may use this data at a time: two copies each keep their own in-memory
             // state and would overwrite each other's saves. The lock is released when the app exits.
             let lock = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(dir.join("noteforge.lock"))?;
-            match lock.try_lock() {
-                Ok(()) => { app.manage(InstanceLock(lock)); }
-                Err(std::fs::TryLockError::WouldBlock) => {
-                    already_open_notice();
-                    std::process::exit(1);
+            // After "Lock" the previous process may need a moment to exit, so wait briefly before giving up.
+            let mut tries = 0;
+            loop {
+                match lock.try_lock() {
+                    Ok(()) => { app.manage(InstanceLock(lock)); break; }
+                    Err(std::fs::TryLockError::WouldBlock) if tries < 40 => { tries += 1; std::thread::sleep(std::time::Duration::from_millis(100)); }
+                    Err(std::fs::TryLockError::WouldBlock) => {
+                        already_open_notice();
+                        std::process::exit(1);
+                    }
+                    Err(std::fs::TryLockError::Error(e)) => return Err(e.into()),
                 }
-                Err(std::fs::TryLockError::Error(e)) => return Err(e.into()),
             }
             app.manage(UnlockGate(tauri::async_runtime::Mutex::new(())));
             // Release builds start locked: the window shows a lock page and opens nothing until the person
@@ -430,7 +440,7 @@ fn main() {
             list_tasks, create_task, update_task, delete_task, list_events, create_event, update_event, delete_event,
             create_book, rename_book, delete_book, create_tag, rename_tag, set_tag_color, delete_tag,
             vault_info, add_sample_notes, remove_sample_notes, set_vault, refresh_vault, resolve_link, links_in, tasks_for_note, note_names, graph, attachment_url, add_image,
-            lock_status, unlock, mcp_status, mcp_set, mcp_new_token, secrets_list, secret_get, secret_save, secret_delete
+            lock_status, unlock, lock_app, mcp_status, mcp_set, mcp_new_token, secrets_list, secret_get, secret_save, secret_delete
         ])
         .run(tauri::generate_context!())
         .expect("failed to start Noteforge");

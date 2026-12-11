@@ -71,6 +71,7 @@ export interface Commands {
   add_image: Cmd<{ name: string; data: string }, string>;
   lock_status: Cmd<{}, boolean>;
   unlock: Cmd<{}, void>;
+  lock_app: Cmd<{}, void>;
   mcp_status: Cmd<{}, McpStatus>;
   mcp_set: Cmd<{ enabled?: boolean | null; allowWrite?: boolean | null }, McpStatus>;
   mcp_new_token: Cmd<{}, string>;

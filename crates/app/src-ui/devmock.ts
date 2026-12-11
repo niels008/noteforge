@@ -129,6 +129,7 @@ const handlers: Handlers = {
   mcp_new_token: () => { mcp.token_set = true; return "nfmcp_DEMO-TOKEN-NOT-REAL"; },
   // Add &locked to the URL to see the lock page; "Unlock" then succeeds.
   lock_status: () => locked,
+  lock_app: () => { locked = true; setTimeout(() => location.reload(), 50); },
   unlock: () => new Promise<void>((done) => setTimeout(() => { locked = false; done(); }, 4000)),
   secrets_list: () => secrets.map(item),
   secret_get: ({ id }) => ({ ...(secrets.find((s) => s.id === id) ?? missing("secret")) }),

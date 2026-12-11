@@ -1,6 +1,7 @@
 // The command palette (Cmd/Ctrl+K): search anything, run commands, or create a task, event or note by typing
 // it in plain words ("call Anna friday 16:00 #work !high"). The pieces Quick Add understood are tinted.
 
+import { lockApp } from "./lock";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { go, nav, openItem } from "./nav";
 import { createNote, emptyTrash } from "./notes";
@@ -54,6 +55,7 @@ function commandEntries(setTheme: (id: "ui" | "ui-dark") => void): Entry[] {
   const goTo = (label: string, route: Route): Entry => ({ kind: "Go to", label, run: () => go(route) });
   return [
     { kind: "Command", label: "New note", run: createNote },
+    { kind: "Command", label: "Lock Noteforge (Ctrl/Cmd+L)", run: lockApp },
     ...MAIN.map(([id, label]) => goTo(label, { page: id })),
     goTo("Settings", { page: "settings" }),
     { kind: "Command", label: "Switch to light theme", run: () => setTheme("ui") },
