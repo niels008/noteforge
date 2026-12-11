@@ -57,3 +57,9 @@ describe("notes and folder pages", () => {
     expect(renderToString(<ScopePage page="scope" kind="book" id="x" />)).toContain("no longer exists");
   });
 });
+
+it("renders the Graph page shell with an accessible canvas", async () => {
+  const { GraphPage } = await import("./GraphPage");
+  const html = renderToString(<GraphPage />);
+  expect(html).toContain("Graph of notes and the links between them");
+});

@@ -3,7 +3,7 @@
 import { calendarKey, calendarPage } from "./calendar";
 import { back, canBack, canForward, closeItem, forward, go, nav, onNav, openItem } from "./nav";
 import { collapseNote, createNote, emptyTrash, flush as flushNotes, noteDetail, cycleMode, reloadOpenNote, setNotesTab } from "./notes";
-import { graphPage } from "./graph";
+import { GraphPage } from "./GraphPage";
 import { ScopePage } from "./ScopePage";
 import { NotesPage } from "./NotesPage";
 import { rank } from "./palette";
@@ -177,7 +177,7 @@ function renderSidebar() {
 type Mountable = Node | false | null | undefined | readonly Mountable[];
 const flatNodes = (m: Mountable): Node[] => (Array.isArray(m) ? m.flatMap(flatNodes) : m instanceof Node ? [m] : []);
 
-const REACT_PAGES = new Set<Page>(["today", "upcoming", "events", "tasks", "secrets", "settings", "notes", "scope"]);
+const REACT_PAGES = new Set<Page>(["today", "upcoming", "events", "tasks", "secrets", "settings", "notes", "scope", "graph"]);
 
 function renderPage() {
   const r = nav.route;
@@ -186,7 +186,7 @@ function renderPage() {
     case "upcoming": nodes = reactPage("upcoming", <AgendaPage title="Upcoming" sub="Next 30 days" />); break;
     case "calendar": nodes = calendarPage(); break;
     case "notes": nodes = reactPage("notes", <NotesPage />); break;
-    case "graph": nodes = graphPage(); break;
+    case "graph": nodes = reactPage("graph", <GraphPage />); break;
     case "secrets": nodes = reactPage("secrets", <SecretsPage />); break;
     case "tasks": nodes = reactPage("tasks", <TasksPage />); break;
     case "events": nodes = reactPage("events", <AgendaPage title="Events" sub="Next 30 days" tasks={false} />); break;
