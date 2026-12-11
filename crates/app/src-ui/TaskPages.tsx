@@ -147,7 +147,7 @@ export function TasksPage() {
     <>
       <PageHeader title="Tasks">
         <ToggleGroup<View> label="View" value={view} onValueChange={(v) => { setView(v); localStorage.setItem("nf.tasksView", v); }}
-          items={[{ value: "list", label: "List view", content: <Icon name="list" /> }, { value: "board", label: "Board view", content: <Icon name="columns-3" /> }]} />
+          items={[{ value: "list", label: "List view", text: "List", content: <Icon name="list" /> }, { value: "board", label: "Board view", text: "Board", content: <Icon name="columns-3" /> }]} />
       </PageHeader>
       {view === "board"
         ? <div className="kanban">{COLUMNS.map(([key, label]) => <Column key={key} status={key} label={label} tasks={top.filter((t) => t.status === key).sort(byTime)} />)}</div>
