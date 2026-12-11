@@ -488,6 +488,10 @@ mod tests {
         assert!(ro.contains(&"read_note".to_string()) && !ro.contains(&"create_note".to_string()));
         assert!(rw.contains(&"create_note".to_string()) && rw.len() > ro.len());
         assert!(!rw.iter().any(|t| t.contains("delete")), "no tool deletes anything for good");
+        // stored secrets are never reachable from here: no tool, name or description mentions them
+        let o = handle(&mut n, &Policy { allow_write: true }, &json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/list" }));
+        let listing = o.response.unwrap()["result"]["tools"].to_string().to_lowercase();
+        assert!(!listing.contains("secret") && !listing.contains("keychain") && !listing.contains("password"));
         // every tool has an object schema and a read-only hint
         let o = handle(&mut n, &Policy { allow_write: true }, &json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/list" }));
         for t in o.response.unwrap()["result"]["tools"].as_array().unwrap() {

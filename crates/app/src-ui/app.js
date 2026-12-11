@@ -16,6 +16,7 @@ setStatusElement($("status"));
 const page = $("page"), rail = $("rail"), nav_ = $("nav"), dlg = $("dlg"), pal = $("palette");
 if (/Mac/i.test(navigator.platform)) document.body.classList.add("mac");
 
+import { secretsPage } from "./secrets.js";
 import { DEFAULT_ZOOM, getZoom, savedZoom, setZoom, stepZoom } from "./zoom.js";
 setZoom(savedZoom(localStorage)).catch(() => {});
 
@@ -33,7 +34,7 @@ document.documentElement.dataset.theme = theme();
 // ---- sidebar ------------------------------------------------------------------------------------
 
 const MAIN = [["today", "Today", ICON.today], ["upcoming", "Upcoming", ICON.upcoming], ["calendar", "Calendar", ICON.calendar],
-  ["notes", "Notes", ICON.notes], ["graph", "Graph", "◉"], ["tasks", "Tasks", ICON.tasks], ["events", "Events", ICON.events]];
+  ["notes", "Notes", ICON.notes], ["graph", "Graph", "◉"], ["secrets", "Secrets", "🔒"], ["tasks", "Tasks", ICON.tasks], ["events", "Events", ICON.events]];
 
 const isRoute = (r) => JSON.stringify(nav.route) === JSON.stringify(r);
 
@@ -148,6 +149,7 @@ function renderPage() {
     case "calendar": nodes = calendarPage(); break;
     case "notes": nodes = notesPage(); break;
     case "graph": nodes = graphPage(); break;
+    case "secrets": nodes = secretsPage(); break;
     case "tasks": nodes = tasksPage(); break;
     case "events": nodes = agendaPage("Events", "Next 30 days", { tasks: false }); break;
     case "scope": nodes = scopePage(r); break;
@@ -340,7 +342,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) flush
 setInterval(() => { if (!document.hidden && ["calendar", "today"].includes(nav.route.page)) reload("page"); }, 60000);
 
 // Deep links: "#/calendar" opens that page, also while the app is running.
-const PAGES = ["today", "upcoming", "calendar", "notes", "graph", "tasks", "events", "settings"];
+const PAGES = ["today", "upcoming", "calendar", "notes", "graph", "secrets", "tasks", "events", "settings"];
 const pageFromHash = () => { const m = /^#\/(\w+)/.exec(location.hash); return m && PAGES.includes(m[1]) ? m[1] : null; };
 // "#/open/task/<id>" (also event, note) opens that item in the side panel.
 const itemFromHash = () => { const m = /^#\/open\/(task|event|note)\/(.+)$/.exec(location.hash); return m ? { kind: m[1], id: decodeURIComponent(m[2]) } : null; };

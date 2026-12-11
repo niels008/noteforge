@@ -124,3 +124,19 @@ each caught by at least one test.
 - Only the standard library could be used while building this, so the crates named above were not
   compiled against; treat their usage as the plan, not as verified code.
 - Never put real personal data (BSN, salary, bank details, health data) in test fixtures or logs.
+
+## Secrets
+
+The **Secrets** page stores passwords, API keys, tokens, SSH keys and similar development secrets. It works the
+same on macOS, Windows and Linux:
+
+- Everything, including the names, is encrypted (AES-256-GCM) into one file, `secrets.vault`, in the app's data
+  folder. Nothing is written in plain text: not to the vault, the database, logs or the audit log.
+- The random 256-bit key is kept only in the system's secure store: macOS Keychain, Windows Credential Manager,
+  or a Linux Secret Service (GNOME Keyring, KWallet). If none is available, saving is refused; there is no
+  plain-file fallback. On Linux this needs a running, unlocked Secret Service.
+- If the key is lost (for example the Keychain item is deleted) the secrets cannot be opened, and the app will
+  not make a new key over them. Keep the original of anything you cannot recreate.
+- A shown value hides itself after 15 seconds, and a copied one is cleared from the clipboard after 30 seconds.
+- The MCP server has no tool for secrets, so connected assistants cannot read them. Notes are different:
+  assistants can read notes, so never paste a secret into one.

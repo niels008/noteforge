@@ -400,3 +400,14 @@ button.more:hover { text-decoration: underline; }
 .mcp-token { background: var(--row); border-radius: 20px; padding: 16px 20px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 8px; }
 .mcp-code { margin: 0; background: var(--card); border-radius: 12px; padding: 10px 14px; font: 12.5px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; overflow-x: auto; user-select: all; white-space: pre; }
 .mcp-foot { font-size: 12.5px; margin: 4px 4px 10px; }
+
+/* ---- secrets ------------------------------------------------------------------------------------ */
+.secret-row { flex-wrap: wrap; }
+.secret-value { display: block; white-space: pre-wrap; max-height: 40vh; overflow: auto; margin-top: 6px; padding: 8px 12px; background: var(--card); border-radius: 12px; font: 13px/1.4 ui-monospace, "SF Mono", Menlo, monospace; word-break: break-all; user-select: all; }
+.secret-form { margin-bottom: 14px; }
+.secret-field { display: flex; flex-direction: column; gap: 4px; }
+.secret-field input, .secret-field select, .secret-field textarea { padding: 9px 12px; border-radius: 12px; border: 1px solid var(--line, rgba(128,128,128,.25)); background: var(--card); }
+.secret-field .vault-row input { flex: 1; }
+.secret-input { resize: vertical; min-height: 44px; font: 13px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+.secret-input.masked { -webkit-text-security: disc; }
+.secret-box { align-items: flex-start; }

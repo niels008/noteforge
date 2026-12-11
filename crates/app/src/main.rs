@@ -5,6 +5,7 @@ mod index;
 mod mcp;
 mod mcp_server;
 mod samples;
+mod secrets;
 mod service;
 mod tutorial;
 mod vault;
@@ -311,6 +312,28 @@ fn mcp_new_token(mcp: State<Mcp>) -> Result<String, String> {
     Ok(token)
 }
 
+// ---- secrets: values live in the system Keychain and are never part of the MCP server ----------------
+
+#[tauri::command]
+fn secrets_list(s: State<secrets::Secrets>) -> Result<Vec<secrets::Item>, String> {
+    s.list()
+}
+
+#[tauri::command]
+fn secret_get(s: State<secrets::Secrets>, id: String) -> Result<secrets::Full, String> {
+    s.get(&id)
+}
+
+#[tauri::command]
+fn secret_save(s: State<secrets::Secrets>, input: secrets::Input) -> Result<secrets::Item, String> {
+    s.save(input)
+}
+
+#[tauri::command]
+fn secret_delete(s: State<secrets::Secrets>, id: String) -> Result<(), String> {
+    s.delete(&id)
+}
+
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
@@ -318,6 +341,7 @@ fn main() {
             std::fs::create_dir_all(&dir)?;
             let notes = Arc::new(Mutex::new(Notes::open(dir.join("notes.db"))?));
             app.manage(notes.clone());
+            app.manage(secrets::Secrets::open(&dir, Box::new(secrets::OsKeyStore::new())));
             // Tell the window to reload when an assistant changed something.
             let handle = app.handle().clone();
             let on_change: Arc<dyn Fn() + Send + Sync> = Arc::new(move || { let _ = handle.emit("data-changed", ()); });
@@ -337,7 +361,7 @@ fn main() {
             list_tasks, create_task, update_task, delete_task, list_events, create_event, update_event, delete_event,
             create_book, rename_book, delete_book, create_tag, rename_tag, set_tag_color, delete_tag,
             vault_info, add_sample_notes, remove_sample_notes, set_vault, refresh_vault, resolve_link, note_names, graph, attachment_url, add_image,
-            mcp_status, mcp_set, mcp_new_token
+            mcp_status, mcp_set, mcp_new_token, secrets_list, secret_get, secret_save, secret_delete
         ])
         .run(tauri::generate_context!())
         .expect("failed to start Noteforge");
