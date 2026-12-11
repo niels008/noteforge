@@ -1,5 +1,6 @@
 // The app shell: top bar, page routing, the right-hand panel and shortcuts. Sidebar, palette and dialogs are React components.
 
+import "./devmock"; // dev server only (?mock): a stand-in backend for the browser. Must come first.
 import { CalendarPage, calendarKey } from "./CalendarPage";
 import { back, canBack, canForward, closeItem, forward, go, nav, onNav, openItem } from "./nav";
 import { collapseNote, createNote, flush as flushNotes, noteDetail, cycleMode, reloadOpenNote } from "./notes";

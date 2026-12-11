@@ -1,0 +1,158 @@
+// A stand-in for the Rust backend, for looking at and testing the interface in a plain browser:
+//   npm run dev   then open   http://localhost:1420/?mock
+// It is only compiled into the dev server (import.meta.env.DEV), never into the app, and holds sample
+// data in memory. Every command in api.ts must be answered here: the type of `handlers` makes the compiler check that.
+// The secrets are made-up demo values. Nothing here touches the real vault, database or Keychain.
+
+import type { Args, BookView, CommandName, EventView, NoteSummary, NoteView, Result, SecretFull, TagView, TaskView } from "./api";
+import { addDays, ymd } from "./dates";
+
+type Handlers = { [K in CommandName]: (args: Args<K>) => Result<K> | Promise<Result<K>> };
+
+const today = ymd(new Date());
+const day = (n: number) => addDays(today, n);
+let counter = 100;
+const newId = (p: string) => `${p}-${++counter}`;
+const now = () => Date.now();
+
+const books: { id: string; name: string; parent: string | null }[] = [
+  { id: "b1", name: "Projects", parent: null }, { id: "b2", name: "Work", parent: "b1" }, { id: "b3", name: "Personal", parent: null },
+];
+const tags: { id: string; name: string; color: string | null }[] = [
+  { id: "t1", name: "work", color: null }, { id: "t2", name: "home", color: "#2e8b57" }, { id: "t3", name: "urgent", color: "#d9822b" }, { id: "t4", name: "idea", color: "#ffff00" },
+];
+interface MockNote { id: string; title: string; body: string; pinned: boolean; book: string | null; tags: string[]; status: string; trashed: boolean; updated_ms: number }
+const notes: MockNote[] = [
+  { id: "n1", title: "How linking works", body: "Link notes with [[Meeting notes]] and [[Reading list]].\n\n## Tags\n#work #idea\n\n- [ ] try a link\n- [x] read this", pinned: true, book: "b1", tags: ["t1"], status: "", trashed: false, updated_ms: now() - 3_600_000 },
+  { id: "n2", title: "Meeting notes", body: "# Weekly sync\n\nSee [[How linking works]].\n\n- decide on the **release** date\n- book a room", pinned: false, book: "b2", tags: ["t1", "t3"], status: "", trashed: false, updated_ms: now() - 86_400_000 },
+  { id: "n3", title: "Reading list", body: "1. The Pragmatic Programmer\n2. Designing Data-Intensive Applications\n\n```ts\nconst x: number = 1;\n```", pinned: false, book: "b3", tags: ["t2"], status: "", trashed: false, updated_ms: now() - 3 * 86_400_000 },
+  { id: "n4", title: "Untitled idea", body: "", pinned: false, book: null, tags: ["t4"], status: "", trashed: false, updated_ms: now() - 600_000 },
+  { id: "n5", title: "Old draft", body: "to be deleted", pinned: false, book: null, tags: [], status: "", trashed: true, updated_ms: now() - 9 * 86_400_000 },
+];
+const tasks: TaskView[] = [
+  { id: "k1", title: "Call Anna", notes: "About the contract. See [[Meeting notes]].", status: "todo", priority: 3, due: today, time: "16:00", parent: null, book: "b2", tags: ["t1"] },
+  { id: "k2", title: "Buy groceries", notes: "", status: "doing", priority: 1, due: today, time: null, parent: null, book: "b3", tags: ["t2"] },
+  { id: "k3", title: "Write release notes", notes: "", status: "waiting", priority: 2, due: day(2), time: "10:00", parent: null, book: "b2", tags: ["t1", "t3"] },
+  { id: "k4", title: "Pay the invoice", notes: "", status: "todo", priority: 3, due: day(-2), time: null, parent: null, book: null, tags: [] },
+  { id: "k5", title: "Plan the holiday", notes: "", status: "todo", priority: 0, due: null, time: null, parent: null, book: "b3", tags: ["t4"] },
+  { id: "k6", title: "Submit expenses", notes: "", status: "done", priority: 0, due: day(-1), time: null, parent: null, book: null, tags: [] },
+  { id: "k7", title: "Find a venue", notes: "", status: "todo", priority: 0, due: null, time: null, parent: "k5", book: null, tags: [] },
+];
+const events: EventView[] = [
+  { id: "e1", title: "Design meeting", notes: "Bring the mockups.", date: today, start: "10:00", end: "11:00", book: "b2", tags: ["t1"] },
+  { id: "e2", title: "Lunch with Sam", notes: "", date: today, start: "12:30", end: "13:30", book: "b3", tags: [] },
+  { id: "e3", title: "Overlapping call", notes: "", date: today, start: "10:30", end: "11:30", book: null, tags: [] },
+  { id: "e4", title: "Team offsite", notes: "", date: day(1), start: null, end: null, book: "b2", tags: ["t1"] },
+  { id: "e5", title: "Dentist", notes: "", date: day(3), start: "09:00", end: "09:45", book: null, tags: [] },
+];
+const secrets: SecretFull[] = [
+  { id: "s1", name: "Build server login", kind: "Password", username: "ci", secret: "demo-only-not-a-real-secret", url: "https://ci.example.com", notes: "", updated_ms: now() - 86_400_000 },
+  { id: "s2", name: "Example API key", kind: "API key", username: "", secret: "demo-key-0000-1111", url: "", notes: "", updated_ms: now() - 5 * 86_400_000 },
+];
+const mcp = { enabled: false, allow_write: false, running: false, port: 47821, url: "http://127.0.0.1:47821/mcp", token_set: true, audit_log: "/demo/mcp-audit.log" };
+
+// ---- helpers --------------------------------------------------------------------------------------
+
+const live = () => notes.filter((n) => !n.trashed);
+const summary = (n: MockNote): NoteSummary => ({ id: n.id, title: n.title, preview: n.body.split("\n").find((l) => l.trim()) ?? "", updated_ms: n.updated_ms, pinned: n.pinned, book: n.book, tags: n.tags, status: n.status });
+const wikilinks = (text: string): string[] => [...text.matchAll(/(?<!!)\[\[([^\]|#]*?)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]/g)].map((m) => (m[1] ?? "").trim()).filter(Boolean);
+const byTitle = (t: string) => live().find((n) => n.title.toLowerCase() === t.toLowerCase());
+const folderIds = (id: string): string[] => { const ids = [id]; for (let i = 0; i < ids.length; i++) for (const b of books) if (b.parent === ids[i] && !ids.includes(b.id)) ids.push(b.id); return ids; };
+const missing = (what: string): never => { throw new Error(`${what} not found`); };
+const item = (s: SecretFull) => ({ id: s.id, name: s.name, kind: s.kind, updated_ms: s.updated_ms });
+
+function view(n: MockNote): NoteView {
+  const back = live().filter((o) => o.id !== n.id && wikilinks(o.body).some((t) => t.toLowerCase() === n.title.toLowerCase()));
+  return { id: n.id, title: n.title, body: n.body, pinned: n.pinned, book: n.book, tags: n.tags, status: n.status, trashed: n.trashed, updated_ms: n.updated_ms, backlinks: back.map((b) => ({ id: b.id, title: b.title })) };
+}
+
+const handlers: Handlers = {
+  list_notes: ({ filter, query }) => {
+    const kind = filter?.kind ?? "all";
+    let list = kind === "trash" ? notes.filter((n) => n.trashed) : live();
+    if (kind === "pinned") list = list.filter((n) => n.pinned);
+    if (kind === "unfiled") list = list.filter((n) => !n.book);
+    if (kind === "book" && filter?.id) { const ids = folderIds(filter.id); list = list.filter((n) => n.book && ids.includes(n.book)); }
+    if (kind === "tag" && filter?.id) list = list.filter((n) => filter.id !== undefined && n.tags.includes(filter.id));
+    const q = (query ?? "").trim().toLowerCase();
+    if (q) list = list.filter((n) => (n.title + " " + n.body).toLowerCase().includes(q));
+    return list.sort((a, b) => b.updated_ms - a.updated_ms).map(summary);
+  },
+  sidebar: () => ({
+    total: live().length, pinned: live().filter((n) => n.pinned).length, unfiled: live().filter((n) => !n.book).length, trash: notes.filter((n) => n.trashed).length,
+    books: books.map((b): BookView => ({ ...b, count: live().filter((n) => n.book && folderIds(b.id).includes(n.book)).length })),
+    tags: tags.map((t): TagView => ({ ...t, count: live().filter((n) => n.tags.includes(t.id)).length })),
+  }),
+  get_note: ({ id }) => view(notes.find((n) => n.id === id) ?? missing("note")),
+  create_note: ({ book, tag }) => { const n: MockNote = { id: newId("n"), title: "", body: "", pinned: false, book: book ?? null, tags: tag ? [tag] : [], status: "", trashed: false, updated_ms: now() }; notes.push(n); return view(n); },
+  add_sample_notes: () => 0,
+  remove_sample_notes: () => 0,
+  trash_note: ({ id }) => { (notes.find((n) => n.id === id) ?? missing("note")).trashed = true; },
+  restore_note: ({ id }) => { (notes.find((n) => n.id === id) ?? missing("note")).trashed = false; return id; },
+  empty_trash: () => { const n = notes.filter((x) => x.trashed).length; for (let i = notes.length - 1; i >= 0; i--) if (notes[i]?.trashed) notes.splice(i, 1); return n; },
+  set_note_status: ({ id, status }) => { (notes.find((n) => n.id === id) ?? missing("note")).status = status; },
+  set_note_book: ({ id, book }) => { (notes.find((n) => n.id === id) ?? missing("note")).book = book ?? null; return id; },
+  set_note_tags: ({ id, tags: t }) => { (notes.find((n) => n.id === id) ?? missing("note")).tags = t; },
+  create_book: ({ name, parent }) => { const id = newId("b"); books.push({ id, name, parent: parent ?? null }); return id; },
+  rename_book: ({ id, name }) => { (books.find((b) => b.id === id) ?? missing("folder")).name = name; },
+  delete_book: ({ id }) => { const i = books.findIndex((b) => b.id === id); if (i >= 0) books.splice(i, 1); },
+  create_tag: ({ name }) => { const old = tags.find((t) => t.name.toLowerCase() === name.trim().toLowerCase()); if (old) return old.id; const id = newId("t"); tags.push({ id, name: name.trim(), color: null }); return id; },
+  rename_tag: ({ id, name }) => { (tags.find((t) => t.id === id) ?? missing("tag")).name = name; },
+  set_tag_color: ({ id, color }) => { (tags.find((t) => t.id === id) ?? missing("tag")).color = color ?? null; },
+  delete_tag: ({ id }) => { const i = tags.findIndex((t) => t.id === id); if (i >= 0) tags.splice(i, 1); },
+  update_note: ({ id, title, body, pinned }) => { Object.assign(notes.find((n) => n.id === id) ?? missing("note"), { title, body, pinned, updated_ms: now() }); return id; },
+  delete_note: ({ id }) => { const i = notes.findIndex((n) => n.id === id); if (i >= 0) notes.splice(i, 1); },
+  list_tasks: () => tasks.map((t) => ({ ...t })),
+  create_task: ({ input }) => { const id = newId("k"); tasks.push({ id, ...input }); return id; },
+  update_task: ({ id, input }) => { Object.assign(tasks.find((t) => t.id === id) ?? missing("task"), input); },
+  delete_task: ({ id }) => { for (let i = tasks.length - 1; i >= 0; i--) if (tasks[i]?.id === id || tasks[i]?.parent === id) tasks.splice(i, 1); },
+  list_events: () => events.map((e) => ({ ...e })),
+  create_event: ({ input }) => { const id = newId("e"); events.push({ id, ...input }); return id; },
+  update_event: ({ id, input }) => { Object.assign(events.find((e) => e.id === id) ?? missing("event"), input); },
+  delete_event: ({ id }) => { const i = events.findIndex((e) => e.id === id); if (i >= 0) events.splice(i, 1); },
+  vault_info: () => ({ path: "/demo/Noteforge Vault", notes: live().length, folders: books.length, attachments: 0 }),
+  set_vault: ({ path }) => ({ path, notes: live().length, folders: books.length, attachments: 0 }),
+  refresh_vault: () => false,
+  resolve_link: ({ target }) => byTitle(target)?.id ?? null,
+  links_in: ({ text }) => [...new Set(wikilinks(text))].map((t) => ({ target: t, id: byTitle(t)?.id ?? null, title: byTitle(t)?.title ?? t })),
+  tasks_for_note: ({ id }) => { const title = notes.find((n) => n.id === id)?.title ?? ""; return tasks.filter((t) => wikilinks(t.notes).some((w) => w.toLowerCase() === title.toLowerCase())).map((t) => t.id); },
+  note_names: () => live().map((n) => ({ id: n.id, title: n.title })),
+  graph: () => ({
+    nodes: live().map((n) => ({ id: n.id, title: n.title || "Untitled" })),
+    edges: live().flatMap((n): [string, string][] => wikilinks(n.body).flatMap((t) => { const o = byTitle(t); return o ? [[n.id, o.id] as [string, string]] : []; })),
+  }),
+  attachment_url: ({ target }) => target,
+  add_image: ({ name }) => name,
+  mcp_status: () => ({ ...mcp }),
+  mcp_set: ({ enabled, allowWrite }) => { if (enabled != null) { mcp.enabled = enabled; mcp.running = enabled; } if (allowWrite != null) mcp.allow_write = allowWrite; return { ...mcp }; },
+  mcp_new_token: () => { mcp.token_set = true; return "nfmcp_DEMO-TOKEN-NOT-REAL"; },
+  secrets_list: () => secrets.map(item),
+  secret_get: ({ id }) => ({ ...(secrets.find((s) => s.id === id) ?? missing("secret")) }),
+  secret_save: ({ input }) => {
+    const { id, ...rest } = input;
+    const existing = id ? secrets.find((s) => s.id === id) : undefined;
+    if (existing) { Object.assign(existing, rest, { updated_ms: now() }); return item(existing); }
+    const created: SecretFull = { id: newId("s"), ...rest, updated_ms: now() };
+    secrets.push(created);
+    return item(created);
+  },
+  secret_delete: ({ id }) => { const i = secrets.findIndex((s) => s.id === id); if (i >= 0) secrets.splice(i, 1); },
+};
+
+export function installDevMock(): void {
+  const listeners = new Map<string, ((e: { payload: unknown }) => void)[]>();
+  window.__TAURI__ = {
+    core: {
+      async invoke(cmd, args) {
+        const run = (handlers as Record<string, ((a: unknown) => unknown) | undefined>)[cmd];
+        if (!run) throw new Error(`mock: unknown command ${cmd}`);
+        await new Promise((r) => setTimeout(r, 5)); // like a real round trip
+        return structuredClone(await run(args ?? {}));
+      },
+    },
+    event: { async listen(event, handler) { listeners.set(event, [...(listeners.get(event) ?? []), handler as (e: { payload: unknown }) => void]); return () => undefined; } },
+    webview: { getCurrentWebview: () => ({ setZoom: async () => undefined }) },
+  };
+}
+
+if (import.meta.env.DEV && new URLSearchParams(location.search).has("mock") && !window.__TAURI__) installDevMock();
