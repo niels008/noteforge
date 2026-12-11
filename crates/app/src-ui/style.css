@@ -411,3 +411,74 @@ button.more:hover { text-decoration: underline; }
 .secret-input { resize: vertical; min-height: 44px; font: 13px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
 .secret-input.masked { -webkit-text-security: disc; }
 .secret-box { align-items: flex-start; }
+
+/* ---- notes linked from a task ------------------------------------------------------------------- */
+.linked-notes { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0 12px; }
+.link-chip { display: inline-flex; align-items: center; gap: 2px; padding-right: 4px; }
+.link-chip .link-open { background: none; border: 0; padding: 2px 6px; color: inherit; font: inherit; cursor: pointer; }
+.link-chip.missing .link-open { font-style: italic; opacity: .75; }
+.backlink.is-done { text-decoration: line-through; opacity: .7; }
+
+/* ---- "Rust UI" themes -------------------------------------------------------------------------------
+   The neutral look of rust-ui.com / shadcn: flat greys, 1px borders, 0.5rem corners, no coloured accents.
+   The colours below are that library's theme values (light and dark), mapped onto this app's variables. */
+:root[data-theme="ui"], :root[data-theme="ui-dark"] {
+  --radius: 0.5rem; --r-card: 0.75rem; --r-row: 0.5rem;
+  --ring-ui: oklch(0.708 0 0);
+}
+:root[data-theme="ui"] {
+  --frame: oklch(0.985 0 0); --frame-text: oklch(0.145 0 0); --frame-muted: oklch(0.556 0 0); --frame-hover: oklch(0.96 0 0); --frame-active: oklch(0.93 0 0);
+  --card: oklch(1 0 0); --text: oklch(0.145 0 0); --muted: oklch(0.556 0 0); --row: oklch(0.97 0 0); --line: oklch(0.922 0 0); --chip: oklch(0.97 0 0); --input: oklch(0.97 0 0);
+  --accent: oklch(0.205 0 0); --danger: oklch(0.577 0.245 27.325);
+  --event-bg: oklch(0.94 0 0); --event-text: oklch(0.205 0 0); --task-bg: oklch(0.97 0 0);
+}
+:root[data-theme="ui-dark"] {
+  color-scheme: dark;
+  --frame: oklch(0.145 0 0); --frame-text: oklch(0.985 0 0); --frame-muted: oklch(0.708 0 0); --frame-hover: oklch(0.269 0 0); --frame-active: oklch(0.269 0 0);
+  --card: oklch(0.205 0 0); --text: oklch(0.985 0 0); --muted: oklch(0.708 0 0); --row: oklch(0.269 0 0); --line: oklch(1 0 0 / 10%); --chip: oklch(0.269 0 0); --input: oklch(1 0 0 / 8%);
+  --accent: oklch(0.87 0 0); --danger: oklch(0.704 0.191 22.216);
+  --event-bg: oklch(0.371 0 0); --event-text: oklch(0.985 0 0); --task-bg: oklch(0.269 0 0);
+}
+:root[data-theme="ui-dark"] .chip.red { background: oklch(0.3 0.08 27); color: oklch(0.8 0.12 25); }
+:root[data-theme="ui-dark"] .chip.amber { background: oklch(0.32 0.06 80); color: oklch(0.85 0.11 85); }
+
+:root[data-theme^="ui"] :focus-visible { outline: 2px solid var(--ring-ui); outline-offset: 2px; }
+:root[data-theme^="ui"] .card { border: 1px solid var(--line); box-shadow: 0 1px 2px oklch(0 0 0 / 0.05); }
+/* buttons */
+:root[data-theme^="ui"] .pill-btn, :root[data-theme^="ui"] .pill-select, :root[data-theme^="ui"] .danger-btn { border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); font-weight: 500; box-shadow: 0 1px 2px oklch(0 0 0 / 0.04); }
+:root[data-theme^="ui"] .pill-btn:hover, :root[data-theme^="ui"] .pill-select:hover, :root[data-theme^="ui"] .danger-btn:hover { background: var(--row); filter: none; }
+:root[data-theme^="ui"] .pill-btn.solid { background: var(--text); color: var(--card); border-color: transparent; }
+:root[data-theme^="ui"] .pill-btn.solid:hover { background: color-mix(in oklab, var(--text) 88%, var(--card)); }
+:root[data-theme^="ui"] .pill-btn.danger.armed { background: var(--danger); color: #fff; border-color: transparent; }
+:root[data-theme^="ui"] .danger-btn { margin-top: 22px; }
+:root[data-theme^="ui"] .seg-pill { border-radius: var(--radius); background: var(--row); }
+:root[data-theme^="ui"] .seg-pill button { border-radius: calc(var(--radius) - 2px); font-weight: 500; }
+:root[data-theme^="ui"] .seg-pill button.on { background: var(--card); color: var(--text); box-shadow: 0 1px 2px oklch(0 0 0 / 0.08); }
+:root[data-theme^="ui"] .round-sm, :root[data-theme^="ui"] .icon-btn, :root[data-theme^="ui"] .ghost-btn { border-radius: var(--radius); }
+:root[data-theme^="ui"] .chip { border-radius: 6px; font-weight: 500; }
+:root[data-theme^="ui"] .chip.big { font-size: 15px; }
+/* top bar and sidebar */
+:root[data-theme^="ui"] .round { background: transparent; border: 1px solid var(--line); border-radius: var(--radius); width: 34px; height: 34px; }
+:root[data-theme^="ui"] .round:hover:not(:disabled) { background: var(--frame-hover); }
+:root[data-theme^="ui"] .round.small { border: 0; }
+:root[data-theme^="ui"] .searchbar { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); height: 36px; box-shadow: 0 1px 2px oklch(0 0 0 / 0.04); }
+:root[data-theme^="ui"] .searchbar:hover { background: var(--frame-hover); }
+:root[data-theme^="ui"] .searchbar kbd { background: var(--row); border: 1px solid var(--line); border-radius: 6px; }
+:root[data-theme^="ui"] .nav-row { border-radius: var(--radius); font-weight: 500; min-height: 32px; }
+:root[data-theme^="ui"] .nav-row.active { font-weight: 600; }
+:root[data-theme^="ui"] .nav-row.active .nav-ico { color: var(--frame-text); }
+/* headings and rows */
+:root[data-theme^="ui"] .page-head h1 { font-size: 30px; font-weight: 600; letter-spacing: -0.025em; }
+:root[data-theme^="ui"] .page-head .sub { font-size: 14px; }
+:root[data-theme^="ui"] .group-title { text-transform: none; font-weight: 500; }
+:root[data-theme^="ui"] .check.done { background: var(--text); border-color: var(--text); color: var(--card); }
+:root[data-theme^="ui"] .now-line span { color: var(--card); border-radius: 6px; }
+/* settings and forms */
+:root[data-theme^="ui"] .setting-card, :root[data-theme^="ui"] .mcp-token, :root[data-theme^="ui"] .theme-card { border-radius: var(--r-card); border: 1px solid var(--line); background: var(--card); }
+:root[data-theme^="ui"] .theme-card { border-width: 1px; }
+:root[data-theme^="ui"] .theme-card.on { border-color: var(--text); box-shadow: 0 0 0 1px var(--text); }
+:root[data-theme^="ui"] .setting-card .ico { border-radius: var(--radius); background: var(--row); }
+:root[data-theme^="ui"] .swatch { border-radius: var(--radius); }
+:root[data-theme^="ui"] .vault-row input, :root[data-theme^="ui"] .secret-field input, :root[data-theme^="ui"] .secret-field select, :root[data-theme^="ui"] .secret-field textarea { border-radius: var(--radius); background: var(--card); border: 1px solid var(--line); }
+.sw-ui { background: oklch(0.985 0 0); border: 1px solid oklch(0.922 0 0); } .sw-ui i:first-child { background: oklch(0.93 0 0); } .sw-ui i:last-child { background: #fff; border: 1px solid oklch(0.922 0 0); }
+.sw-ui-dark { background: oklch(0.145 0 0); border: 1px solid oklch(1 0 0 / 10%); } .sw-ui-dark i:first-child { background: oklch(0.269 0 0); } .sw-ui-dark i:last-child { background: oklch(0.205 0 0); }

@@ -39,7 +39,7 @@ export function scopePage({ kind, id }) {
 
 // ---- settings -----------------------------------------------------------------------------------
 
-export const THEMES = [["light", "Light", "White cards on a dark frame"], ["warm", "Warm", "Cream cards on a brown frame"], ["dark", "Dark", "Dark cards on a dark frame"]];
+export const THEMES = [["ui", "Rust UI", "Clean, neutral and bordered"], ["ui-dark", "Rust UI Dark", "The same look, in the dark"], ["light", "Light", "White cards on a dark frame"], ["warm", "Warm", "Cream cards on a brown frame"], ["dark", "Dark", "Dark cards on a dark frame"]];
 
 // Where the notes live: a folder of Markdown files, which can also be opened as an Obsidian vault.
 function vaultCard(card) {

@@ -3,6 +3,7 @@
 import { addDays, dayLabel, diffDays, isOverdue, shortDate, timeLabel, timeLeft, toMinutes } from "./dates.js";
 import { closeItem, openItem } from "./nav.js";
 import { parse } from "./quickadd.js";
+import { addLink, removeLink } from "./tasklinks.js";
 import { S, eventsOn, reload, subtasksOf, tasksOn } from "./store.js";
 import { ask, call, h, tagChip } from "./ui.js";
 
@@ -287,6 +288,39 @@ export function taskDetail(id) {
       if (!tagIds.has(tid)) await save({ tags: [...t.tags, tid] });
     } }));
   const notes = h("textarea", { class: "detail-notes", placeholder: "Write a note…", value: t.notes, "aria-label": "Notes", rows: 4, oninput: () => save({ notes: notes.value }, false) });
+  // Notes linked from this task: [[Note]] links in the task's notes text, shown as chips you can open or remove.
+  const linked = h("div", { class: "linked-notes" });
+  const setNotes = (text) => { notes.value = text; save({ notes: text }); paintLinked(); };
+  const openLinked = async (l) => {
+    if (l.id) { openItem("note", l.id); return; }
+    const n = await call("create_note", { book: null, tag: null, status: null }); // a link to a note that does not exist yet creates it
+    const id = await call("update_note", { id: n.id, title: l.target, body: "", pinned: false });
+    await reload();
+    openItem("note", id);
+  };
+  const linkInput = h("input", { class: "chip-input link-input", placeholder: "+ link a note", "aria-label": "Link a note", list: "note-options", autocomplete: "off", onkeydown: (e) => {
+    if (e.key !== "Enter" || !linkInput.value.trim()) return;
+    e.preventDefault();
+    const typed = linkInput.value.trim();
+    const known = noteNames.find((n) => n.title.toLowerCase() === typed.toLowerCase());
+    linkInput.value = "";
+    setNotes(addLink(cur.notes, known ? known.title : typed));
+  } });
+  let noteNames = [];
+  async function paintLinked() {
+    let links = [];
+    try { links = await call("links_in", { text: cur.notes }); } catch { /* shown by call() */ }
+    linked.replaceChildren(
+      ...links.map((l) => h("span", { class: "chip link-chip" + (l.id ? "" : " missing"), title: l.id ? "Open this note" : "This note does not exist yet: click to create it" },
+        h("button", { class: "link-open", type: "button", onclick: () => openLinked(l) }, "📄 " + l.title),
+        h("button", { class: "x", type: "button", title: `Unlink ${l.title}`, "aria-label": `Unlink ${l.title}`, onclick: () => setNotes(removeLink(cur.notes, l.target)) }, "✕"))),
+      linkInput);
+  }
+  call("note_names").then((l) => {
+    noteNames = l;
+    document.getElementById("note-options")?.replaceChildren(...l.slice(0, 200).map((n) => h("option", { value: n.title })));
+  }).catch(() => {});
+  paintLinked();
   const subInput = h("input", { class: "new-task-input", placeholder: "Add a subtask", "aria-label": "Add subtask", autocomplete: "off", onkeydown: async (e) => {
     if (e.key !== "Enter" || !subInput.value.trim()) return;
     const text = subInput.value.trim();
@@ -307,6 +341,7 @@ export function taskDetail(id) {
     select("Folder", t.book ?? "", [["", "No folder"], ...S.side.books.map((b) => [b.id, b.name])], (v) => save({ book: v || null })),
     tagBox,
     notes,
+    linked,
     h("div", { class: "group-title" }, "Subtasks"),
     h("div", { class: "list" }, subs.map((s) => h("div", { class: "item task compact" + (s.status === "done" ? " is-done" : "") },
       checkbox(s), h("div", { class: "body" }, h("div", { class: "title" }, s.title)),

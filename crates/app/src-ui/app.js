@@ -22,8 +22,8 @@ setZoom(savedZoom(localStorage)).catch(() => {});
 
 // ---- theme --------------------------------------------------------------------------------------
 
-const THEME_IDS = ["light", "warm", "dark"];
-const theme = () => (THEME_IDS.includes(localStorage.getItem("nf.theme2")) ? localStorage.getItem("nf.theme2") : "light");
+const THEME_IDS = ["ui", "ui-dark", "light", "warm", "dark"];
+const theme = () => (THEME_IDS.includes(localStorage.getItem("nf.theme2")) ? localStorage.getItem("nf.theme2") : "ui");
 function setTheme(t) {
   localStorage.setItem("nf.theme2", t);
   document.documentElement.dataset.theme = t;
@@ -226,6 +226,8 @@ function commandEntries() {
     { kind: "Command", label: "New note", run: createNote },
     ...MAIN.map(([id, label]) => nav_(label, { page: id })),
     nav_("Settings", { page: "settings" }),
+    { kind: "Command", label: "Switch to Rust UI theme", run: () => setTheme("ui") },
+    { kind: "Command", label: "Switch to Rust UI dark theme", run: () => setTheme("ui-dark") },
     { kind: "Command", label: "Switch to light theme", run: () => setTheme("light") },
     { kind: "Command", label: "Switch to warm theme", run: () => setTheme("warm") },
     { kind: "Command", label: "Switch to dark theme", run: () => setTheme("dark") },

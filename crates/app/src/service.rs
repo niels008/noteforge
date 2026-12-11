@@ -135,6 +135,14 @@ pub struct LinkRef {
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct TextLink {
+    pub target: String,
+    /// The note it points to, or None when that note does not exist (yet).
+    pub id: Option<String>,
+    pub title: String,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
 pub struct VaultInfo {
     pub path: String,
     pub notes: usize,
@@ -659,8 +667,67 @@ impl Notes {
     /// title renames the file (and fixes links to it), so the note's id, which is its path, is returned.
     pub fn update(&mut self, id: &str, title: &str, body: &str, pinned: bool) -> Result<String, String> {
         let new = self.index.save(id, title, body, pinned)?;
+        if new != id {
+            self.relink_planner(index::stem(id), index::stem(&new))?;
+        }
         self.sync_meta()?;
         Ok(new)
+    }
+
+    /// After a note is renamed, fixes `[[links]]` to it in task and event notes (the vault notes are fixed by the index).
+    fn relink_planner(&mut self, old: &str, new: &str) -> Result<(), String> {
+        if old.eq_ignore_ascii_case(new) {
+            return Ok(());
+        }
+        let task_fixes: Vec<(String, String)> = self
+            .replica
+            .tasks()
+            .into_iter()
+            .filter(|(_, t)| t.notes.contains("[["))
+            .map(|(id, t)| (id.to_string(), vault::rewrite_links(&t.notes, old, new)))
+            .filter(|(id, fixed)| self.replica.tasks().iter().any(|(i, t)| i == id && &t.notes != fixed))
+            .collect();
+        let event_fixes: Vec<(String, String)> = self
+            .replica
+            .events()
+            .into_iter()
+            .filter(|(_, e)| e.notes.contains("[["))
+            .map(|(id, e)| (id.to_string(), vault::rewrite_links(&e.notes, old, new)))
+            .filter(|(id, fixed)| self.replica.events().iter().any(|(i, e)| i == id && &e.notes != fixed))
+            .collect();
+        let changed = !task_fixes.is_empty() || !event_fixes.is_empty();
+        for (id, fixed) in task_fixes {
+            self.replica.update_task(&id, |t| t.notes = fixed).map_err(|e| e.to_string())?;
+        }
+        for (id, fixed) in event_fixes {
+            self.replica.update_event(&id, |e| e.notes = fixed).map_err(|e| e.to_string())?;
+        }
+        if changed { self.persist() } else { Ok(()) }
+    }
+
+    /// The notes that the `[[links]]` in `text` point to (for a task's or event's notes field).
+    pub fn links_in(&self, text: &str) -> Vec<TextLink> {
+        let mut seen = std::collections::HashSet::new();
+        vault::extract_links(text)
+            .into_iter()
+            .filter(|l| !l.embed && !l.target.trim().is_empty() && seen.insert(l.target.to_lowercase()))
+            .map(|l| {
+                let id = self.index.resolve_link(&l.target);
+                let title = id.as_deref().map(|p| index::stem(p).to_string()).unwrap_or_else(|| l.target.clone());
+                TextLink { target: l.target, id, title }
+            })
+            .collect()
+    }
+
+    /// Ids of the tasks whose notes link to this note.
+    pub fn tasks_for_note(&self, note_id: &str) -> Vec<String> {
+        self.replica
+            .tasks()
+            .into_iter()
+            .filter(|(_, t)| t.notes.contains("[["))
+            .filter(|(_, t)| self.links_in(&t.notes).iter().any(|l| l.id.as_deref() == Some(note_id)))
+            .map(|(id, _)| id.to_string())
+            .collect()
     }
 
     /// Permanently delete a note that is in the trash.
@@ -1691,6 +1758,24 @@ mod tests {
         assert_eq!(n.remove_sample_notes().unwrap(), crate::samples::NOTES.len());
         assert!(n.get(&crate::samples::path("Sam Rivera")).is_err());
         assert!(n.get("Mine.md").is_ok() || n.get("Examples/Mine.md").is_ok());
+    }
+
+    #[test]
+    fn tasks_link_to_notes_and_follow_renames() {
+        let db = temp_db("tasklinks");
+        let mut n = open_test(&db);
+        let note = n.create_note_in("", "Plan", "body", &[]).unwrap();
+        let task = n.create_task(TaskInput { title: "t".into(), notes: "see [[Plan]] and [[Nowhere]] and [[Plan|again]]\n`[[Plan]]` is code".into(), status: "todo".into(), priority: 0, due: None, time: None, parent: None, book: None, tags: vec![] }).unwrap();
+        let links = n.links_in(&n.list_tasks()[0].notes);
+        assert_eq!(links.len(), 2, "each note once, code ignored");
+        assert_eq!(links[0].id.as_deref(), Some(note.id.as_str()));
+        assert_eq!(links[1].id, None);
+        assert_eq!(n.tasks_for_note(&note.id), vec![task.clone()]);
+        // renaming the note keeps the task's links working
+        let new_id = n.update(&note.id, "Roadmap", "body", false).unwrap();
+        let notes = n.list_tasks()[0].notes.clone();
+        assert!(notes.contains("[[Roadmap]]") && notes.contains("[[Roadmap|again]]") && notes.contains("[[Nowhere]]") && notes.contains("`[[Plan]]`"), "{notes}");
+        assert_eq!(n.tasks_for_note(&new_id), vec![task]);
     }
 
     #[test]

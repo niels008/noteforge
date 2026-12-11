@@ -119,6 +119,7 @@ function build() {
   const trashBar = h("div", { class: "trash-bar", hidden: true }, h("span", {}, "This note is in the trash."), restore, purge);
   const statsEl = h("span", {});
   const backlinks = h("div", { class: "backlinks", hidden: true });
+  const linkedTasks = h("div", { class: "backlinks", hidden: true });
   const popup = h("div", { class: "wl-pop", role: "listbox", hidden: true });
   // Dropping an image anywhere on the open note adds it (the cursor position in the text is used).
   const root = h("div", { class: "note-editor",
@@ -134,8 +135,8 @@ function build() {
       addImages(files, dropIndex(e));
     } },
     h("div", { class: "detail-top wrap" }, bookSel, h("span", { class: "spacer" }), h("div", { class: "seg-pill modes" }, modeBtns), pin, expand, trash, close),
-    trashBar, title, tagsBox, panes, popup, backlinks, h("div", { class: "note-foot" }, statsEl));
-  ed.built = { root, title, body, preview, panes, bookSel, tagsBox, modeBtns, pin, trash, trashBar, purge, statsEl, expand, backlinks, popup };
+    trashBar, title, tagsBox, panes, popup, backlinks, linkedTasks, h("div", { class: "note-foot" }, statsEl));
+  ed.built = { root, title, body, preview, panes, bookSel, tagsBox, modeBtns, pin, trash, trashBar, purge, statsEl, expand, backlinks, linkedTasks, popup };
   return ed.built;
 }
 
@@ -259,6 +260,18 @@ function paintBacklinks(list) {
   backlinks.hidden = !list.length || ed.trashed;
   backlinks.replaceChildren(h("h4", {}, "Backlinks", h("span", { class: "muted" }, list.length)),
     ...list.map((n) => h("button", { class: "backlink", onclick: async () => { await flush(); openItem("note", n.id); } }, n.title)));
+}
+
+// Tasks whose notes link to this note, so a note shows what it is being used for.
+async function paintLinkedTasks(id) {
+  const { linkedTasks } = parts();
+  let ids = [];
+  try { ids = await call("tasks_for_note", { id }); } catch { /* shown by call() */ }
+  if (ed.id !== id) return; // another note was opened meanwhile
+  const tasks = ids.map((t) => S.tasks.find((x) => x.id === t)).filter(Boolean);
+  linkedTasks.hidden = !tasks.length || ed.trashed;
+  linkedTasks.replaceChildren(h("h4", {}, "Linked tasks", h("span", { class: "muted" }, tasks.length)),
+    ...tasks.map((t) => h("button", { class: "backlink" + (t.status === "done" ? " is-done" : ""), onclick: async () => { await flush(); openItem("task", t.id); } }, (t.status === "done" ? "✓ " : "☐ ") + (t.title || "Untitled"))));
 }
 
 // [[ autocomplete: type [[ and a few letters, then Enter or Tab picks a note.
@@ -402,6 +415,7 @@ export async function loadNote(id) {
   p.body.value = n.body;
   call("note_names").then((l) => { names.list = l; });
   paintBacklinks(n.backlinks);
+  paintLinkedTasks(n.id);
   p.title.readOnly = p.body.readOnly = n.trashed;
   p.root.classList.toggle("is-trashed", n.trashed);
   p.trashBar.hidden = !n.trashed;
