@@ -107,6 +107,7 @@ body.note-wide.sidebar-hidden #frame { grid-template-columns: minmax(0, 1fr); }
 
 /* ---- page header and lists --------------------------------------------------------------------- */
 .page-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 18px; }
+.page-head > div:first-child { flex: 1; min-width: 0; }
 .page-head h1 { margin: 0; font-size: 40px; line-height: 1.1; letter-spacing: -.02em; }
 .page-head .sub { color: var(--muted); font-size: 15px; margin-top: 4px; }
 .page-head .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }

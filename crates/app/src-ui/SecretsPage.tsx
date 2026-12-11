@@ -80,17 +80,19 @@ export function SecretsPage() {
           <div className="empty"><b>No secrets yet</b><div className="muted">Press “New secret” to store a password, API key or token. It is encrypted before it is saved.</div></div>
         )}
         {items.map((item) => (
-          <div key={item.id} className="flex items-center gap-3 rounded-xl border border-border bg-background p-3">
+          <div key={item.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-border bg-background p-3">
             <Icon name="lock-keyhole" className="size-5 shrink-0" />
-            <div className="min-w-0 grow">
+            <div className="min-w-0 flex-[1_1_10rem]">
               <b className="block truncate">{item.name}</b>
               <div className="text-sm text-muted-foreground">{item.kind} · changed {when(item.updated_ms)}</div>
               {revealed?.id === item.id && <code className="mt-1 block max-h-40 overflow-auto rounded-md bg-muted p-2 font-mono text-sm break-all whitespace-pre-wrap">{revealed.secret}</code>}
             </div>
+            <div className="ml-auto flex flex-wrap gap-2">
             <Button onClick={() => void toggle(item)}>{revealed?.id === item.id ? "Hide" : "Show"}</Button>
             <Button onClick={async () => { try { await copySecret((await call("secret_get", { id: item.id })).secret); } catch { /* shown by call() */ } }}>Copy</Button>
             <Button onClick={() => void edit(item.id)}>Edit</Button>
             <Button variant="destructive" onClick={() => void remove(item)}>Delete</Button>
+            </div>
           </div>
         ))}
       </div>
