@@ -96,9 +96,10 @@ body.note-wide.sidebar-hidden #frame { grid-template-columns: minmax(0, 1fr); }
 .dot-red.big { width: 14px; height: 14px; margin: 6px; }
 
 /* checkbox circle: the ring colour is the priority; half-filled means in progress */
-.check { --ring: var(--pr-0); width: 26px; height: 26px; flex: none; border-radius: 50%; border: 2px solid var(--ring); background: transparent; padding: 0; display: grid; place-items: center; color: var(--card); font-size: 14px; font-weight: 700; line-height: 1; margin-top: 1px; }
+.check { --ring: var(--pr-0); width: 20px; height: 20px; position: relative; flex: none; border-radius: 50%; border: 2px solid var(--ring); background: transparent; padding: 0; display: grid; place-items: center; color: var(--card); font-size: 12px; font-weight: 700; line-height: 1; margin-top: 2px; }
+.check::after { content: ""; position: absolute; inset: -2px; } /* a 24px target (WCAG 2.2) around the 20px circle */
 .check.p1 { --ring: var(--pr-1); } .check.p2 { --ring: var(--pr-2); } .check.p3 { --ring: var(--pr-3); }
-.check.doing { padding: 4px; background: linear-gradient(90deg, transparent 50%, var(--ring) 50%); background-clip: content-box; }
+.check.doing { padding: 3px; background: linear-gradient(90deg, transparent 50%, var(--ring) 50%); background-clip: content-box; }
 .check.waiting { border-style: dashed; }
 .check.done { background: var(--text); border-color: var(--text); }
 .check:hover { filter: brightness(.9); }
