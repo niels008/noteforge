@@ -1,6 +1,7 @@
 // Hide the console window on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod applock;
 mod index;
 mod mcp;
 mod mcp_server;
@@ -364,6 +365,13 @@ fn already_open_notice() {
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
+            // Ask for Touch ID or the Mac password before anything is opened. Debug builds (cargo tauri dev) skip
+            // it so development is not interrupted by a prompt on every restart.
+            #[cfg(not(debug_assertions))]
+            if let Err(e) = applock::authenticate("unlock your notes, tasks and secrets") {
+                eprintln!("Noteforge stays locked: {e}");
+                std::process::exit(1);
+            }
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
             // Only one copy of the app may use this data at a time: two copies each keep their own in-memory
@@ -392,6 +400,8 @@ fn main() {
                 }
             }
             app.manage(mcp);
+            // The window starts hidden (tauri.conf.json) so nothing is visible until the unlock succeeded.
+            if let Some(w) = app.get_webview_window("main") { w.show()?; }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

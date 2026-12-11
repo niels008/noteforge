@@ -29,3 +29,20 @@ keyring = { version = "3", default-features = false, features = ["windows-native
 
 [target.'cfg(target_os = "linux")'.dependencies]
 keyring = { version = "3", default-features = false, features = ["async-secret-service", "crypto-rust", "async-io"] }
+
+# Touch ID / password prompt at launch (macOS LocalAuthentication).
+[target.'cfg(target_os = "macos")'.dependencies.objc2-local-authentication]
+version = "0.3"
+default-features = false
+features = ["std", "block2", "LAContext", "LAError"]
+
+[target.'cfg(target_os = "macos")'.dependencies.objc2-foundation]
+version = "0.3"
+default-features = false
+features = ["std", "NSString", "NSError"]
+
+[target.'cfg(target_os = "macos")'.dependencies.block2]
+version = "0.6"
+
+[target.'cfg(target_os = "macos")'.dependencies.objc2]
+version = "0.6"
