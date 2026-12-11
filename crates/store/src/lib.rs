@@ -24,6 +24,8 @@ pub enum Error {
     Core(noteforge_core::Error),
     /// The database was written by a newer version of the app.
     NewerSchema(i64),
+    /// Another Noteforge window or program saved to this database after it was loaded here.
+    ChangedElsewhere,
 }
 
 impl fmt::Display for Error {
@@ -32,6 +34,7 @@ impl fmt::Display for Error {
             Error::Sql(e) => write!(f, "database error: {e}"),
             Error::Core(e) => write!(f, "{e}"),
             Error::NewerSchema(v) => write!(f, "database schema {v} is newer than this app supports"),
+            Error::ChangedElsewhere => write!(f, "the data was changed by another Noteforge window or program since it was loaded; nothing was saved. Close the other one and reopen Noteforge"),
         }
     }
 }
@@ -113,7 +116,10 @@ impl Store {
                 d
             }
         };
-        let seq = self.meta_u64("seq")?.unwrap_or(0);
+        // The counter must never be behind the positions already stored. (An older version could let two
+        // running copies of the app write to one database and leave it that way.)
+        let newest: i64 = self.conn.query_row("SELECT COALESCE(MAX(seq), 0) FROM docs", [], |r| r.get(0))?;
+        let seq = self.meta_u64("seq")?.unwrap_or(0).max(newest as u64);
         let next_id = self.meta_u64("next_id")?.unwrap_or(0);
 
         let mut checkpoints = HashMap::new();
@@ -172,7 +178,12 @@ impl Store {
     /// Persist everything that changed since the last save. Cheap to call after every edit.
     pub fn save(&mut self, replica: &Replica) -> Result<(), Error> {
         let changed = replica.changed_since(self.saved_seq);
-        let tx = self.conn.transaction()?;
+        // Immediate: take the write lock now, so the check below and the writes cannot interleave with another process.
+        let tx = self.conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let on_disk: Option<String> = tx.query_row("SELECT value FROM meta WHERE key = 'seq'", [], |r| r.get(0)).optional()?;
+        if on_disk.and_then(|v| v.parse::<u64>().ok()).unwrap_or(0) > self.saved_seq {
+            return Err(Error::ChangedElsewhere); // dropping `tx` rolls back; we never overwrite what the other copy saved
+        }
         for (seq, env) in &changed {
             tx.execute(
                 "INSERT INTO docs (id, seq, wall_ms, counter, device, deleted, payload)
@@ -312,6 +323,39 @@ mod tests {
         // And ids continue instead of colliding.
         let c = r.create_note("c", "");
         assert!(r.notes().iter().filter(|(id, _)| *id == c).count() == 1);
+    }
+
+    #[test]
+    fn a_counter_left_behind_by_two_running_copies_is_repaired_on_open() {
+        let path = temp_db("heal");
+        {
+            let mut store = Store::open(&path).unwrap();
+            let mut r = store.open_replica(Box::new(SystemTimeSource)).unwrap();
+            for i in 0..4 { r.create_note(&format!("n{i}"), ""); }
+            store.save(&r).unwrap();
+        }
+        Connection::open(&path).unwrap().execute("UPDATE meta SET value = '1' WHERE key = 'seq'", []).unwrap();
+        let mut store = Store::open(&path).unwrap();
+        let mut r = store.open_replica(Box::new(SystemTimeSource)).unwrap();
+        assert_eq!(r.notes().len(), 4);
+        r.create_note("after", "");
+        store.save(&r).unwrap(); // used to fail with "UNIQUE constraint failed: docs.seq"
+    }
+
+    #[test]
+    fn a_second_copy_cannot_overwrite_what_the_first_saved() {
+        let path = temp_db("two-copies");
+        let mut a = Store::open(&path).unwrap();
+        let mut b = Store::open(&path).unwrap();
+        let mut ra = a.open_replica(Box::new(SystemTimeSource)).unwrap();
+        let mut rb = b.open_replica(Box::new(SystemTimeSource)).unwrap();
+        ra.create_note("from a", "");
+        a.save(&ra).unwrap();
+        rb.create_note("from b", "");
+        assert!(matches!(b.save(&rb), Err(Error::ChangedElsewhere)));
+        // What a saved is intact.
+        let mut c = Store::open(&path).unwrap();
+        assert_eq!(c.open_replica(Box::new(SystemTimeSource)).unwrap().notes().len(), 1);
     }
 
     #[test]

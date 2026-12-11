@@ -346,11 +346,37 @@ fn secret_delete(s: State<secrets::Secrets>, id: String) -> Result<(), String> {
     s.delete(&id)
 }
 
+/// Holds the single-instance lock for as long as the app runs.
+#[allow(dead_code)]
+struct InstanceLock(std::fs::File);
+
+fn already_open_notice() {
+    let msg = "Noteforge is already open (another window, or a development build, is using the same data). Close it first, then open Noteforge again.";
+    eprintln!("{msg}");
+    #[cfg(target_os = "macos")]
+    {
+        let _ = std::process::Command::new("osascript")
+            .args(["-e", &format!("display alert \"Noteforge is already open\" message \"{msg}\"")])
+            .status();
+    }
+}
+
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
+            // Only one copy of the app may use this data at a time: two copies each keep their own in-memory
+            // state and would overwrite each other's saves. The lock is released when the app exits.
+            let lock = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(dir.join("noteforge.lock"))?;
+            match lock.try_lock() {
+                Ok(()) => { app.manage(InstanceLock(lock)); }
+                Err(std::fs::TryLockError::WouldBlock) => {
+                    already_open_notice();
+                    std::process::exit(1);
+                }
+                Err(std::fs::TryLockError::Error(e)) => return Err(e.into()),
+            }
             let notes = Arc::new(Mutex::new(Notes::open(dir.join("notes.db"))?));
             app.manage(notes.clone());
             app.manage(secrets::Secrets::open(&dir, Box::new(secrets::OsKeyStore::new())));
