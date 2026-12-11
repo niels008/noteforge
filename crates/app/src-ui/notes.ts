@@ -1,6 +1,6 @@
 // Notes: the table page and the note editor, which lives in the right-hand panel and can expand.
 
-import type { BookView, LinkRef, NoteSummary, TagView, TaskView } from "./api";
+import type { BookView, LinkRef, TagView, TaskView } from "./api";
 import { caretIndexAt, setTextKeepingUndo } from "./caret";
 import { removeEmbed } from "./embeds";
 import { icon } from "./icons";
@@ -8,63 +8,19 @@ import { continueList, indentLines, toggleWrap, wordCount } from "./editing";
 import { render as renderMarkdown, toggleTask } from "./markdown";
 import { closeItem, go, openItem, renameItem } from "./nav";
 import { S, reload } from "./store";
-import { pageHeader } from "./tasks";
-import { ask, call, h, tagChip, toast } from "./ui";
+import { ask, call, h, toast } from "./ui";
 
 // ---- the table ----------------------------------------------------------------------------------
 
-type NotesTab = "all" | "favorites" | "trash";
+export type NotesTab = "all" | "favorites" | "trash";
 let notesTab: NotesTab = "all";
 export const setNotesTab = (t: NotesTab) => { notesTab = t; };
-
-function ago(ms: number): string {
-  const m = Math.round((Date.now() - ms) / 60000);
-  if (m < 1) return "just now";
-  if (m < 60) return `${m} min ago`;
-  if (m < 1440) return `${Math.round(m / 60)} h ago`;
-  return new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-}
-
-// First line of a note for the table: drop leading Markdown markers like "## " or "- [ ] ".
-const plain = (s: string) => s.replace(/^(#{1,6}\s+|[-*]\s+(\[[ xX]\]\s+)?|>\s*)/, "");
-
-export function noteRows(list: NoteSummary[]): HTMLDivElement[] {
-  if (!list.length) return [h("div", { class: "empty-note" }, notesTab === "trash" ? "The trash is empty." : "No notes found.")];
-  return list.map((n) => {
-    const book = n.book ? S.bookById.get(n.book) : null;
-    const tags = n.tags.map((id) => S.tagById.get(id)).filter((t): t is TagView => t !== undefined);
-    return h("div", { class: "item note", tabIndex: 0, role: "button", dataset: { id: n.id }, onclick: () => openItem("note", n.id),
-      onkeydown: (e) => { if (e.key === "Enter" && e.target === e.currentTarget) openItem("note", n.id); } },
-    h("span", { class: "note-ico" }, icon(n.pinned ? "star" : "file-text", n.pinned ? "filled" : "")),
-    h("div", { class: "body" }, h("div", { class: "title" }, n.title || "Untitled"), n.preview && h("div", { class: "preview-line" }, plain(n.preview)),
-      h("div", { class: "meta" }, h("span", { class: "muted" }, ago(n.updated_ms)), book && h("span", { class: "chip" }, icon("folder"), book.name), tags.slice(0, 3).map((t) => tagChip(t)))));
-  });
-}
+export const getNotesTab = (): NotesTab => notesTab;
 
 export async function createNote() {
   const note = await call("create_note", { book: null, tag: null, status: null });
   await reload();
   openItem("note", note.id);
-}
-
-export function notesPage() {
-  const rows = h("div", { class: "list notes-list" });
-  const sourceFor = () => (notesTab === "trash" ? S.trashed : notesTab === "favorites" ? S.notes.filter((n) => n.pinned) : S.notes);
-  const fill = (list: NoteSummary[]) => rows.replaceChildren(...noteRows(list));
-  fill(sourceFor());
-  const search = h("input", { class: "search-input", type: "search", placeholder: "Search notes…  notebook: tag: is:pinned", "aria-label": "Search notes", autocomplete: "off" });
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  search.addEventListener("input", () => {
-    clearTimeout(timer);
-    timer = setTimeout(async () => {
-      if (!search.value.trim()) return fill(sourceFor());
-      fill(await call("list_notes", { filter: { kind: notesTab === "trash" ? "trash" : notesTab === "favorites" ? "pinned" : "all" }, query: search.value }));
-    }, 150);
-  });
-  const tab = (id: NotesTab, label: string, count: number) => h("button", { class: "tab" + (notesTab === id ? " on" : ""), onclick: () => { notesTab = id; reload("page"); } }, label, h("span", { class: "muted" }, count));
-  const head = pageHeader("Notes", null, h("button", { class: "pill-btn solid", title: "New note", "aria-label": "New note", onclick: createNote }, "+"));
-  return [head, h("div", { class: "tabs" }, tab("all", "All", S.notes.length), tab("favorites", "Favorites", S.notes.filter((n) => n.pinned).length), tab("trash", "Trash", S.trashed.length)),
-    search, rows];
 }
 
 // ---- the editor ---------------------------------------------------------------------------------

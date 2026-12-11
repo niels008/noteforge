@@ -2,9 +2,10 @@
 
 import { calendarKey, calendarPage } from "./calendar";
 import { back, canBack, canForward, closeItem, forward, go, nav, onNav, openItem } from "./nav";
-import { collapseNote, createNote, emptyTrash, flush as flushNotes, noteDetail, notesPage, cycleMode, reloadOpenNote, setNotesTab } from "./notes";
+import { collapseNote, createNote, emptyTrash, flush as flushNotes, noteDetail, cycleMode, reloadOpenNote, setNotesTab } from "./notes";
 import { graphPage } from "./graph";
-import { scopePage } from "./pages";
+import { ScopePage } from "./ScopePage";
+import { NotesPage } from "./NotesPage";
 import { rank } from "./palette";
 import { defaultEnd, parse } from "./quickadd";
 import { S, reload, subscribe } from "./store";
@@ -176,7 +177,7 @@ function renderSidebar() {
 type Mountable = Node | false | null | undefined | readonly Mountable[];
 const flatNodes = (m: Mountable): Node[] => (Array.isArray(m) ? m.flatMap(flatNodes) : m instanceof Node ? [m] : []);
 
-const REACT_PAGES = new Set<Page>(["today", "upcoming", "events", "tasks", "secrets", "settings"]);
+const REACT_PAGES = new Set<Page>(["today", "upcoming", "events", "tasks", "secrets", "settings", "notes", "scope"]);
 
 function renderPage() {
   const r = nav.route;
@@ -184,17 +185,17 @@ function renderPage() {
   switch (r.page) {
     case "upcoming": nodes = reactPage("upcoming", <AgendaPage title="Upcoming" sub="Next 30 days" />); break;
     case "calendar": nodes = calendarPage(); break;
-    case "notes": nodes = notesPage(); break;
+    case "notes": nodes = reactPage("notes", <NotesPage />); break;
     case "graph": nodes = graphPage(); break;
     case "secrets": nodes = reactPage("secrets", <SecretsPage />); break;
     case "tasks": nodes = reactPage("tasks", <TasksPage />); break;
     case "events": nodes = reactPage("events", <AgendaPage title="Events" sub="Next 30 days" tasks={false} />); break;
-    case "scope": nodes = scopePage(r); break;
+    case "scope": nodes = reactPage(`scope:${r.kind}:${r.id}`, <ScopePage {...r} />); break;
     case "settings": nodes = reactPage("settings", <SettingsPage theme={theme} setTheme={(id) => { if (isThemeId(id)) setTheme(id); }} />); break;
     default: nodes = reactPage("today", <TodayPage />);
   }
   const top = page.scrollTop;
-  unmountReact(REACT_PAGES.has(r.page) ? r.page : undefined);
+  unmountReact(REACT_PAGES.has(r.page) ? (r.page === "scope" ? `scope:${r.kind}:${r.id}` : r.page) : undefined);
   page.className = `card page-${r.page}`;
   page.replaceChildren(...flatNodes(nodes));
   page.scrollTop = top;

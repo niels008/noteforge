@@ -45,3 +45,15 @@ describe("side panel", () => {
     expect(renderToString(<EventDetail id="nope" />)).toContain("no longer exists");
   });
 });
+
+describe("notes and folder pages", () => {
+  it("render the Notes table and a missing folder", async () => {
+    const { NotesPage } = await import("./NotesPage");
+    const { ScopePage } = await import("./ScopePage");
+    const html = renderToString(<NotesPage />);
+    expect(html).toContain("No notes found");
+    expect(html).toContain('role="tablist"');
+    expect(html).toContain('aria-label="Search notes"');
+    expect(renderToString(<ScopePage page="scope" kind="book" id="x" />)).toContain("no longer exists");
+  });
+});
