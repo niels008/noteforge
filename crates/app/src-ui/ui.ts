@@ -69,30 +69,25 @@ export async function call<K extends CommandName>(cmd: K, ...rest: CallArgs<K>):
 }
 
 // ---- dialogs: window.prompt and confirm are not available in the webview -------------------------
+// The dialog itself is the DialogHost React component; `ask` hands it a question and waits for the answer.
 
-type AskOptions = { title: string; text?: string; ok?: string; danger?: boolean };
+export type AskOptions = { title: string; text?: string; ok?: string; danger?: boolean };
+type AnyAsk = AskOptions & { value?: string | null };
+type Asker = (o: AnyAsk) => Promise<boolean | string | null>;
+let asker: Asker | null = null;
+let dialogIsOpen = false;
+export const setAsker = (fn: Asker | null) => { asker = fn; };
+export const setDialogOpen = (open: boolean) => { dialogIsOpen = open; };
+/** True while a question dialog is on screen (keyboard shortcuts stay quiet then). */
+export const dialogOpen = (): boolean => dialogIsOpen;
+
 /** A yes/no question: true when confirmed, false when cancelled. */
 export function ask(o: AskOptions & { value?: null }): Promise<boolean>;
 /** A question with a text box: the trimmed text, or null when cancelled or left empty. */
 export function ask(o: AskOptions & { value: string }): Promise<string | null>;
-export function ask({ title, text = "", value = null, ok = "OK", danger = false }: AskOptions & { value?: string | null }): Promise<boolean | string | null> {
-  const dlg = $<HTMLDialogElement>("dlg"), input = $<HTMLInputElement>("dlg-input");
-  return new Promise((resolve) => {
-    $("dlg-title").textContent = title;
-    $("dlg-text").textContent = text;
-    $("dlg-text").hidden = !text;
-    input.hidden = value === null;
-    input.value = value ?? "";
-    $("dlg-ok").textContent = ok;
-    $("dlg-ok").classList.toggle("danger-fill", danger);
-    let result: boolean | string | null = value === null ? false : null;
-    const done = () => { dlg.removeEventListener("close", done); resolve(result); };
-    dlg.addEventListener("close", done);
-    $<HTMLFormElement>("dlg-form").onsubmit = () => { result = value === null ? true : input.value.trim() || null; };
-    $("dlg-cancel").onclick = () => dlg.close();
-    dlg.showModal();
-    if (value !== null) { input.focus(); input.select(); } else $("dlg-ok").focus();
-  });
+export function ask(o: AnyAsk): Promise<boolean | string | null> {
+  if (!asker) return Promise.reject(new Error("the dialog host is not mounted"));
+  return asker(o);
 }
 
 // ---- colours for tags ---------------------------------------------------------------------------
@@ -112,6 +107,6 @@ export function tagChip(tag: { name: string; color?: string | null }, extra: Pro
 // ---- navigation icons ---------------------------------------------------------------------------
 
 // Navigation icons (Lucide). Each read makes a fresh element, so one icon can be used in several places.
-const NAV_ICONS = { today: "sun", upcoming: "calendar-days", calendar: "calendar", notes: "file-text", tasks: "square-check-big", events: "calendar-clock", folder: "folder", tag: "tag", trash: "trash-2", star: "star", fire: "flame", graph: "network", secrets: "lock-keyhole" } as const;
+export const NAV_ICONS = { today: "sun", upcoming: "calendar-days", calendar: "calendar", notes: "file-text", tasks: "square-check-big", events: "calendar-clock", folder: "folder", tag: "tag", trash: "trash-2", star: "star", fire: "flame", graph: "network", secrets: "lock-keyhole" } as const;
 export const ICON = {} as { readonly [K in keyof typeof NAV_ICONS]: SVGSVGElement };
 for (const [k, v] of Object.entries(NAV_ICONS)) Object.defineProperty(ICON, k, { get: () => icon(v), enumerable: true });

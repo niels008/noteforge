@@ -63,3 +63,18 @@ it("renders the Graph page shell with an accessible canvas", async () => {
   const html = renderToString(<GraphPage />);
   expect(html).toContain("Graph of notes and the links between them");
 });
+
+describe("sidebar and dialogs", () => {
+  it("renders every main page link and the empty folder and tag hints", async () => {
+    const { Sidebar } = await import("./Sidebar");
+    const html = renderToString(<Sidebar />);
+    for (const label of ["Today", "Upcoming", "Calendar", "Notes", "Graph", "Secrets", "Tasks", "Events", "Trash"]) expect(html).toContain(label);
+    expect(html).toContain("No folders yet");
+    expect(html).toContain("No tags yet");
+  });
+
+  it("ask() refuses cleanly when no dialog host is mounted", async () => {
+    const { ask } = await import("./ui");
+    await expect(ask({ title: "x" })).rejects.toThrow("not mounted");
+  });
+});

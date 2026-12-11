@@ -2,23 +2,26 @@
 
 import { calendarKey, calendarPage } from "./calendar";
 import { back, canBack, canForward, closeItem, forward, go, nav, onNav, openItem } from "./nav";
-import { collapseNote, createNote, emptyTrash, flush as flushNotes, noteDetail, cycleMode, reloadOpenNote, setNotesTab } from "./notes";
+import { collapseNote, createNote, emptyTrash, flush as flushNotes, noteDetail, cycleMode, reloadOpenNote } from "./notes";
 import { GraphPage } from "./GraphPage";
 import { ScopePage } from "./ScopePage";
 import { NotesPage } from "./NotesPage";
 import { rank } from "./palette";
 import { defaultEnd, parse } from "./quickadd";
 import { S, reload, subscribe } from "./store";
-import type { BookView, TagView } from "./api";
 import type { ItemKind, OpenItem, Page, Route } from "./types";
 import { createTaskFromText } from "./tasks";
 import { EventDetail, InboxPanel, TaskDetail } from "./RailPanels";
 import { AgendaPage, TasksPage, TodayPage } from "./TaskPages";
 import { icon as lucide } from "./icons";
-import { $, ICON, ask, call, h, setStatusElement, tagColor, toast } from "./ui";
+import { $, call, dialogOpen, h, setStatusElement, toast } from "./ui";
+import { createRoot } from "react-dom/client";
+import { DialogHost } from "./DialogHost";
+import { MAIN, Sidebar } from "./Sidebar";
 
 setStatusElement($("status"));
-const page = $("page"), rail = $("rail"), nav_ = $("nav"), dlg = $<HTMLDialogElement>("dlg"), pal = $<HTMLDialogElement>("palette");
+const page = $("page"), rail = $("rail"), nav_ = $("nav"), pal = $<HTMLDialogElement>("palette");
+createRoot($("dialog-root")).render(<DialogHost />);
 if (/Mac/i.test(navigator.platform)) document.body.classList.add("mac");
 
 import { SecretsPage } from "./SecretsPage";
@@ -51,122 +54,10 @@ document.documentElement.dataset.theme = theme();
 
 // ---- sidebar ------------------------------------------------------------------------------------
 
-const MAIN: [Page, string, SVGSVGElement][] = [["today", "Today", ICON.today], ["upcoming", "Upcoming", ICON.upcoming], ["calendar", "Calendar", ICON.calendar],
-  ["notes", "Notes", ICON.notes], ["graph", "Graph", ICON.graph], ["secrets", "Secrets", ICON.secrets], ["tasks", "Tasks", ICON.tasks], ["events", "Events", ICON.events]];
-
-const isRoute = (r: Route) => JSON.stringify(nav.route) === JSON.stringify(r);
-
-type NavAction = [glyph: string, title: string, run: () => unknown];
-interface NavRowOptions {
-  icon?: Node | string;
-  dot?: string | null; // a coloured dot instead of an icon
-  label: string;
-  count?: number | null;
-  route?: Route;
-  onclick?: () => void;
-  acts?: NavAction[];
-  depth?: number;
-  active?: boolean;
-}
-
-function navRow({ icon, dot, label, count, route, onclick, acts = [], depth = 0, active }: NavRowOptions): HTMLElement {
-  const on = active ?? (route !== undefined && isRoute(route));
-  const row = h("div", { class: "nav-row" + (on ? " active" : ""), tabIndex: 0, role: "link", style: depth ? `padding-left:${12 + depth * 16}px` : null,
-    onclick: onclick ?? (() => { if (route) go(route); }), onkeydown: (e) => { if (e.key === "Enter" && e.target === row) (onclick ?? (() => { if (route) go(route); }))(); } },
-  dot !== undefined ? h("span", { class: "nav-dot", vars: { "--c": dot || "#8a8a8e" } }) : h("span", { class: "nav-ico" }, icon instanceof Node ? icon.cloneNode(true) : icon),
-  h("span", { class: "nav-label" }, label),
-  count ? h("span", { class: "nav-count" }, count) : null,
-  acts.length ? h("span", { class: "nav-acts" }, acts.map(([glyph, title, fn]) => h("button", { title, "aria-label": title, onclick: (e) => { e.stopPropagation(); void fn(); } }, glyph))) : null);
-  return row;
-}
-
-const groupHead = (label: string, onAdd?: () => void, addTitle?: string) => h("div", { class: "nav-group" }, h("span", {}, label), onAdd && h("button", { title: addTitle, "aria-label": addTitle, onclick: onAdd }, "+"));
-
-async function addBook(parent: string | null) {
-  const name = await ask({ title: parent ? "New sub-folder" : "New folder", value: "", ok: "Create" });
-  if (!name) return;
-  const id = await call("create_book", { name, parent });
-  await reload();
-  go({ page: "scope", kind: "book", id });
-}
-async function renameBook(b: BookView) {
-  const name = await ask({ title: "Rename folder", value: b.name, ok: "Rename" });
-  if (name && name !== b.name) { await call("rename_book", { id: b.id, name }); await reload(); }
-}
-async function deleteBook(b: BookView) {
-  if (!(await ask({ title: `Delete "${b.name}"?`, text: "Notes in it are kept and move up one level. Tasks and events keep pointing at nothing, so give them a new folder if you need one.", ok: "Delete", danger: true }))) return;
-  await call("delete_book", { id: b.id });
-  if (nav.route.id === b.id) go({ page: "today" });
-  await reload();
-}
-async function addTag() {
-  const name = await ask({ title: "New tag", value: "", ok: "Create" });
-  if (!name) return;
-  const id = await call("create_tag", { name });
-  await reload();
-  go({ page: "scope", kind: "tag", id });
-}
-async function renameTag(t: TagView) {
-  const name = await ask({ title: "Rename tag", value: t.name, ok: "Rename" });
-  if (name && name !== t.name) { await call("rename_tag", { id: t.id, name }); await reload(); }
-}
-async function colorTag(t: TagView) {
-  const c = await ask({ title: `Colour for "${t.name}"`, text: "A hex colour like #3fb870. Leave blank to clear.", value: t.color ?? "", ok: "Set" });
-  if (c === null && !t.color) return;
-  await call("set_tag_color", { id: t.id, color: c || null }).catch(() => {});
-  await reload();
-}
-async function deleteTag(t: TagView) {
-  if (!(await ask({ title: `Delete tag "${t.name}"?`, text: "It is removed from everything that uses it.", ok: "Delete", danger: true }))) return;
-  await call("delete_tag", { id: t.id });
-  if (nav.route.id === t.id) go({ page: "today" });
-  await reload();
-}
+const navRoot = createRoot(nav_);
 
 function renderSidebar() {
-  const today = S.today;
-  const dueCount = S.tasks.filter((t) => !t.parent && t.status !== "done" && t.due && t.due <= today).length + S.events.filter((e) => e.date === today).length;
-  const frag: HTMLElement[] = [];
-  for (const [id, label, icon] of MAIN) frag.push(navRow({ icon, label, route: { page: id }, count: id === "today" ? dueCount || null : null }));
-
-  if (S.favorites.length) {
-    frag.push(groupHead("Favorites"));
-    for (const n of S.favorites.slice(0, 6)) frag.push(navRow({ icon: ICON.star, label: n.title || "Untitled", active: nav.item?.id === n.id, onclick: () => { go({ page: "notes" }); openItem("note", n.id); } }));
-  }
-  const recent = S.recent.filter((n) => !n.pinned).slice(0, 4);
-  if (recent.length) {
-    frag.push(groupHead("Recent"));
-    for (const n of recent) frag.push(navRow({ icon: ICON.notes, label: n.title || "Untitled", active: nav.item?.id === n.id, onclick: () => { go({ page: "notes" }); openItem("note", n.id); } }));
-  }
-
-  frag.push(groupHead("Folders", () => addBook(null), "New folder"));
-  const kids = new Map<string | null, BookView[]>();
-  for (const b of S.side.books) {
-    const key = S.side.books.some((p) => p.id === b.parent) ? b.parent : null;
-    const list = kids.get(key) ?? [];
-    list.push(b);
-    kids.set(key, list);
-  }
-  const walk = (parent: string | null, depth: number) => {
-    for (const b of kids.get(parent) ?? []) {
-      frag.push(navRow({ icon: ICON.folder, label: b.name, depth, route: { page: "scope", kind: "book", id: b.id },
-        acts: [["+", "New sub-folder", () => addBook(b.id)], ["✎", "Rename folder", () => renameBook(b)], ["✕", "Delete folder", () => deleteBook(b)]] }));
-      walk(b.id, depth + 1);
-    }
-  };
-  walk(null, 0);
-  if (!S.side.books.length) frag.push(h("div", { class: "nav-hint" }, "No folders yet"));
-
-  frag.push(groupHead("Tags", addTag, "New tag"));
-  for (const t of S.side.tags) {
-    frag.push(navRow({ dot: tagColor(t), label: t.name, route: { page: "scope", kind: "tag", id: t.id },
-      acts: [["●", "Set colour", () => colorTag(t)], ["✎", "Rename tag", () => renameTag(t)], ["✕", "Delete tag", () => deleteTag(t)]] }));
-  }
-  if (!S.side.tags.length) frag.push(h("div", { class: "nav-hint" }, "No tags yet"));
-
-  frag.push(h("div", { class: "nav-spacer" }), navRow({ icon: ICON.trash, label: "Trash", count: S.side.trash || null, onclick: () => { setNotesTab("trash"); go({ page: "notes" }); reload("page"); },
-    active: false, acts: S.side.trash ? [["Empty", "Empty trash", emptyTrash]] : [] }));
-  nav_.replaceChildren(...frag);
+  navRoot.render(<Sidebar />);
   $<HTMLButtonElement>("tb-back").disabled = !canBack();
   $<HTMLButtonElement>("tb-fwd").disabled = !canForward();
 }
@@ -324,7 +215,7 @@ function runPalette(entry: PaletteEntry) {
 }
 
 function openPalette(prefill = "") {
-  if (dlg.open) return;
+  if (dialogOpen()) return;
   palInput.value = prefill;
   palIndex = 0;
   renderPalette();
@@ -356,23 +247,23 @@ $("settings").addEventListener("click", () => go({ page: "settings" }));
 document.addEventListener("keydown", (e) => {
   const mod = e.ctrlKey || e.metaKey;
   if (mod && e.key.toLowerCase() === "k") { e.preventDefault(); if (pal.open) pal.close(); else openPalette(); }
-  else if (mod && !e.shiftKey && e.key.toLowerCase() === "n" && !dlg.open) { e.preventDefault(); openPalette("new task "); }
-  else if (mod && e.shiftKey && e.key.toLowerCase() === "n" && !dlg.open) { e.preventDefault(); createNote(); }
+  else if (mod && !e.shiftKey && e.key.toLowerCase() === "n" && !dialogOpen()) { e.preventDefault(); openPalette("new task "); }
+  else if (mod && e.shiftKey && e.key.toLowerCase() === "n" && !dialogOpen()) { e.preventDefault(); createNote(); }
   else if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); flushNotes().then(() => toast("Saved")); }
   else if (mod && (e.key === "=" || e.key === "+")) { e.preventDefault(); setZoom(stepZoom(getZoom(), 1)).then((z) => toast(`Size ${Math.round(z * 100)}%`)); }
   else if (mod && e.key === "-") { e.preventDefault(); setZoom(stepZoom(getZoom(), -1)).then((z) => toast(`Size ${Math.round(z * 100)}%`)); }
   else if (mod && e.key === "0") { e.preventDefault(); setZoom(DEFAULT_ZOOM).then((z) => toast(`Size ${Math.round(z * 100)}%`)); }
   else if (mod && e.key === ",") { e.preventDefault(); go({ page: "settings" }); }
   else if (mod && e.key.toLowerCase() === "e" && nav.item?.kind === "note") { e.preventDefault(); cycleMode(); }
-  else if (mod && e.key.toLowerCase() === "f" && !dlg.open && !pal.open) {
+  else if (mod && e.key.toLowerCase() === "f" && !dialogOpen() && !pal.open) {
     e.preventDefault();
     if (nav.route.page !== "notes") go({ page: "notes" });
     setTimeout(() => document.querySelector<HTMLElement>(".search-input")?.focus(), 0);
   }
   else if (mod && e.key === "[") { e.preventDefault(); back(); }
   else if (mod && e.key === "]") { e.preventDefault(); forward(); }
-  else if (e.key === "Escape" && !dlg.open && !pal.open && nav.item) closeItem();
-  else if (nav.route.page === "calendar" && !dlg.open && !pal.open && !(e.target instanceof HTMLElement && (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable))) {
+  else if (e.key === "Escape" && !dialogOpen() && !pal.open && nav.item) closeItem();
+  else if (nav.route.page === "calendar" && !dialogOpen() && !pal.open && !(e.target instanceof HTMLElement && (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable))) {
     if (calendarKey(e)) e.preventDefault(); // Google Calendar keys: d w m 3 t j k c
   }
 });

@@ -1,0 +1,145 @@
+// The left sidebar: main pages, favourites, recent notes, folders and tags.
+
+import { Fragment, type ReactNode } from "react";
+import type { BookView, TagView } from "./api";
+import { go, nav, openItem } from "./nav";
+import { emptyTrash, setNotesTab } from "./notes";
+import { S, reload } from "./store";
+import type { Page, Route } from "./types";
+import { NAV_ICONS, ask, call, tagColor } from "./ui";
+import { Icon } from "./components/ui/icon";
+
+export const MAIN: [Page, string, string][] = [
+  ["today", "Today", NAV_ICONS.today], ["upcoming", "Upcoming", NAV_ICONS.upcoming], ["calendar", "Calendar", NAV_ICONS.calendar], ["notes", "Notes", NAV_ICONS.notes],
+  ["graph", "Graph", NAV_ICONS.graph], ["secrets", "Secrets", NAV_ICONS.secrets], ["tasks", "Tasks", NAV_ICONS.tasks], ["events", "Events", NAV_ICONS.events],
+];
+
+const isRoute = (r: Route) => JSON.stringify(nav.route) === JSON.stringify(r);
+
+interface RowAction { icon?: string; text?: string; title: string; run: () => unknown }
+interface NavRowProps {
+  icon?: string; dot?: string; label: string; count?: number | null; route?: Route; onClick?: () => void; actions?: RowAction[]; depth?: number; active?: boolean;
+}
+
+function NavRow({ icon, dot, label, count, route, onClick, actions = [], depth = 0, active }: NavRowProps) {
+  const on = active ?? (route !== undefined && isRoute(route));
+  const open = onClick ?? (() => { if (route) go(route); });
+  return (
+    <div className={"nav-row" + (on ? " active" : "")} tabIndex={0} role="link" style={depth ? { paddingLeft: 12 + depth * 16 } : undefined}
+      onClick={open} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) open(); }}>
+      {dot !== undefined
+        ? <span className="nav-dot" style={{ "--c": dot || "#8a8a8e" } as React.CSSProperties} />
+        : <span className="nav-ico">{icon && <Icon name={icon} />}</span>}
+      <span className="nav-label">{label}</span>
+      {count ? <span className="nav-count">{count}</span> : null}
+      {actions.length > 0 && (
+        <span className="nav-acts">
+          {actions.map((a) => (
+            <button key={a.title} title={a.title} aria-label={a.title} onClick={(e) => { e.stopPropagation(); void a.run(); }}>{a.icon ? <Icon name={a.icon} /> : a.text}</button>
+          ))}
+        </span>
+      )}
+    </div>
+  );
+}
+
+const GroupHead = ({ label, onAdd, addTitle }: { label: string; onAdd?: () => void; addTitle?: string }): ReactNode => (
+  <div className="nav-group"><span>{label}</span>{onAdd && <button title={addTitle} aria-label={addTitle} onClick={onAdd}><Icon name="plus" /></button>}</div>
+);
+
+// ---- folder and tag actions -----------------------------------------------------------------------
+
+async function addBook(parent: string | null) {
+  const name = await ask({ title: parent ? "New sub-folder" : "New folder", value: "", ok: "Create" });
+  if (!name) return;
+  const id = await call("create_book", { name, parent });
+  await reload();
+  go({ page: "scope", kind: "book", id });
+}
+async function renameBook(b: BookView) {
+  const name = await ask({ title: "Rename folder", value: b.name, ok: "Rename" });
+  if (name && name !== b.name) { await call("rename_book", { id: b.id, name }); await reload(); }
+}
+async function deleteBook(b: BookView) {
+  if (!(await ask({ title: `Delete "${b.name}"?`, text: "Notes in it are kept and move up one level. Tasks and events keep pointing at nothing, so give them a new folder if you need one.", ok: "Delete", danger: true }))) return;
+  await call("delete_book", { id: b.id });
+  if (nav.route.id === b.id) go({ page: "today" });
+  await reload();
+}
+async function addTag() {
+  const name = await ask({ title: "New tag", value: "", ok: "Create" });
+  if (!name) return;
+  const id = await call("create_tag", { name });
+  await reload();
+  go({ page: "scope", kind: "tag", id });
+}
+async function renameTag(t: TagView) {
+  const name = await ask({ title: "Rename tag", value: t.name, ok: "Rename" });
+  if (name && name !== t.name) { await call("rename_tag", { id: t.id, name }); await reload(); }
+}
+async function colorTag(t: TagView) {
+  const c = await ask({ title: `Colour for "${t.name}"`, text: "A hex colour like #3fb870. Leave blank to clear.", value: t.color ?? "", ok: "Set" });
+  if (c === null && !t.color) return;
+  await call("set_tag_color", { id: t.id, color: c || null }).catch(() => {});
+  await reload();
+}
+async function deleteTag(t: TagView) {
+  if (!(await ask({ title: `Delete tag "${t.name}"?`, text: "It is removed from everything that uses it.", ok: "Delete", danger: true }))) return;
+  await call("delete_tag", { id: t.id });
+  if (nav.route.id === t.id) go({ page: "today" });
+  await reload();
+}
+
+// ---- the sidebar ----------------------------------------------------------------------------------
+
+function Folders({ parent, depth, kids }: { parent: string | null; depth: number; kids: Map<string | null, BookView[]> }) {
+  return (
+    <>
+      {(kids.get(parent) ?? []).map((b) => (
+        <Fragment key={b.id}>
+          <NavRow icon={NAV_ICONS.folder} label={b.name} depth={depth} route={{ page: "scope", kind: "book", id: b.id }}
+            actions={[{ icon: "plus", title: "New sub-folder", run: () => addBook(b.id) }, { icon: "pencil", title: "Rename folder", run: () => renameBook(b) }, { icon: "x", title: "Delete folder", run: () => deleteBook(b) }]} />
+          <Folders parent={b.id} depth={depth + 1} kids={kids} />
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
+export function Sidebar() {
+  const today = S.today;
+  const dueCount = S.tasks.filter((t) => !t.parent && t.status !== "done" && t.due && t.due <= today).length + S.events.filter((e) => e.date === today).length;
+  const recent = S.recent.filter((n) => !n.pinned).slice(0, 4);
+  const kids = new Map<string | null, BookView[]>();
+  for (const b of S.side.books) {
+    const key = S.side.books.some((p) => p.id === b.parent) ? b.parent : null;
+    kids.set(key, [...(kids.get(key) ?? []), b]);
+  }
+  const openNote = (id: string) => () => { go({ page: "notes" }); openItem("note", id); };
+  return (
+    <>
+      {MAIN.map(([id, label, icon]) => <NavRow key={id} icon={icon} label={label} route={{ page: id }} count={id === "today" ? dueCount || null : null} />)}
+
+      {S.favorites.length > 0 && <GroupHead label="Favorites" />}
+      {S.favorites.slice(0, 6).map((n) => <NavRow key={n.id} icon={NAV_ICONS.star} label={n.title || "Untitled"} active={nav.item?.id === n.id} onClick={openNote(n.id)} />)}
+      {recent.length > 0 && <GroupHead label="Recent" />}
+      {recent.map((n) => <NavRow key={n.id} icon={NAV_ICONS.notes} label={n.title || "Untitled"} active={nav.item?.id === n.id} onClick={openNote(n.id)} />)}
+
+      <GroupHead label="Folders" onAdd={() => void addBook(null)} addTitle="New folder" />
+      <Folders parent={null} depth={0} kids={kids} />
+      {!S.side.books.length && <div className="nav-hint">No folders yet</div>}
+
+      <GroupHead label="Tags" onAdd={() => void addTag()} addTitle="New tag" />
+      {S.side.tags.map((t) => (
+        <NavRow key={t.id} dot={tagColor(t)} label={t.name} route={{ page: "scope", kind: "tag", id: t.id }}
+          actions={[{ icon: "circle-dot", title: "Set colour", run: () => colorTag(t) }, { icon: "pencil", title: "Rename tag", run: () => renameTag(t) }, { icon: "x", title: "Delete tag", run: () => deleteTag(t) }]} />
+      ))}
+      {!S.side.tags.length && <div className="nav-hint">No tags yet</div>}
+
+      <div className="nav-spacer" />
+      <NavRow icon={NAV_ICONS.trash} label="Trash" count={S.side.trash || null} active={false}
+        onClick={() => { setNotesTab("trash"); go({ page: "notes" }); void reload("page"); }}
+        actions={S.side.trash ? [{ text: "Empty", title: "Empty trash", run: emptyTrash }] : []} />
+    </>
+  );
+}
