@@ -1,6 +1,6 @@
 // The app shell: top bar, page routing, the right-hand panel and shortcuts. Sidebar, palette and dialogs are React components.
 
-import { calendarKey, calendarPage } from "./calendar";
+import { CalendarPage, calendarKey } from "./CalendarPage";
 import { back, canBack, canForward, closeItem, forward, go, nav, onNav, openItem } from "./nav";
 import { collapseNote, createNote, flush as flushNotes, noteDetail, cycleMode, reloadOpenNote } from "./notes";
 import { GraphPage } from "./GraphPage";
@@ -66,14 +66,14 @@ function renderSidebar() {
 type Mountable = Node | false | null | undefined | readonly Mountable[];
 const flatNodes = (m: Mountable): Node[] => (Array.isArray(m) ? m.flatMap(flatNodes) : m instanceof Node ? [m] : []);
 
-const REACT_PAGES = new Set<Page>(["today", "upcoming", "events", "tasks", "secrets", "settings", "notes", "scope", "graph"]);
+const REACT_PAGES = new Set<Page>(["today", "upcoming", "events", "tasks", "secrets", "settings", "notes", "scope", "graph", "calendar"]);
 
 function renderPage() {
   const r = nav.route;
   let nodes: Mountable;
   switch (r.page) {
     case "upcoming": nodes = reactPage("upcoming", <AgendaPage title="Upcoming" sub="Next 30 days" />); break;
-    case "calendar": nodes = calendarPage(); break;
+    case "calendar": nodes = reactPage("calendar", <CalendarPage />); break;
     case "notes": nodes = reactPage("notes", <NotesPage />); break;
     case "graph": nodes = reactPage("graph", <GraphPage />); break;
     case "secrets": nodes = reactPage("secrets", <SecretsPage />); break;
@@ -88,8 +88,6 @@ function renderPage() {
   page.className = `card page-${r.page}`;
   page.replaceChildren(...flatNodes(nodes));
   page.scrollTop = top;
-  const grid = page.querySelector<HTMLElement>("[data-scroll-to]");
-  if (grid) grid.scrollTop = Number(grid.dataset.scrollTo);
 }
 
 const railSlot = createSlot();

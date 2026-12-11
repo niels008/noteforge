@@ -552,3 +552,7 @@ button.more:hover { text-decoration: underline; }
 :root[data-theme^="ui"] .pal-row.active { background: var(--row); }
 :root[data-theme^="ui"] .pal-row.none, :root[data-theme^="ui"] .pal-row .kind { color: var(--muted); }
 :root[data-theme^="ui"] .pal-hint { color: var(--muted); }
+
+/* A React view is mounted in a wrapper div; it must not take part in layout, so the page's own flex and
+   height rules (calendar, graph) keep applying to the view's children. */
+.react-page { display: contents; }

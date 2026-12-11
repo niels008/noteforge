@@ -85,3 +85,16 @@ it("renders the command palette closed, and exposes open/close helpers that are 
   expect(() => { openPalette("new task "); closePalette(); }).not.toThrow();
   expect(paletteOpen()).toBe(false);
 });
+
+it("renders the Calendar week grid with its controls and all-day strip", async () => {
+  (globalThis as Record<string, unknown>).localStorage = { getItem: () => null, setItem() {} };
+  const { CalendarPage, calendarKey } = await import("./CalendarPage");
+  const html = renderToString(<CalendarPage />);
+  expect(html).toContain('aria-label="Calendar view"');
+  expect(html).toContain("All-day");
+  expect(html).toContain("23:00"); // the grid spans the whole day
+  expect(html).toContain("day-col");
+  // keys that are not calendar keys are left alone; browser shortcuts are never taken
+  expect(calendarKey({ key: "x", ctrlKey: false, metaKey: false, altKey: false })).toBe(false);
+  expect(calendarKey({ key: "d", ctrlKey: false, metaKey: true, altKey: false })).toBe(false);
+});
