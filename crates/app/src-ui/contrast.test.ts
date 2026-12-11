@@ -51,3 +51,21 @@ describe("theme colours are readable", () => {
     }
   }
 });
+
+// Tag labels: text stays in the normal text colour on a tint of the tag colour. Whatever colour is picked,
+// the text must stay readable, so check every colour a tag can get by default.
+describe("tag labels", () => {
+  const palette = [...readFileSync(new URL("./ui.ts", import.meta.url), "utf8").matchAll(/"(#[0-9a-f]{6})"/gi)].map((m) => m[1] as string).slice(0, 7);
+  const enc = (x: number) => (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055);
+  const dec = (x: number) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
+  // color-mix(in srgb, c 14%, card): the mix happens on the gamma-encoded values.
+  const mix = (c: number[], card: number[], pct: number) => c.map((v, i) => dec(pct * enc(v) + (1 - pct) * enc(card[i] ?? 0)));
+  for (const [name, t] of Object.entries(themes)) {
+    for (const hex of ["#2e8b57", "#3b64c9", "#8a4fd0", "#d9822b", "#c2415c", "#0f8b8d", "#7a6a2f", "#ffff00", "#ffffff", "#000000", ...palette]) {
+      it(`${name}: text is readable on a ${hex} tag`, () => {
+        const card = toLinear(t["--card"] ?? "").rgb, text = toLinear(t["--text"] ?? "").rgb;
+        expect(ratio(text, mix(toLinear(hex).rgb, card, 0.14))).toBeGreaterThanOrEqual(TEXT);
+      });
+    }
+  }
+});
