@@ -240,14 +240,14 @@ function startDrag(ev, e, el, mode) {
 function block(en, style) {
   if (en.kind === "event") {
     const e = en.e;
-    const el = h("div", { class: "blk event", style, tabIndex: 0, dataset: { id: e.id }, onkeydown: (ev) => { if (ev.key === "Enter") openItem("event", e.id); } },
+    const el = h("div", { class: "blk event", style, tabIndex: 0, role: "button", dataset: { id: e.id }, onkeydown: (ev) => { if (ev.key === "Enter") openItem("event", e.id); } },
       h("span", { class: "dot-red" }), h("div", { class: "b-title" }, e.title || "Untitled"), h("div", { class: "b-time" }, `${timeLabel(e.start)}${e.end ? "–" + timeLabel(e.end) : ""}`),
       h("div", { class: "resize-handle", title: "Drag to change the end time", onpointerdown: (ev) => startDrag(ev, e, el, "resize") }));
     el.addEventListener("pointerdown", (ev) => { if (!ev.target.closest(".resize-handle")) startDrag(ev, e, el, "move"); });
     return el;
   }
   const t = en.t;
-  return h("div", { class: "blk task", style, tabIndex: 0, dataset: { id: t.id }, onclick: (ev) => { ev.stopPropagation(); openItem("task", t.id); },
+  return h("div", { class: "blk task", style, tabIndex: 0, role: "button", dataset: { id: t.id }, onclick: (ev) => { ev.stopPropagation(); openItem("task", t.id); },
     onpointerdown: (ev) => ev.stopPropagation(), onkeydown: (ev) => { if (ev.key === "Enter") openItem("task", t.id); } },
   checkbox(t), h("div", { class: "b-title" }, t.title || "Untitled"), h("div", { class: "b-time" }, timeLabel(t.time)));
 }
@@ -261,8 +261,8 @@ function timeGrid() {
       h("b", {}, d === S.today ? "Today" : weekdayShort(d)), h("span", {}, Number(d.slice(8))))));
   const allDay = h("div", { class: "allday", style: `--cols:${days.length}` }, h("div", { class: "gutter-pad small" }, "All-day"), days.map((d) =>
     h("div", { class: "allday-cell", onclick: (ev) => { if (ev.target === ev.currentTarget) quickCreate({ date: d, start: null, end: null, anchor: ev.currentTarget }); } },
-      eventsOn(d).filter((e) => !e.start).map((e) => h("div", { class: "pill event", tabIndex: 0, onclick: () => openItem("event", e.id) }, e.title || "Untitled")),
-      tasksOn(d).filter((t) => !t.time).map((t) => h("div", { class: "pill task" + (t.status === "done" ? " is-done" : ""), tabIndex: 0, onclick: () => openItem("task", t.id) }, t.title || "Untitled")))));
+      eventsOn(d).filter((e) => !e.start).map((e) => h("div", { class: "pill event", tabIndex: 0, role: "button", onclick: () => openItem("event", e.id) }, e.title || "Untitled")),
+      tasksOn(d).filter((t) => !t.time).map((t) => h("div", { class: "pill task" + (t.status === "done" ? " is-done" : ""), tabIndex: 0, role: "button", onclick: () => openItem("task", t.id) }, t.title || "Untitled")))));
   const cols = days.map((d) => {
     const items = [
       ...eventsOn(d).filter((e) => e.start).map((e) => ({ kind: "event", e, id: e.id, start: toMinutes(e.start), end: Math.max(toMinutes(e.end ?? e.start), toMinutes(e.start) + 30) })),
@@ -334,9 +334,9 @@ function monthView() {
     h("button", { class: "month-num", title: `Open ${shortDate(d)}`, onclick: (ev) => { ev.stopPropagation(); cal.anchor = d; cal.view = "day"; reload("page"); } }, Number(d.slice(8))),
     entries.slice(0, 3).map((en) => {
       if (en.kind === "task") {
-        return h("div", { class: "mini task" + (en.t.status === "done" ? " is-done" : ""), tabIndex: 0, onclick: () => openItem("task", en.t.id) }, en.t.title || "Untitled");
+        return h("div", { class: "mini task" + (en.t.status === "done" ? " is-done" : ""), tabIndex: 0, role: "button", onclick: () => openItem("task", en.t.id) }, en.t.title || "Untitled");
       }
-      const el = h("div", { class: "mini event", tabIndex: 0, onpointerdown: (ev) => startMonthDrag(ev, en.e, el),
+      const el = h("div", { class: "mini event", tabIndex: 0, role: "button", onpointerdown: (ev) => startMonthDrag(ev, en.e, el),
         onkeydown: (ev) => { if (ev.key === "Enter") openItem("event", en.e.id); } }, (en.e.start ? timeLabel(en.e.start) + " " : "") + (en.e.title || "Untitled"));
       return el;
     }),

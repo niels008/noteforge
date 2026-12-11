@@ -1,6 +1,8 @@
 // Small UI helpers shared by every page. `h` builds DOM with text nodes only, never innerHTML, so
 // titles and names that arrive from other devices can never inject markup.
 
+import { GLYPHS, icon } from "./icons.js";
+
 export function h(tag, props = {}, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(props || {})) {
@@ -15,7 +17,7 @@ export function h(tag, props = {}, ...kids) {
   }
   for (const kid of kids.flat(Infinity)) {
     if (kid === null || kid === undefined || kid === false) continue;
-    el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+    el.append(kid.nodeType ? kid : typeof kid === "string" && GLYPHS[kid] ? icon(GLYPHS[kid]) : document.createTextNode(String(kid)));
   }
   return el;
 }
@@ -83,7 +85,7 @@ export function tagChip(tag, extra = {}) {
 
 // ---- icons: plain characters, so there is nothing to load -----------------------------------------
 
-export const ICON = {
-  today: "☀", upcoming: "▦", calendar: "▤", notes: "☰", tasks: "☑", events: "▥", folder: "📁", tag: "●", trash: "🗑",
-  star: "★", fire: "🔥",
-};
+// Navigation icons (Lucide). Each read makes a fresh element, so one icon can be used in several places.
+const NAV_ICONS = { today: "sun", upcoming: "calendar-days", calendar: "calendar", notes: "file-text", tasks: "square-check-big", events: "calendar-clock", folder: "folder", tag: "tag", trash: "trash-2", star: "star", fire: "flame", graph: "network", secrets: "lock-keyhole" };
+export const ICON = Object.fromEntries(Object.entries(NAV_ICONS).map(([k, v]) => [k, null]));
+for (const [k, v] of Object.entries(NAV_ICONS)) Object.defineProperty(ICON, k, { get: () => icon(v), enumerable: true });

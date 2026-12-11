@@ -10,6 +10,7 @@ import { rank } from "./palette.js";
 import { defaultEnd, parse } from "./quickadd.js";
 import { S, reload, subscribe } from "./store.js";
 import { agendaPage, createTaskFromText, inboxPanel, taskDetail, tasksPage, todayPage } from "./tasks.js";
+import { icon as lucide } from "./icons.js";
 import { $, ICON, ask, call, h, setStatusElement, tagColor, toast } from "./ui.js";
 
 setStatusElement($("status"));
@@ -20,10 +21,17 @@ import { secretsPage } from "./secrets.js";
 import { DEFAULT_ZOOM, getZoom, savedZoom, setZoom, stepZoom } from "./zoom.js";
 setZoom(savedZoom(localStorage)).catch(() => {});
 
+// The top bar buttons are written in index.html; give them their Lucide icons.
+for (const [id, name] of [["tb-side", "panel-left"], ["tb-back", "chevron-left"], ["tb-fwd", "chevron-right"], ["tb-new", "plus"], ["tb-rail", "panel-right"], ["settings", "settings"]]) {
+  document.getElementById(id)?.replaceChildren(lucide(name));
+}
+document.querySelector("#searchbar .s-ico")?.replaceChildren(lucide("search"));
+
 // ---- theme --------------------------------------------------------------------------------------
 
-const THEME_IDS = ["ui", "ui-dark", "light", "warm", "dark"];
-const theme = () => (THEME_IDS.includes(localStorage.getItem("nf.theme2")) ? localStorage.getItem("nf.theme2") : "ui");
+const THEME_IDS = ["ui", "ui-dark"];
+// Earlier versions had more themes: a saved dark one becomes the dark theme, anything else the light one.
+const theme = () => { const t = localStorage.getItem("nf.theme2"); return THEME_IDS.includes(t) ? t : t === "dark" ? "ui-dark" : "ui"; };
 function setTheme(t) {
   localStorage.setItem("nf.theme2", t);
   document.documentElement.dataset.theme = t;
@@ -34,7 +42,7 @@ document.documentElement.dataset.theme = theme();
 // ---- sidebar ------------------------------------------------------------------------------------
 
 const MAIN = [["today", "Today", ICON.today], ["upcoming", "Upcoming", ICON.upcoming], ["calendar", "Calendar", ICON.calendar],
-  ["notes", "Notes", ICON.notes], ["graph", "Graph", "◉"], ["secrets", "Secrets", "🔒"], ["tasks", "Tasks", ICON.tasks], ["events", "Events", ICON.events]];
+  ["notes", "Notes", ICON.notes], ["graph", "Graph", ICON.graph], ["secrets", "Secrets", ICON.secrets], ["tasks", "Tasks", ICON.tasks], ["events", "Events", ICON.events]];
 
 const isRoute = (r) => JSON.stringify(nav.route) === JSON.stringify(r);
 
@@ -42,7 +50,7 @@ function navRow({ icon, dot, label, count, route, onclick, acts = [], depth = 0,
   const on = active ?? (route && isRoute(route));
   const row = h("div", { class: "nav-row" + (on ? " active" : ""), tabIndex: 0, role: "link", style: depth ? `padding-left:${12 + depth * 16}px` : null,
     onclick: onclick ?? (() => go(route)), onkeydown: (e) => { if (e.key === "Enter" && e.target === row) (onclick ?? (() => go(route)))(); } },
-  dot !== undefined ? h("span", { class: "nav-dot", vars: { "--c": dot || "#8a8a8e" } }) : h("span", { class: "nav-ico" }, icon),
+  dot !== undefined ? h("span", { class: "nav-dot", vars: { "--c": dot || "#8a8a8e" } }) : h("span", { class: "nav-ico" }, icon?.nodeType ? icon.cloneNode(true) : icon),
   h("span", { class: "nav-label" }, label),
   count ? h("span", { class: "nav-count" }, count) : null,
   acts.length ? h("span", { class: "nav-acts" }, acts.map(([glyph, title, fn]) => h("button", { title, "aria-label": title, onclick: (e) => { e.stopPropagation(); fn(); } }, glyph))) : null);
@@ -100,7 +108,7 @@ function renderSidebar() {
 
   if (S.favorites.length) {
     frag.push(groupHead("Favorites"));
-    for (const n of S.favorites.slice(0, 6)) frag.push(navRow({ icon: "★", label: n.title || "Untitled", active: nav.item?.id === n.id, onclick: () => { go({ page: "notes" }); openItem("note", n.id); } }));
+    for (const n of S.favorites.slice(0, 6)) frag.push(navRow({ icon: ICON.star, label: n.title || "Untitled", active: nav.item?.id === n.id, onclick: () => { go({ page: "notes" }); openItem("note", n.id); } }));
   }
   const recent = S.recent.filter((n) => !n.pinned).slice(0, 4);
   if (recent.length) {
@@ -117,7 +125,7 @@ function renderSidebar() {
   }
   const walk = (parent, depth) => {
     for (const b of kids.get(parent) ?? []) {
-      frag.push(navRow({ icon: "📁", label: b.name, depth, route: { page: "scope", kind: "book", id: b.id },
+      frag.push(navRow({ icon: ICON.folder, label: b.name, depth, route: { page: "scope", kind: "book", id: b.id },
         acts: [["+", "New sub-folder", () => addBook(b.id)], ["✎", "Rename folder", () => renameBook(b)], ["✕", "Delete folder", () => deleteBook(b)]] }));
       walk(b.id, depth + 1);
     }
@@ -226,11 +234,8 @@ function commandEntries() {
     { kind: "Command", label: "New note", run: createNote },
     ...MAIN.map(([id, label]) => nav_(label, { page: id })),
     nav_("Settings", { page: "settings" }),
-    { kind: "Command", label: "Switch to Rust UI theme", run: () => setTheme("ui") },
-    { kind: "Command", label: "Switch to Rust UI dark theme", run: () => setTheme("ui-dark") },
-    { kind: "Command", label: "Switch to light theme", run: () => setTheme("light") },
-    { kind: "Command", label: "Switch to warm theme", run: () => setTheme("warm") },
-    { kind: "Command", label: "Switch to dark theme", run: () => setTheme("dark") },
+    { kind: "Command", label: "Switch to light theme", run: () => setTheme("ui") },
+    { kind: "Command", label: "Switch to dark theme", run: () => setTheme("ui-dark") },
     { kind: "Command", label: "Toggle side panel", run: () => document.body.classList.toggle("rail-hidden") },
     { kind: "Command", label: "Toggle sidebar", run: () => document.body.classList.toggle("sidebar-hidden") },
     ...(S.side.trash ? [{ kind: "Command", label: "Empty trash", run: emptyTrash }] : []),

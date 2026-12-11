@@ -1,25 +1,6 @@
-/* Noteforge: a rounded, card-based planner. Three themes: light, warm and dark. The window frame and
-   sidebar stay dark in every theme; the theme colours the cards. */
-:root {
-  --r-card: 22px; --r-row: 16px;
-  --frame: #0d0d0f; --frame-text: #ececee; --frame-muted: #8e8e93; --frame-hover: rgba(255,255,255,.06); --frame-active: #232326;
-  --accent: #f2492c; --danger: #e03a1e;
-  --font: system-ui, -apple-system, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
-}
-:root, :root[data-theme="light"] {
-  --card: #fcfbf9; --text: #161616; --muted: #8b8a87; --row: #f4f2ee; --line: #e9e6e0; --chip: #ebe8e2; --input: #f1efea;
-  --event-bg: #fbd9cf; --event-text: #4a1a10; --task-bg: #ebe7e0;
-}
-:root[data-theme="warm"] {
-  --frame: #1b1411; --frame-active: #2b211c;
-  --card: #f4ebda; --text: #2b2118; --muted: #92846f; --row: #ece1cc; --line: #e1d4bb; --chip: #e5d9c3; --input: #ebe0cb;
-  --event-bg: #f6cdbf; --event-text: #4a1a10; --task-bg: #e6dac4;
-}
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --card: #1d1d20; --text: #f2f2f3; --muted: #8e8e96; --row: #28282c; --line: #34343a; --chip: #34343a; --input: #2a2a2f;
-  --event-bg: #5a2e27; --event-text: #ffe6df; --task-bg: #2f2f34; --danger: #ff7a63;
-}
+/* Noteforge: a clean, bordered planner in the neutral look of rust-ui.com. Two themes, light and dark, defined
+   near the end of this file ("Rust UI themes"); index.html starts on the light one. */
+:root { --font: system-ui, -apple-system, "SF Pro Text", "Segoe UI", Roboto, sans-serif; }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 body { display: flex; flex-direction: column; background: var(--frame); color: var(--frame-text); font: 14px/1.45 var(--font); overflow: hidden; }
@@ -91,7 +72,7 @@ body.note-wide.sidebar-hidden #frame { grid-template-columns: minmax(0, 1fr); }
 .pill-btn:hover, .pill-select:hover { filter: brightness(.96); }
 .pill-btn.solid { background: var(--text); color: var(--card); }
 .pill-btn.danger { color: var(--danger); }
-.pill-btn.danger.armed { background: var(--danger); color: #fff; }
+.pill-btn.danger.armed { background: var(--danger); color: var(--on-danger); }
 .pill-select { appearance: none; padding-right: 14px; }
 .seg-pill { display: inline-flex; background: var(--chip); border-radius: 999px; padding: 3px; }
 .seg-pill button { border: none; background: transparent; border-radius: 999px; padding: 4px 12px; color: var(--muted); font-weight: 600; }
@@ -106,16 +87,14 @@ body.note-wide.sidebar-hidden #frame { grid-template-columns: minmax(0, 1fr); }
 .chip { display: inline-flex; align-items: center; gap: 5px; background: var(--chip); border-radius: 999px; padding: 1px 10px; font-size: 12.5px; font-weight: 600; color: var(--muted); white-space: nowrap; }
 .tag-chip { background: color-mix(in srgb, var(--c, #3b64c9) 17%, var(--card)); color: color-mix(in srgb, var(--c, #3b64c9) 78%, var(--text)); }
 .chip.big { padding: 6px 15px; font-size: 17px; color: var(--text); }
-.chip.red { background: #fde1da; color: #d8321a; }
-.chip.amber { background: #fdecc8; color: #b9770e; }
-:root[data-theme="dark"] .chip.red { background: #4a2620; color: #ff9b86; }
-:root[data-theme="dark"] .chip.amber { background: #46361a; color: #f1c26a; }
+.chip.red { background: #fde1da; color: #b42318; }
+.chip.amber { background: #fdecc8; color: #8a5300; }
 .dot-red { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); flex: none; display: inline-block; }
 .dot-red.big { width: 14px; height: 14px; margin: 6px; }
 
 /* checkbox circle: the ring colour is the priority; half-filled means in progress */
-.check { --ring: #b9b6b0; width: 26px; height: 26px; flex: none; border-radius: 50%; border: 2px solid var(--ring); background: transparent; padding: 0; display: grid; place-items: center; color: var(--card); font-size: 14px; font-weight: 700; line-height: 1; margin-top: 1px; }
-.check.p1 { --ring: #3b82f6; } .check.p2 { --ring: #f0a62b; } .check.p3 { --ring: #f2492c; }
+.check { --ring: var(--pr-0); width: 26px; height: 26px; flex: none; border-radius: 50%; border: 2px solid var(--ring); background: transparent; padding: 0; display: grid; place-items: center; color: var(--card); font-size: 14px; font-weight: 700; line-height: 1; margin-top: 1px; }
+.check.p1 { --ring: var(--pr-1); } .check.p2 { --ring: var(--pr-2); } .check.p3 { --ring: var(--pr-3); }
 .check.doing { padding: 4px; background: linear-gradient(90deg, transparent 50%, var(--ring) 50%); background-clip: content-box; }
 .check.waiting { border-style: dashed; }
 .check.done { background: var(--text); border-color: var(--text); }
@@ -159,8 +138,8 @@ body.note-wide.sidebar-hidden #frame { grid-template-columns: minmax(0, 1fr); }
 .day-pill b { font-size: 23px; line-height: 1.2; }
 .day-pill span { font-size: 13px; color: var(--muted); font-weight: 600; }
 .day-pill:hover { background: var(--row); }
-.day-pill.selected { background: var(--accent); color: #fff; }
-.day-pill.selected span { color: rgba(255,255,255,.85); }
+.day-pill.selected { background: var(--accent); color: var(--on-accent); }
+.day-pill.selected span { color: color-mix(in oklab, var(--on-accent) 85%, transparent); }
 .summary { background: var(--row); border: 1px solid var(--line); border-radius: 20px; padding: 16px 20px; margin: 6px 0 20px; font-size: 20px; font-weight: 500; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
 /* ---- kanban -------------------------------------------------------------------------------------- */
@@ -200,7 +179,7 @@ body.note-wide.sidebar-hidden #frame { grid-template-columns: minmax(0, 1fr); }
 .blk .check.doing { padding: 3px; }
 .blk:hover { filter: brightness(.96); }
 .now-line { position: absolute; left: 52px; right: 0; height: 2px; background: var(--accent); pointer-events: none; z-index: 2; }
-.now-line span { position: absolute; left: -50px; top: -10px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 1px 7px; }
+.now-line span { position: absolute; left: -50px; top: -10px; background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 700; border-radius: 999px; padding: 1px 7px; }
 .month-head { display: grid; grid-template-columns: repeat(7, 1fr); color: var(--muted); font-weight: 600; font-size: 13px; padding: 0 4px 6px; }
 .month-body { flex: 1; min-height: 0; display: grid; grid-auto-rows: minmax(104px, 1fr); overflow-y: auto; }
 .month-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
@@ -208,7 +187,7 @@ body.note-wide.sidebar-hidden #frame { grid-template-columns: minmax(0, 1fr); }
 .month-cell:first-child { border-left: none; }
 .month-cell.other { opacity: .5; }
 .month-num { align-self: flex-start; background: none; border: none; border-radius: 999px; width: 26px; height: 26px; font-weight: 600; color: var(--text); }
-.month-cell.today .month-num { background: var(--accent); color: #fff; }
+.month-cell.today .month-num { background: var(--accent); color: var(--on-accent); }
 .mini { border-radius: 8px; padding: 1px 7px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .mini.event { background: var(--event-bg); color: var(--event-text); font-weight: 600; }
 .mini.task { background: var(--task-bg); }
@@ -271,22 +250,19 @@ body.note-wide.sidebar-hidden #frame { grid-template-columns: minmax(0, 1fr); }
 .markdown th, .markdown td { border: 1px solid var(--line); padding: 4px 10px; }
 .markdown th { background: var(--row); }
 .tok-c { color: var(--muted); font-style: italic; } .tok-s { color: #2e8b57; } .tok-n { color: #b5651d; } .tok-k { color: #8a4fd0; font-weight: 600; }
-:root[data-theme="dark"] .tok-s { color: #8bd49c; } :root[data-theme="dark"] .tok-n { color: #e5a96b; } :root[data-theme="dark"] .tok-k { color: #c39bff; }
+:root[data-theme="ui-dark"] .tok-s { color: #8bd49c; } :root[data-theme="ui-dark"] .tok-n { color: #e5a96b; } :root[data-theme="ui-dark"] .tok-k { color: #c39bff; }
 
 /* ---- folder pages and settings ------------------------------------------------------------------- */
 .crumb { display: flex; gap: 6px; margin-bottom: 10px; }
 .scope-section h3 { display: flex; gap: 8px; align-items: baseline; margin: 26px 0 8px; font-size: 18px; }
 .settings-h { margin: 26px 0 10px; font-size: 18px; }
-.theme-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.theme-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .theme-card { text-align: left; background: var(--row); border: 2px solid transparent; border-radius: 20px; padding: 14px; display: flex; flex-direction: column; gap: 4px; color: var(--text); }
 .theme-card.on { border-color: var(--accent); }
 .swatch { display: flex; gap: 6px; padding: 8px; height: 66px; border-radius: 14px; margin-bottom: 6px; }
 .swatch i { border-radius: 8px; display: block; }
 .swatch i:first-child { width: 24%; background: rgba(255,255,255,.12); }
 .swatch i:last-child { flex: 1; }
-.sw-light { background: #0d0d0f; } .sw-light i:last-child { background: #fcfbf9; }
-.sw-warm { background: #1b1411; } .sw-warm i:last-child { background: #f4ebda; }
-.sw-dark { background: #0d0d0f; } .sw-dark i:last-child { background: #1d1d20; }
 .setting-card { display: flex; gap: 14px; align-items: center; background: var(--row); border-radius: 20px; padding: 16px 20px; margin-bottom: 10px; }
 .setting-card .ico { width: 40px; height: 40px; border-radius: 12px; background: var(--card); display: grid; place-items: center; font-size: 18px; flex: none; }
 .shortcuts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 20px; }
@@ -300,7 +276,7 @@ dialog h3 { margin: 0 0 6px; font-size: 20px; }
 dialog p { margin: 0 0 12px; color: var(--muted); }
 dialog input { width: 100%; border: none; border-radius: 14px; background: var(--input); padding: 11px 14px; margin-bottom: 14px; outline: none; color: var(--text); }
 .dlg-actions { display: flex; gap: 8px; justify-content: flex-end; }
-.pill-btn.danger-fill { background: var(--accent); color: #fff; }
+.pill-btn.danger-fill { background: var(--danger); color: var(--on-danger); }
 #palette { background: #17171a; color: #f2f2f3; padding: 0; width: min(660px, 92vw); margin: 12vh auto auto; overflow: hidden; }
 .pal-input-wrap { position: relative; border-bottom: 1px solid #2c2c31; }
 #pal-hl, #pal-input { font: 20px/1.4 var(--font); padding: 18px 24px; letter-spacing: normal; }
@@ -314,13 +290,13 @@ dialog input { width: 100%; border: none; border-radius: 14px; background: var(-
 .pal-row.none { color: #8e8e96; cursor: default; }
 .pal-row .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .pal-row .kind { color: #8e8e96; font-size: 12.5px; }
-.kind-pill { background: var(--accent); color: #fff; border-radius: 999px; padding: 3px 14px; font-weight: 700; font-size: 13px; }
+.kind-pill { background: var(--accent); color: var(--on-accent); border-radius: 999px; padding: 3px 14px; font-weight: 700; font-size: 13px; }
 .kind-pill.task { background: #3b64c9; } .kind-pill.note { background: #8a4fd0; }
 .pal-hint { padding: 10px 24px 14px; color: #8e8e96; font-size: 12.5px; }
 .pal-hint code { background: #26262b; border-radius: 6px; padding: 1px 6px; }
 #status { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: #222; color: #fff; border-radius: 999px; padding: 8px 18px; opacity: 0; pointer-events: none; transition: opacity .15s; z-index: 50; }
 #status.show { opacity: 1; }
-#status.error { background: var(--accent); }
+#status.error { background: var(--danger); color: var(--on-danger); }
 
 /* ---- narrow windows ---------------------------------------------------------------------------- */
 @media (max-width: 1000px) {
@@ -426,11 +402,13 @@ button.more:hover { text-decoration: underline; }
   --radius: 0.5rem; --r-card: 0.75rem; --r-row: 0.5rem;
   --ring-ui: oklch(0.708 0 0);
 }
-:root[data-theme="ui"] {
-  --frame: oklch(0.985 0 0); --frame-text: oklch(0.145 0 0); --frame-muted: oklch(0.556 0 0); --frame-hover: oklch(0.96 0 0); --frame-active: oklch(0.93 0 0);
-  --card: oklch(1 0 0); --text: oklch(0.145 0 0); --muted: oklch(0.556 0 0); --row: oklch(0.97 0 0); --line: oklch(0.922 0 0); --chip: oklch(0.97 0 0); --input: oklch(0.97 0 0);
+:root, :root[data-theme="ui"] {
+  --frame: oklch(0.985 0 0); --frame-text: oklch(0.145 0 0); --frame-muted: oklch(0.5 0 0); --frame-hover: oklch(0.96 0 0); --frame-active: oklch(0.93 0 0);
+  --card: oklch(1 0 0); --text: oklch(0.145 0 0); --muted: oklch(0.5 0 0); --row: oklch(0.97 0 0); --line: oklch(0.922 0 0); --chip: oklch(0.97 0 0); --input: oklch(0.97 0 0);
   --accent: oklch(0.205 0 0); --danger: oklch(0.577 0.245 27.325);
   --event-bg: oklch(0.94 0 0); --event-text: oklch(0.205 0 0); --task-bg: oklch(0.97 0 0);
+  --pr-0: #85827c; --pr-1: #2563eb; --pr-2: #b45309; --pr-3: #dc2626; /* task ring colours: at least 3:1 on white */
+  --border-input: oklch(0.62 0 0); --on-accent: oklch(0.985 0 0); --on-danger: oklch(0.985 0 0); /* text on a filled accent / danger background */
 }
 :root[data-theme="ui-dark"] {
   color-scheme: dark;
@@ -438,6 +416,8 @@ button.more:hover { text-decoration: underline; }
   --card: oklch(0.205 0 0); --text: oklch(0.985 0 0); --muted: oklch(0.708 0 0); --row: oklch(0.269 0 0); --line: oklch(1 0 0 / 10%); --chip: oklch(0.269 0 0); --input: oklch(1 0 0 / 8%);
   --accent: oklch(0.87 0 0); --danger: oklch(0.704 0.191 22.216);
   --event-bg: oklch(0.371 0 0); --event-text: oklch(0.985 0 0); --task-bg: oklch(0.269 0 0);
+  --pr-0: #b9b6b0; --pr-1: #60a5fa; --pr-2: #f0a62b; --pr-3: #f87171;
+  --border-input: oklch(0.58 0 0); --on-accent: oklch(0.205 0 0); --on-danger: oklch(0.145 0 0);
 }
 :root[data-theme="ui-dark"] .chip.red { background: oklch(0.3 0.08 27); color: oklch(0.8 0.12 25); }
 :root[data-theme="ui-dark"] .chip.amber { background: oklch(0.32 0.06 80); color: oklch(0.85 0.11 85); }
@@ -449,7 +429,7 @@ button.more:hover { text-decoration: underline; }
 :root[data-theme^="ui"] .pill-btn:hover, :root[data-theme^="ui"] .pill-select:hover, :root[data-theme^="ui"] .danger-btn:hover { background: var(--row); filter: none; }
 :root[data-theme^="ui"] .pill-btn.solid { background: var(--text); color: var(--card); border-color: transparent; }
 :root[data-theme^="ui"] .pill-btn.solid:hover { background: color-mix(in oklab, var(--text) 88%, var(--card)); }
-:root[data-theme^="ui"] .pill-btn.danger.armed { background: var(--danger); color: #fff; border-color: transparent; }
+:root[data-theme^="ui"] .pill-btn.danger.armed { background: var(--danger); color: var(--on-danger); border-color: transparent; }
 :root[data-theme^="ui"] .danger-btn { margin-top: 22px; }
 :root[data-theme^="ui"] .seg-pill { border-radius: var(--radius); background: var(--row); }
 :root[data-theme^="ui"] .seg-pill button { border-radius: calc(var(--radius) - 2px); font-weight: 500; }
@@ -472,7 +452,7 @@ button.more:hover { text-decoration: underline; }
 :root[data-theme^="ui"] .page-head .sub { font-size: 14px; }
 :root[data-theme^="ui"] .group-title { text-transform: none; font-weight: 500; }
 :root[data-theme^="ui"] .check.done { background: var(--text); border-color: var(--text); color: var(--card); }
-:root[data-theme^="ui"] .now-line span { color: var(--card); border-radius: 6px; }
+:root[data-theme^="ui"] .now-line span { border-radius: 6px; }
 /* settings and forms */
 :root[data-theme^="ui"] .setting-card, :root[data-theme^="ui"] .mcp-token, :root[data-theme^="ui"] .theme-card { border-radius: var(--r-card); border: 1px solid var(--line); background: var(--card); }
 :root[data-theme^="ui"] .theme-card { border-width: 1px; }
@@ -482,3 +462,72 @@ button.more:hover { text-decoration: underline; }
 :root[data-theme^="ui"] .vault-row input, :root[data-theme^="ui"] .secret-field input, :root[data-theme^="ui"] .secret-field select, :root[data-theme^="ui"] .secret-field textarea { border-radius: var(--radius); background: var(--card); border: 1px solid var(--line); }
 .sw-ui { background: oklch(0.985 0 0); border: 1px solid oklch(0.922 0 0); } .sw-ui i:first-child { background: oklch(0.93 0 0); } .sw-ui i:last-child { background: #fff; border: 1px solid oklch(0.922 0 0); }
 .sw-ui-dark { background: oklch(0.145 0 0); border: 1px solid oklch(1 0 0 / 10%); } .sw-ui-dark i:first-child { background: oklch(0.269 0 0); } .sw-ui-dark i:last-child { background: oklch(0.205 0 0); }
+
+/* ---- Lucide icons (all themes) ---------------------------------------------------------------------- */
+.icon { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; vertical-align: -0.125em; pointer-events: none; }
+.icon.filled { fill: currentColor; }
+.nav-ico { display: grid; place-items: center; }
+.nav-ico .icon { width: 18px; height: 18px; }
+.round .icon, .round-sm .icon, .icon-btn .icon { width: 16px; height: 16px; }
+.round.small .icon { width: 17px; height: 17px; }
+.nav-acts button .icon, .nav-group button .icon, .ghost-btn .icon, .chip .x .icon { width: 13px; height: 13px; }
+.setting-card .ico .icon { width: 20px; height: 20px; }
+.chip .icon { width: 12px; height: 12px; }
+.pill-btn .icon { width: 16px; height: 16px; }
+.searchbar .s-ico { display: grid; place-items: center; }
+.searchbar .s-ico .icon { width: 16px; height: 16px; }
+.note-ico { display: grid; place-items: center; color: var(--muted); }
+.note-ico .icon { width: 16px; height: 16px; }
+.note-ico .icon.filled { color: var(--text); }
+.link-chip .link-open { display: inline-flex; align-items: center; gap: 5px; }
+.embed .icon { width: 14px; height: 14px; }
+.nav-row.active .nav-ico .icon { stroke-width: 2.25; }
+.embed-remove .icon { width: 14px; height: 14px; }
+
+/* ---- Rust UI component sizes: what its Button, Badge, Card and Input use -----------------------------
+   Button h-9 px-4 text-sm font-medium rounded-md shadow-xs; Badge px-2.5 py-0.5 text-xs font-semibold
+   rounded-md; Card rounded-xl border shadow-sm; Input h-9 rounded-md border shadow-xs px-3 text-sm. */
+:root[data-theme^="ui"] {
+  --rm: calc(var(--radius) - 2px); /* Tailwind's rounded-md in this theme */
+  --shadow-xs: 0 1px 2px 0 oklch(0 0 0 / 0.05);
+  --shadow-sm: 0 1px 3px 0 oklch(0 0 0 / 0.1), 0 1px 2px -1px oklch(0 0 0 / 0.1);
+  --ring-glow: 0 0 0 3px oklch(0.708 0 0 / 0.5);
+}
+:root[data-theme^="ui"] .card { border-radius: calc(var(--radius) + 4px); box-shadow: var(--shadow-sm); }
+:root[data-theme^="ui"] .pill-btn, :root[data-theme^="ui"] .pill-select, :root[data-theme^="ui"] .danger-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 8px 16px; font-size: 14px; font-weight: 500; border-radius: var(--rm); box-shadow: var(--shadow-xs); white-space: nowrap; transition: background-color .12s, box-shadow .12s;
+}
+:root[data-theme^="ui"] .pill-btn:active { transform: scale(0.98); }
+:root[data-theme^="ui"] .pill-btn:focus-visible, :root[data-theme^="ui"] .pill-select:focus-visible, :root[data-theme^="ui"] .danger-btn:focus-visible { outline: none; border-color: var(--ring-ui); box-shadow: var(--ring-glow); }
+:root[data-theme^="ui"] .pill-btn:disabled { opacity: .5; pointer-events: none; }
+:root[data-theme^="ui"] .pill-btn.danger { color: var(--danger); }
+:root[data-theme^="ui"] .seg-pill, :root[data-theme^="ui"] .seg-pill button { border-radius: var(--rm); }
+:root[data-theme^="ui"] .seg-pill { padding: 3px; }
+:root[data-theme^="ui"] .seg-pill button { padding: 4px 12px; font-size: 14px; }
+:root[data-theme^="ui"] .round, :root[data-theme^="ui"] .round-sm, :root[data-theme^="ui"] .icon-btn { border-radius: var(--rm); width: 36px; height: 36px; box-shadow: var(--shadow-xs); }
+:root[data-theme^="ui"] .round-sm, :root[data-theme^="ui"] .icon-btn { width: 32px; height: 32px; box-shadow: none; }
+:root[data-theme^="ui"] .round.small { width: 32px; height: 32px; box-shadow: none; }
+:root[data-theme^="ui"] .chip, :root[data-theme^="ui"] .tag-chip { padding: 2px 10px; font-size: 12px; font-weight: 600; border-radius: var(--rm); gap: 4px; }
+:root[data-theme^="ui"] .chip.big { padding: 4px 12px; font-size: 15px; }
+:root[data-theme^="ui"] .searchbar { height: 36px; border-radius: var(--rm); box-shadow: var(--shadow-xs); font-size: 14px; }
+:root[data-theme^="ui"] .nav-row { border-radius: var(--rm); font-size: 14px; }
+/* inputs */
+:root[data-theme^="ui"] .vault-row input, :root[data-theme^="ui"] .secret-field input, :root[data-theme^="ui"] .secret-field select, :root[data-theme^="ui"] #dlg-input,
+:root[data-theme^="ui"] .field input, :root[data-theme^="ui"] .field select {
+  min-height: 36px; padding: 4px 12px; font-size: 14px; border-radius: var(--rm); border: 1px solid var(--border-input); background: transparent; box-shadow: var(--shadow-xs);
+}
+:root[data-theme^="ui"] .secret-field textarea { border-color: var(--border-input); padding: 8px 12px; font-size: 14px; border-radius: var(--rm); box-shadow: var(--shadow-xs); }
+:root[data-theme^="ui"] .vault-row input:focus-visible, :root[data-theme^="ui"] .secret-field input:focus-visible, :root[data-theme^="ui"] .secret-field select:focus-visible, :root[data-theme^="ui"] .secret-field textarea:focus-visible,
+:root[data-theme^="ui"] #dlg-input:focus-visible, :root[data-theme^="ui"] .field input:focus-visible, :root[data-theme^="ui"] .field select:focus-visible { outline: none; border-color: var(--ring-ui); box-shadow: var(--ring-glow); }
+:root[data-theme^="ui"] .setting-card, :root[data-theme^="ui"] .mcp-token, :root[data-theme^="ui"] .theme-card { box-shadow: var(--shadow-sm); border-radius: calc(var(--radius) + 4px); }
+:root[data-theme^="ui"] .setting-card .ico { border-radius: var(--rm); }
+
+/* ---- accessibility ----------------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
+}
+/* Text boxes that have no border of their own still show when they have the keyboard focus. */
+.new-task-input:focus-visible, .search-input:focus-visible, .detail-notes:focus-visible, dialog input:focus-visible, .quick-create input:focus-visible, #pal-input:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+.item:focus-visible, .blk:focus-visible, .pill:focus-visible, .mini:focus-visible, .nav-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }

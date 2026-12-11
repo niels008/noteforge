@@ -2,6 +2,7 @@
 
 import { caretIndexAt, setTextKeepingUndo } from "./caret.js";
 import { removeEmbed } from "./embeds.js";
+import { icon } from "./icons.js";
 import { continueList, indentLines, toggleWrap, wordCount } from "./editing.js";
 import { render as renderMarkdown, toggleTask } from "./markdown.js";
 import { closeItem, go, openItem, renameItem } from "./nav.js";
@@ -30,11 +31,11 @@ export function noteRows(list) {
   return list.map((n) => {
     const book = n.book ? S.bookById.get(n.book) : null;
     const tags = n.tags.map((id) => S.tagById.get(id)).filter(Boolean);
-    return h("div", { class: "item note", tabIndex: 0, dataset: { id: n.id }, onclick: () => openItem("note", n.id),
+    return h("div", { class: "item note", tabIndex: 0, role: "button", dataset: { id: n.id }, onclick: () => openItem("note", n.id),
       onkeydown: (e) => { if (e.key === "Enter" && e.target === e.currentTarget) openItem("note", n.id); } },
-    h("span", { class: "note-ico" }, n.pinned ? "★" : "☰"),
+    h("span", { class: "note-ico" }, icon(n.pinned ? "star" : "file-text", n.pinned ? "filled" : "")),
     h("div", { class: "body" }, h("div", { class: "title" }, n.title || "Untitled"), n.preview && h("div", { class: "preview-line" }, plain(n.preview)),
-      h("div", { class: "meta" }, h("span", { class: "muted" }, ago(n.updated_ms)), book && h("span", { class: "chip" }, "📁 " + book.name), tags.slice(0, 3).map((t) => tagChip(t)))));
+      h("div", { class: "meta" }, h("span", { class: "muted" }, ago(n.updated_ms)), book && h("span", { class: "chip" }, icon("folder"), book.name), tags.slice(0, 3).map((t) => tagChip(t)))));
   });
 }
 
@@ -241,7 +242,7 @@ async function hydrateEmbeds(root, depth = 0) {
         el.replaceChildren(h("img", { class: "embed-img", src: imageCache.get(target), alt: target }),
           h("button", { class: "embed-remove", type: "button", title: "Remove picture from this note", "aria-label": `Remove picture ${target} from this note` }, "×"));
       } else if (/\.[a-z0-9]{2,4}$/i.test(target) && !/\.md$/i.test(target)) {
-        el.textContent = "📎 " + target;
+        el.replaceChildren(icon("paperclip"), " " + target);
       } else if (depth === 0) {
         const id = await call("resolve_link", { target });
         if (!id) { el.classList.add("missing"); el.title = "Note not found"; continue; }
@@ -313,7 +314,7 @@ function handleAutocompleteKey(e) {
   e.stopPropagation();
   return true;
 }
-function paintPin() { const { pin } = parts(); pin.setAttribute("aria-pressed", String(ed.pinned)); pin.textContent = ed.pinned ? "★" : "☆"; }
+function paintPin() { const { pin } = parts(); pin.setAttribute("aria-pressed", String(ed.pinned)); pin.replaceChildren(icon("star", ed.pinned ? "filled" : "")); }
 
 function setMode(m) {
   const p = parts();
@@ -328,7 +329,7 @@ function setWide(on) {
   document.body.classList.toggle("note-wide", on);
   const p = parts();
   p.root.classList.toggle("wide", on);
-  p.expand.textContent = on ? "⤡" : "⤢";
+  p.expand.replaceChildren(icon(on ? "minimize-2" : "maximize-2"));
   p.expand.title = p.expand.ariaLabel = on ? "Collapse" : "Expand";
   setMode(on ? "split" : ed.mode === "split" ? "edit" : ed.mode);
 }

@@ -140,3 +140,9 @@ same on macOS, Windows and Linux:
 - A shown value hides itself after 15 seconds, and a copied one is cleared from the clipboard after 30 seconds.
 - The MCP server has no tool for secrets, so connected assistants cannot read them. Notes are different:
   assistants can read notes, so never paste a secret into one.
+
+## Icons and look
+
+Icons are [Lucide](https://lucide.dev) (ISC licence), the set used by Rust/UI and shadcn/ui. The "Rust UI" themes follow
+[rust-ui.com](https://rust-ui.com)'s theme colours and its button, badge, card and input sizes. Its components are
+Dioxus/Leptos code, so they are not used directly: this app's window is plain HTML, CSS and JavaScript.

@@ -3,6 +3,7 @@
 // leave the page, and clears the clipboard after copying. It is not part of what assistants can reach.
 
 import { pageHeader } from "./tasks.js";
+import { icon } from "./icons.js";
 import { ask, call, h, toast } from "./ui.js";
 
 const KINDS = ["Password", "API key", "Token", "SSH key", "Certificate or key", "Environment variable", "Other"];
@@ -55,7 +56,7 @@ export function secretsPage() {
       } catch { /* call() already showed the reason */ }
     } }, "Show");
     return h("div", { class: "setting-card secret-row" },
-      h("div", { class: "ico" }, "🔒"),
+      h("div", { class: "ico" }, icon("lock-keyhole")),
       h("div", { class: "grow" }, h("b", {}, item.name), h("div", { class: "muted" }, `${item.kind} · changed ${when(item.updated_ms)}`), value),
       reveal,
       h("button", { class: "pill-btn", onclick: async () => { try { const f = await call("secret_get", { id: item.id }); await copySecret(f.secret); } catch { /* shown by call() */ } } }, "Copy"),

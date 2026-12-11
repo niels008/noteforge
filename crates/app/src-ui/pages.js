@@ -4,6 +4,7 @@ import { monthShort } from "./dates.js";
 import { S, reload } from "./store.js";
 import { eventRow, pageHeader, taskList } from "./tasks.js";
 import { noteRows } from "./notes.js";
+import { icon } from "./icons.js";
 import { DEFAULT_ZOOM, getZoom, setZoom, stepZoom } from "./zoom.js";
 import { addExamples, hasExamples, removeExamples } from "./examples.js";
 import { call, h, toast } from "./ui.js";
@@ -39,7 +40,7 @@ export function scopePage({ kind, id }) {
 
 // ---- settings -----------------------------------------------------------------------------------
 
-export const THEMES = [["ui", "Rust UI", "Clean, neutral and bordered"], ["ui-dark", "Rust UI Dark", "The same look, in the dark"], ["light", "Light", "White cards on a dark frame"], ["warm", "Warm", "Cream cards on a brown frame"], ["dark", "Dark", "Dark cards on a dark frame"]];
+export const THEMES = [["ui", "Light", "Clean and neutral, white cards"], ["ui-dark", "Dark", "The same look, in the dark"]];
 
 // Where the notes live: a folder of Markdown files, which can also be opened as an Obsidian vault.
 function vaultCard(card) {
@@ -57,7 +58,7 @@ function vaultCard(card) {
     try { toast((await call("refresh_vault")) ? "Vault reloaded" : "Already up to date"); await reload(); paint(await call("vault_info")); } catch (e) { toast(String(e)); }
   };
   return h("div", {},
-    h("div", { class: "setting-card" }, h("div", { class: "ico" }, "📁"), h("div", { class: "grow" }, h("b", {}, "Notes vault"), detail),
+    h("div", { class: "setting-card" }, h("div", { class: "ico" }, icon("folder")), h("div", { class: "grow" }, h("b", {}, "Notes vault"), detail),
       h("button", { class: "pill-btn", onclick: rescan }, "Reload from disk")),
     h("div", { class: "vault-row" }, input, h("button", { class: "pill-btn solid", onclick: use }, "Use this folder")),
     h("div", { class: "muted" }, "Point this at an existing Obsidian vault to use it here, or at a new empty folder to start fresh (it gets the tutorial). Files are never deleted when you switch."));
@@ -77,7 +78,7 @@ function examplesCard(card) {
     remove.disabled = false;
   } }, "Remove examples");
   hasExamples().then((on) => { if (on) status.textContent = "Examples are in your planner, and linked notes are in the Examples folder (start with \"How linking works\"). Removing them touches only items tagged \"sample\"; the notes go to the trash."; }).catch(() => {});
-  return h("div", { class: "setting-card" }, h("div", { class: "ico" }, "✨"), h("div", { class: "grow" }, h("b", {}, "Example data"), status), remove, add);
+  return h("div", { class: "setting-card" }, h("div", { class: "ico" }, icon("sparkles")), h("div", { class: "grow" }, h("b", {}, "Example data"), status), remove, add);
 }
 
 // Lets an AI assistant such as Claude use Noteforge through MCP. Off and read-only by default; the access
@@ -92,7 +93,7 @@ function mcpCard() {
   const paint = (st) => {
     const on = st.enabled && st.running;
     const rows = [
-      h("div", { class: "setting-card" }, h("div", { class: "ico" }, "🤖"),
+      h("div", { class: "setting-card" }, h("div", { class: "ico" }, icon("bot")),
         h("div", { class: "grow" }, h("b", {}, "Let Claude use Noteforge (MCP)"),
           h("div", { class: "muted" }, on ? `On. Listening on ${st.url} (this computer only), ${st.allow_write ? "read and write" : "read-only"}.` : "Off. When on, an assistant you connect can read your notes, tasks and events, and change them only if you allow it.")),
         h("button", { class: "pill-btn" + (on ? "" : " solid"), onclick: () => apply({ enabled: !on }) }, on ? "Turn off" : "Turn on")),
@@ -101,7 +102,7 @@ function mcpCard() {
       rows.push(h("label", { class: "setting-card mcp-write" }, h("input", { type: "checkbox", checked: st.allow_write, onchange: (e) => apply({ allowWrite: e.target.checked }) }),
         h("div", { class: "grow" }, h("b", {}, "Allow changes"), h("div", { class: "muted" }, "Lets the assistant create and edit notes, tasks and events, and move notes to the trash. It can never delete anything permanently."))));
     }
-    rows.push(h("div", { class: "setting-card" }, h("div", { class: "ico" }, "🔑"),
+    rows.push(h("div", { class: "setting-card" }, h("div", { class: "ico" }, icon("key-round")),
       h("div", { class: "grow" }, h("b", {}, "Access token"), h("div", { class: "muted" }, st.token_set ? "A token exists. It is not stored, only a hash, so it cannot be shown again. Create a new one to replace it; the old one stops working at once." : "No token yet. Create one to connect an assistant.")),
       h("button", { class: "pill-btn", onclick: async () => { try { token = await call("mcp_new_token"); paint(await call("mcp_status")); } catch (e) { toast(String(e), true); } } }, st.token_set ? "Create new token" : "Create token")));
     if (token) {
@@ -126,7 +127,7 @@ function mcpCard() {
 function sizeCard() {
   const val = h("b", {}, `${Math.round(getZoom() * 100)}%`);
   const to = async (z) => { try { val.textContent = `${Math.round((await setZoom(z)) * 100)}%`; } catch (e) { toast(String(e), true); } };
-  return h("div", { class: "setting-card" }, h("div", { class: "ico" }, "🔍"),
+  return h("div", { class: "setting-card" }, h("div", { class: "ico" }, icon("zoom-in")),
     h("div", { class: "grow" }, h("b", {}, "Interface size"), h("div", { class: "muted" }, `Makes everything smaller or larger. Shortcuts: Cmd + plus, Cmd + minus, Cmd + 0 for the default (${Math.round(DEFAULT_ZOOM * 100)}%).`)),
     h("button", { class: "pill-btn", "aria-label": "Smaller", onclick: () => to(stepZoom(getZoom(), -1)) }, "−"), val,
     h("button", { class: "pill-btn", "aria-label": "Larger", onclick: () => to(stepZoom(getZoom(), 1)) }, "+"),

@@ -1,6 +1,7 @@
 // Tasks: rows, the Today / Upcoming / Tasks pages, the inbox panel and the task detail panel.
 
 import { addDays, dayLabel, diffDays, isOverdue, shortDate, timeLabel, timeLeft, toMinutes } from "./dates.js";
+import { icon } from "./icons.js";
 import { closeItem, openItem } from "./nav.js";
 import { parse } from "./quickadd.js";
 import { addLink, removeLink } from "./tasklinks.js";
@@ -36,11 +37,15 @@ export async function createTaskFromText(text, extra = {}) {
 
 export function checkbox(t) {
   const done = t.status === "done";
+  const prio = ["", "low priority", "medium priority", "high priority"][t.priority] || "";
+  const state = { todo: "to do", doing: "in progress", waiting: "waiting", done: "done" }[t.status] || t.status;
   return h("button", {
     class: `check p${t.priority} ${t.status}`,
-    title: done ? "Mark as not done" : "Mark as done",
-    "aria-label": done ? "Mark as not done" : "Mark as done",
-    "aria-pressed": String(done),
+    role: "checkbox",
+    title: [done ? "Mark as not done" : "Mark as done", prio, state].filter(Boolean).join(" · "),
+    "aria-label": t.title || "Untitled task",
+    "aria-description": [prio, state].filter(Boolean).join(", "),
+    "aria-checked": String(done),
     onclick: (e) => { e.stopPropagation(); saveTask(t, { status: done ? "todo" : "done" }); },
   }, done ? "✓" : "");
 }
@@ -61,7 +66,7 @@ export function taskRow(t, { showDate = false, compact = false } = {}) {
   const meta = [
     ...dateTimeSpans(t, showDate),
     ...tags.slice(0, 3).map((tg) => tagChip(tg)),
-    book && h("span", { class: "chip" }, "📁 " + book.name),
+    book && h("span", { class: "chip" }, icon("folder"), book.name),
     left && h("span", { class: "chip" }, left),
     subs.length > 0 && h("span", { class: "chip" }, `${subs.filter((s) => s.status === "done").length}/${subs.length}`),
   ].filter(Boolean);
@@ -78,7 +83,7 @@ export function eventRow(e, { showDate = false, compact = false } = {}) {
   const tags = e.tags.map((id) => S.tagById.get(id)).filter(Boolean);
   const when = [showDate && shortDate(e.date), e.start ? timeLabel(e.start) + (e.end ? "–" + timeLabel(e.end) : "") : "All day"].filter(Boolean).join(" ");
   return h("div", {
-    class: `item event${compact ? " compact" : ""}`, tabIndex: 0, dataset: { id: e.id },
+    class: `item event${compact ? " compact" : ""}`, tabIndex: 0, role: "button", dataset: { id: e.id },
     onclick: () => openItem("event", e.id),
     onkeydown: (ev) => { if (ev.key === "Enter" && ev.target === ev.currentTarget) openItem("event", e.id); },
   }, h("span", { class: "dot-red" }), h("div", { class: "body" }, h("div", { class: "title" }, e.title || "Untitled"),
@@ -312,7 +317,7 @@ export function taskDetail(id) {
     try { links = await call("links_in", { text: cur.notes }); } catch { /* shown by call() */ }
     linked.replaceChildren(
       ...links.map((l) => h("span", { class: "chip link-chip" + (l.id ? "" : " missing"), title: l.id ? "Open this note" : "This note does not exist yet: click to create it" },
-        h("button", { class: "link-open", type: "button", onclick: () => openLinked(l) }, "📄 " + l.title),
+        h("button", { class: "link-open", type: "button", onclick: () => openLinked(l) }, [icon("file-text"), l.title]),
         h("button", { class: "x", type: "button", title: `Unlink ${l.title}`, "aria-label": `Unlink ${l.title}`, onclick: () => setNotes(removeLink(cur.notes, l.target)) }, "✕"))),
       linkInput);
   }
