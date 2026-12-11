@@ -21,7 +21,7 @@ export function TagEditor({ ids, onChange }: { ids: string[]; onChange: (ids: st
       {tags.map((tg) => (
         <span key={tg.id} className="chip tag-chip" style={{ "--c": tg.color || tagColor(tg) } as React.CSSProperties}>
           {tg.name}
-          <button type="button" className="ml-1 opacity-60 hover:opacity-100" title={`Remove ${tg.name}`} aria-label={`Remove ${tg.name}`} onClick={() => onChange(ids.filter((x) => x !== tg.id))}><Icon name="x" className="size-3" /></button>
+          <button type="button" className="x" title={`Remove ${tg.name}`} aria-label={`Remove ${tg.name}`} onClick={() => onChange(ids.filter((x) => x !== tg.id))}><Icon name="x" className="size-3" /></button>
         </span>
       ))}
       <Input className="h-7 w-28 rounded-full border-dashed px-3 py-0 text-xs" placeholder="+ tag" aria-label="Add tag" list="tag-options" value={text}

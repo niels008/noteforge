@@ -560,3 +560,8 @@ button.more:hover { text-decoration: underline; }
 /* A React view is mounted in a wrapper div; it must not take part in layout, so the page's own flex and
    height rules (calendar, graph) keep applying to the view's children. */
 .react-page { display: contents; }
+
+/* The remove (x) button inside a label has no background of its own: it is part of the label. */
+.chip .x { background: none; border: none; box-shadow: none; padding: 0 0 0 2px; margin: 0; min-height: 0; height: auto; width: auto; color: inherit; opacity: .65; display: inline-grid; place-items: center; border-radius: 4px; cursor: pointer; }
+.chip .x:hover { opacity: 1; background: none; }
+.chip .x:focus-visible { opacity: 1; outline: 2px solid var(--ring-ui); outline-offset: 1px; }
