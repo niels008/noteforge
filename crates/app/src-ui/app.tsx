@@ -1,27 +1,25 @@
-// The app shell: top bar, sidebar, page routing, the right-hand panel, Quick Add and shortcuts.
+// The app shell: top bar, page routing, the right-hand panel and shortcuts. Sidebar, palette and dialogs are React components.
 
 import { calendarKey, calendarPage } from "./calendar";
 import { back, canBack, canForward, closeItem, forward, go, nav, onNav, openItem } from "./nav";
-import { collapseNote, createNote, emptyTrash, flush as flushNotes, noteDetail, cycleMode, reloadOpenNote } from "./notes";
+import { collapseNote, createNote, flush as flushNotes, noteDetail, cycleMode, reloadOpenNote } from "./notes";
 import { GraphPage } from "./GraphPage";
 import { ScopePage } from "./ScopePage";
 import { NotesPage } from "./NotesPage";
-import { rank } from "./palette";
-import { defaultEnd, parse } from "./quickadd";
-import { S, reload, subscribe } from "./store";
-import type { ItemKind, OpenItem, Page, Route } from "./types";
-import { createTaskFromText } from "./tasks";
+import { reload, subscribe } from "./store";
+import type { ItemKind, OpenItem, Page } from "./types";
 import { EventDetail, InboxPanel, TaskDetail } from "./RailPanels";
 import { AgendaPage, TasksPage, TodayPage } from "./TaskPages";
 import { icon as lucide } from "./icons";
-import { $, call, dialogOpen, h, setStatusElement, toast } from "./ui";
+import { $, call, dialogOpen, setStatusElement, toast } from "./ui";
 import { createRoot } from "react-dom/client";
 import { DialogHost } from "./DialogHost";
-import { MAIN, Sidebar } from "./Sidebar";
+import { CommandPalette, closePalette, openPalette, paletteOpen } from "./CommandPalette";
+import { Sidebar } from "./Sidebar";
 
 setStatusElement($("status"));
-const page = $("page"), rail = $("rail"), nav_ = $("nav"), pal = $<HTMLDialogElement>("palette");
-createRoot($("dialog-root")).render(<DialogHost />);
+const page = $("page"), rail = $("rail"), nav_ = $("nav");
+createRoot($("dialog-root")).render(<><DialogHost /><CommandPalette setTheme={(id) => setTheme(id)} /></>);
 if (/Mac/i.test(navigator.platform)) document.body.classList.add("mac");
 
 import { SecretsPage } from "./SecretsPage";
@@ -122,118 +120,6 @@ subscribe((from) => {
 });
 onNav(async () => { await flushNotes(); renderAll(); });
 
-// ---- Quick Add and the command palette --------------------------------------------------------------
-
-const palInput = $<HTMLInputElement>("pal-input"), palList = $("pal-list"), palHl = $("pal-hl");
-
-/** One line in the palette: a command, a place to go, an item to open, or "create this" for what was typed. */
-interface PaletteEntry { kind: string; label: string; run: () => unknown; create?: boolean; sub?: string }
-let palShown: PaletteEntry[] = [], palIndex = 0;
-
-async function ensureTags(names: string[]): Promise<string[]> {
-  const ids: string[] = [];
-  for (const n of names) ids.push(await call("create_tag", { name: n }));
-  return ids;
-}
-
-async function createFrom(text: string) {
-  const p = parse(text, S.today);
-  if (!p.title) return;
-  if (p.kind === "task") {
-    const id = await createTaskFromText(text);
-    if (id) { if (nav.route.page === "notes") go({ page: "tasks" }); openItem("task", id); }
-  } else if (p.kind === "event") {
-    if (!p.date) { toast("Say when it is, for example “tomorrow 10:00”", true); return; }
-    const tags = await ensureTags(p.tags);
-    const id = await call("create_event", { input: { title: p.title, notes: "", date: p.date, start: p.time, end: p.end ?? defaultEnd(p.time), book: null, tags } });
-    await reload();
-    openItem("event", id);
-  } else {
-    const n = await call("create_note", { book: null, tag: null, status: null });
-    const id = await call("update_note", { id: n.id, title: p.title, body: "", pinned: false }); // the file is named after the title
-    if (p.tags.length) await call("set_note_tags", { id, tags: await ensureTags(p.tags) });
-    await reload();
-    go({ page: "notes" });
-    openItem("note", id);
-  }
-  toast("Created");
-}
-
-function commandEntries(): PaletteEntry[] {
-  const goTo = (label: string, route: Route): PaletteEntry => ({ kind: "Go to", label, run: () => go(route) });
-  return [
-    { kind: "Command", label: "New note", run: createNote },
-    ...MAIN.map(([id, label]) => goTo(label, { page: id })),
-    goTo("Settings", { page: "settings" }),
-    { kind: "Command", label: "Switch to light theme", run: () => setTheme("ui") },
-    { kind: "Command", label: "Switch to dark theme", run: () => setTheme("ui-dark") },
-    { kind: "Command", label: "Toggle side panel", run: () => document.body.classList.toggle("rail-hidden") },
-    { kind: "Command", label: "Toggle sidebar", run: () => document.body.classList.toggle("sidebar-hidden") },
-    ...(S.side.trash ? [{ kind: "Command", label: "Empty trash", run: emptyTrash }] : []),
-    ...S.side.books.map((b) => goTo(`Folder: ${b.name}`, { page: "scope", kind: "book", id: b.id })),
-    ...S.side.tags.map((t) => goTo(`Tag: ${t.name}`, { page: "scope", kind: "tag", id: t.id })),
-    ...S.tasks.map((t) => ({ kind: "Task", label: t.title || "Untitled", run: () => openItem("task", t.id) })),
-    ...S.events.map((e) => ({ kind: "Event", label: e.title || "Untitled", run: () => openItem("event", e.id) })),
-    ...S.notes.map((n) => ({ kind: "Note", label: n.title || "Untitled", run: () => { go({ page: "notes" }); openItem("note", n.id); } })),
-  ];
-}
-
-function renderPalette() {
-  const q = palInput.value;
-  const p = parse(q, S.today);
-  // Highlight the pieces Quick Add understood. The mirror text is transparent; only its tints show.
-  palHl.replaceChildren();
-  let at = 0;
-  for (const t of p.tokens) {
-    if (t.start > at) palHl.append(q.slice(at, t.start));
-    palHl.append(h("span", { class: "tok tok-" + t.type }, q.slice(t.start, t.end)));
-    at = t.end;
-  }
-  palHl.append(q.slice(at));
-
-  palShown = [];
-  if (q.trim() && p.title) {
-    const when = [p.date && (p.date === S.today ? "Today" : p.date), p.time && p.time + (p.end ? "–" + p.end : "")].filter(Boolean).join(", ");
-    palShown.push({ create: true, kind: p.kind ?? "note", label: p.title, sub: when, run: () => createFrom(q) });
-  }
-  const found = q.trim() ? rank(commandEntries(), q, 8) : commandEntries().slice(0, 9);
-  palShown.push(...found);
-  palIndex = Math.min(palIndex, palShown.length - 1);
-  palList.replaceChildren(...(palShown.length ? palShown.map((e, i) => {
-    const li = h("li", { class: "pal-row" + (i === palIndex ? " active" : "") + (e.create ? " create" : ""), role: "option", onclick: () => runPalette(e) },
-      e.create && h("span", { class: "dot-red" }),
-      h("div", { class: "grow" }, h("div", { class: "lbl" }, e.label), e.sub && h("div", { class: "muted small" }, e.sub)),
-      h("span", { class: e.create ? `kind-pill ${e.kind}` : "kind" }, e.create ? e.kind[0].toUpperCase() + e.kind.slice(1) : e.kind));
-    return li;
-  }) : [h("li", { class: "pal-row none" }, "Nothing matches")]));
-  palList.children[palIndex]?.scrollIntoView?.({ block: "nearest" });
-}
-
-function runPalette(entry: PaletteEntry) {
-  pal.close();
-  entry.run();
-}
-
-function openPalette(prefill = "") {
-  if (dialogOpen()) return;
-  palInput.value = prefill;
-  palIndex = 0;
-  renderPalette();
-  if (!pal.open) pal.showModal();
-  palInput.focus();
-  palInput.setSelectionRange(prefill.length, prefill.length);
-}
-
-palInput.addEventListener("input", () => { palIndex = 0; renderPalette(); });
-palInput.addEventListener("keydown", (e) => {
-  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-    e.preventDefault();
-    palIndex = Math.max(0, Math.min(palShown.length - 1, palIndex + (e.key === "ArrowDown" ? 1 : -1)));
-    renderPalette();
-  } else if (e.key === "Enter" && palShown[palIndex]) { e.preventDefault(); runPalette(palShown[palIndex]); }
-});
-pal.addEventListener("click", (e) => { if (e.target === pal) pal.close(); });
-
 // ---- wiring ---------------------------------------------------------------------------------------
 
 $("searchbar").addEventListener("click", () => openPalette());
@@ -246,7 +132,7 @@ $("settings").addEventListener("click", () => go({ page: "settings" }));
 
 document.addEventListener("keydown", (e) => {
   const mod = e.ctrlKey || e.metaKey;
-  if (mod && e.key.toLowerCase() === "k") { e.preventDefault(); if (pal.open) pal.close(); else openPalette(); }
+  if (mod && e.key.toLowerCase() === "k") { e.preventDefault(); if (paletteOpen()) closePalette(); else openPalette(); }
   else if (mod && !e.shiftKey && e.key.toLowerCase() === "n" && !dialogOpen()) { e.preventDefault(); openPalette("new task "); }
   else if (mod && e.shiftKey && e.key.toLowerCase() === "n" && !dialogOpen()) { e.preventDefault(); createNote(); }
   else if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); flushNotes().then(() => toast("Saved")); }
@@ -255,15 +141,15 @@ document.addEventListener("keydown", (e) => {
   else if (mod && e.key === "0") { e.preventDefault(); setZoom(DEFAULT_ZOOM).then((z) => toast(`Size ${Math.round(z * 100)}%`)); }
   else if (mod && e.key === ",") { e.preventDefault(); go({ page: "settings" }); }
   else if (mod && e.key.toLowerCase() === "e" && nav.item?.kind === "note") { e.preventDefault(); cycleMode(); }
-  else if (mod && e.key.toLowerCase() === "f" && !dialogOpen() && !pal.open) {
+  else if (mod && e.key.toLowerCase() === "f" && !dialogOpen() && !paletteOpen()) {
     e.preventDefault();
     if (nav.route.page !== "notes") go({ page: "notes" });
     setTimeout(() => document.querySelector<HTMLElement>(".search-input")?.focus(), 0);
   }
   else if (mod && e.key === "[") { e.preventDefault(); back(); }
   else if (mod && e.key === "]") { e.preventDefault(); forward(); }
-  else if (e.key === "Escape" && !dialogOpen() && !pal.open && nav.item) closeItem();
-  else if (nav.route.page === "calendar" && !dialogOpen() && !pal.open && !(e.target instanceof HTMLElement && (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable))) {
+  else if (e.key === "Escape" && !dialogOpen() && !paletteOpen() && nav.item) closeItem();
+  else if (nav.route.page === "calendar" && !dialogOpen() && !paletteOpen() && !(e.target instanceof HTMLElement && (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable))) {
     if (calendarKey(e)) e.preventDefault(); // Google Calendar keys: d w m 3 t j k c
   }
 });

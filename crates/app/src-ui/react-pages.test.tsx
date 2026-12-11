@@ -78,3 +78,10 @@ describe("sidebar and dialogs", () => {
     await expect(ask({ title: "x" })).rejects.toThrow("not mounted");
   });
 });
+
+it("renders the command palette closed, and exposes open/close helpers that are safe before mount", async () => {
+  const { CommandPalette, openPalette, closePalette, paletteOpen } = await import("./CommandPalette");
+  expect(renderToString(<CommandPalette setTheme={() => {}} />)).toContain('id="palette"');
+  expect(() => { openPalette("new task "); closePalette(); }).not.toThrow();
+  expect(paletteOpen()).toBe(false);
+});
