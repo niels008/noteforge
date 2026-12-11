@@ -36,7 +36,7 @@ export function TaskRow({ t, showDate = false, compact = false }: { t: TaskView 
   const late = t.status !== "done" && isOverdue(t.due, t.time);
   const book = t.book ? S.bookById.get(t.book) : null;
   const subDone = subs.filter((s) => s.status === "done").length;
-  const hasMeta = (showDate && t.due) || t.time || t.tags.length || book || left || subs.length;
+  const hasMeta = Boolean((showDate && t.due) || t.time || t.tags.length || book || left || subs.length);
   return (
     <div className={`item task${t.status === "done" ? " is-done" : ""}${compact ? " compact" : ""}`} tabIndex={0} draggable data-id={t.id}
       onClick={() => openItem("task", t.id)}
