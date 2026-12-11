@@ -567,3 +567,13 @@ button.more:hover { text-decoration: underline; }
 .chip .x { background: none; border: none; box-shadow: none; padding: 0 0 0 2px; margin: 0; min-height: 0; height: auto; width: auto; color: inherit; opacity: .65; display: inline-grid; place-items: center; border-radius: 4px; cursor: pointer; }
 .chip .x:hover { opacity: 1; background: none; }
 .chip .x:focus-visible { opacity: 1; outline: 2px solid var(--ring-ui); outline-offset: 1px; }
+
+/* ---- lock screen: the first page, shown over everything until the app is unlocked ---------------------- */
+#lock-root:empty { display: none; }
+.lock-screen { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: var(--frame); color: var(--frame-text); padding: 24px; }
+.lock-card { width: min(360px, 100%); display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-card); padding: 32px 28px 24px; }
+.lock-card h1 { margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -.02em; }
+.lock-card p { margin: 0; }
+.lock-icon { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: var(--row); }
+.lock-msg { min-height: 1.4em; color: var(--danger); font-size: 13px; }
+.lock-icon .icon { width: 32px; height: 32px; }

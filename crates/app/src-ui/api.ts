@@ -69,6 +69,8 @@ export interface Commands {
   graph: Cmd<{}, GraphView>;
   attachment_url: Cmd<{ target: string }, string>;
   add_image: Cmd<{ name: string; data: string }, string>;
+  lock_status: Cmd<{}, boolean>;
+  unlock: Cmd<{}, void>;
   mcp_status: Cmd<{}, McpStatus>;
   mcp_set: Cmd<{ enabled?: boolean | null; allowWrite?: boolean | null }, McpStatus>;
   mcp_new_token: Cmd<{}, string>;

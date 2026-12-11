@@ -45,6 +45,7 @@ const events: EventView[] = [
   { id: "e4", title: "Team offsite", notes: "", date: day(1), start: null, end: null, book: "b2", tags: ["t1"] },
   { id: "e5", title: "Dentist", notes: "", date: day(3), start: "09:00", end: "09:45", book: null, tags: [] },
 ];
+let locked = location.search.includes("locked");
 const secrets: SecretFull[] = [
   { id: "s1", name: "Build server login", kind: "Password", username: "ci", secret: "demo-only-not-a-real-secret", url: "https://ci.example.com", notes: "", updated_ms: now() - 86_400_000 },
   { id: "s2", name: "Example API key", kind: "API key", username: "", secret: "demo-key-0000-1111", url: "", notes: "", updated_ms: now() - 5 * 86_400_000 },
@@ -126,6 +127,9 @@ const handlers: Handlers = {
   mcp_status: () => ({ ...mcp }),
   mcp_set: ({ enabled, allowWrite }) => { if (enabled != null) { mcp.enabled = enabled; mcp.running = enabled; } if (allowWrite != null) mcp.allow_write = allowWrite; return { ...mcp }; },
   mcp_new_token: () => { mcp.token_set = true; return "nfmcp_DEMO-TOKEN-NOT-REAL"; },
+  // Add &locked to the URL to see the lock page; "Unlock" then succeeds.
+  lock_status: () => locked,
+  unlock: () => new Promise<void>((done) => setTimeout(() => { locked = false; done(); }, 4000)),
   secrets_list: () => secrets.map(item),
   secret_get: ({ id }) => ({ ...(secrets.find((s) => s.id === id) ?? missing("secret")) }),
   secret_save: ({ input }) => {

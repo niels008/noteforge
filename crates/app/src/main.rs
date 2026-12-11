@@ -362,16 +362,48 @@ fn already_open_notice() {
     }
 }
 
+/// Opens the notes database, the secrets vault and (if enabled) the assistant server. Nothing is opened
+/// before this runs, so a locked app holds no data in memory.
+fn open_data(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> {
+    let dir = app.path().app_data_dir()?;
+    let notes = Arc::new(Mutex::new(Notes::open(dir.join("notes.db"))?));
+    app.manage(notes.clone());
+    app.manage(secrets::Secrets::open(&dir, Box::new(secrets::OsKeyStore::new())));
+    // Tell the window to reload when an assistant changed something.
+    let handle = app.clone();
+    let on_change: Arc<dyn Fn() + Send + Sync> = Arc::new(move || { let _ = handle.emit("data-changed", ()); });
+    let cfg = mcp_server::Config::load(&dir);
+    let autostart = cfg.enabled && !cfg.token_hash.is_empty();
+    let mcp = Mcp { dir, cfg: Arc::new(Mutex::new(cfg)), running: Mutex::new(None), notes, on_change };
+    if autostart {
+        if let Err(e) = mcp.start() {
+            eprintln!("MCP server not started: {e}");
+        }
+    }
+    app.manage(mcp);
+    Ok(())
+}
+
+fn is_open(app: &tauri::AppHandle) -> bool { app.try_state::<Arc<Mutex<Notes>>>().is_some() }
+
+/// True while the lock screen must be shown.
+#[tauri::command]
+fn lock_status(app: tauri::AppHandle) -> bool { !is_open(&app) }
+
+/// Asks for Touch ID or the Mac password; only when that succeeds is any data opened.
+#[tauri::command]
+async fn unlock(app: tauri::AppHandle, gate: State<'_, UnlockGate>) -> Result<(), String> {
+    let _one_at_a_time = gate.0.lock().await;
+    if is_open(&app) { return Ok(()); }
+    tauri::async_runtime::spawn_blocking(|| applock::authenticate("unlock your notes, tasks and secrets")).await.map_err(|e| e.to_string())??;
+    open_data(&app).map_err(|e| e.to_string())
+}
+
+struct UnlockGate(tauri::async_runtime::Mutex<()>);
+
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
-            // Ask for Touch ID or the Mac password before anything is opened. Debug builds (cargo tauri dev) skip
-            // it so development is not interrupted by a prompt on every restart.
-            #[cfg(not(debug_assertions))]
-            if let Err(e) = applock::authenticate("unlock your notes, tasks and secrets") {
-                eprintln!("Noteforge stays locked: {e}");
-                std::process::exit(1);
-            }
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
             // Only one copy of the app may use this data at a time: two copies each keep their own in-memory
@@ -385,22 +417,11 @@ fn main() {
                 }
                 Err(std::fs::TryLockError::Error(e)) => return Err(e.into()),
             }
-            let notes = Arc::new(Mutex::new(Notes::open(dir.join("notes.db"))?));
-            app.manage(notes.clone());
-            app.manage(secrets::Secrets::open(&dir, Box::new(secrets::OsKeyStore::new())));
-            // Tell the window to reload when an assistant changed something.
-            let handle = app.handle().clone();
-            let on_change: Arc<dyn Fn() + Send + Sync> = Arc::new(move || { let _ = handle.emit("data-changed", ()); });
-            let cfg = mcp_server::Config::load(&dir);
-            let autostart = cfg.enabled && !cfg.token_hash.is_empty();
-            let mcp = Mcp { dir, cfg: Arc::new(Mutex::new(cfg)), running: Mutex::new(None), notes, on_change };
-            if autostart {
-                if let Err(e) = mcp.start() {
-                    eprintln!("MCP server not started: {e}");
-                }
-            }
-            app.manage(mcp);
-            // The window starts hidden (tauri.conf.json) so nothing is visible until the unlock succeeded.
+            app.manage(UnlockGate(tauri::async_runtime::Mutex::new(())));
+            // Release builds start locked: the window shows a lock page and opens nothing until the person
+            // has passed Touch ID / the Mac password. Debug builds (cargo tauri dev) skip it.
+            #[cfg(debug_assertions)]
+            open_data(app.handle())?;
             if let Some(w) = app.get_webview_window("main") { w.show()?; }
             Ok(())
         })
@@ -409,7 +430,7 @@ fn main() {
             list_tasks, create_task, update_task, delete_task, list_events, create_event, update_event, delete_event,
             create_book, rename_book, delete_book, create_tag, rename_tag, set_tag_color, delete_tag,
             vault_info, add_sample_notes, remove_sample_notes, set_vault, refresh_vault, resolve_link, links_in, tasks_for_note, note_names, graph, attachment_url, add_image,
-            mcp_status, mcp_set, mcp_new_token, secrets_list, secret_get, secret_save, secret_delete
+            lock_status, unlock, mcp_status, mcp_set, mcp_new_token, secrets_list, secret_get, secret_save, secret_delete
         ])
         .run(tauri::generate_context!())
         .expect("failed to start Noteforge");

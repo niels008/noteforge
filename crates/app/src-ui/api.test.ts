@@ -11,7 +11,7 @@ const camel = (s: string) => s.replace(/_([a-z])/g, (_, c: string) => c.toUpperC
 const commands = new Map<string, string[]>();
 for (const m of rust.matchAll(/#\[tauri::command\]\s*(?:async\s+)?fn (\w+)\(([^)]*)\)/g)) {
   const args = m[2].split(/,(?![^<]*>)/).map((a) => a.trim()).filter(Boolean)
-    .filter((a) => !/:\s*(Shared|State<[^>]*>)$/.test(a))
+    .filter((a) => !/:\s*(Shared|State<[^>]*>|tauri::AppHandle)$/.test(a))
     .map((a) => camel(a.split(":")[0].trim()));
   commands.set(m[1], args);
 }

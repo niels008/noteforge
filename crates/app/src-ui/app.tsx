@@ -14,6 +14,7 @@ import { AgendaPage, TasksPage, TodayPage } from "./TaskPages";
 import { icon as lucide } from "./icons";
 import { $, call, dialogOpen, setStatusElement, toast } from "./ui";
 import { createRoot } from "react-dom/client";
+import { LockScreen } from "./LockScreen";
 import { DialogHost } from "./DialogHost";
 import { CommandPalette, closePalette, openPalette, paletteOpen } from "./CommandPalette";
 import { Sidebar } from "./Sidebar";
@@ -156,13 +157,14 @@ document.addEventListener("keydown", (e) => {
 window.addEventListener("blur", flushNotes);
 // Coming back to the app: pick up notes added or edited by other programs (Obsidian, a sync tool…).
 window.addEventListener("focus", async () => {
+  if (!unlocked) return;
   try {
     if (await call("refresh_vault")) { await reload(); await reloadOpenNote(); }
   } catch { /* the vault folder may be temporarily unavailable; try again at the next focus */ }
 });
 document.addEventListener("visibilitychange", () => { if (document.hidden) flushNotes(); });
 // Keep "now" honest: the current-time line and overdue colours move on without any user action.
-setInterval(() => { if (!document.hidden && ["calendar", "today"].includes(nav.route.page)) reload("page"); }, 60000);
+setInterval(() => { if (unlocked && !document.hidden && ["calendar", "today"].includes(nav.route.page)) reload("page"); }, 60000);
 
 // Deep links: "#/calendar" opens that page, also while the app is running.
 const PAGES: readonly Page[] = ["today", "upcoming", "calendar", "notes", "graph", "secrets", "tasks", "events", "settings"];
@@ -179,7 +181,18 @@ window.addEventListener("hashchange", () => {
   if (it) { if (it.kind === "note") go({ page: "notes" }); openItem(it.kind, it.id); } else if (p) go({ page: p });
 });
 
+// Shows the lock page and resolves once the person has unlocked. Skipped when the data is already open.
+let unlocked = false;
+async function unlockFirst() {
+  if (!(await call("lock_status"))) { unlocked = true; return; }
+  const root = createRoot($("lock-root"));
+  await new Promise<void>((done) => root.render(<LockScreen onUnlocked={done} />));
+  root.unmount();
+  unlocked = true;
+}
+
 (async function init() {
+  await unlockFirst();
   const p = pageFromHash(), it = itemFromHash();
   if (p) nav.route = { page: p };
   if (it) { nav.route = { page: it.kind === "note" ? "notes" : it.kind === "event" ? "calendar" : "tasks" }; nav.item = it; }
@@ -203,4 +216,4 @@ window.addEventListener("drop", (e) => {
 });
 
 // An assistant (MCP) changed something: show it.
-void window.__TAURI__?.event.listen("data-changed", async () => { await reload(); await reloadOpenNote(); });
+void window.__TAURI__?.event.listen("data-changed", async () => { if (!unlocked) return; await reload(); await reloadOpenNote(); });
