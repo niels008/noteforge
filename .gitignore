@@ -4,3 +4,4 @@ Cargo.lock.bak
 node_modules/
 /crates/app/dist
 .DS_Store
+.claude/auto-commit.log
