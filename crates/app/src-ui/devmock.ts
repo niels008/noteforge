@@ -46,6 +46,11 @@ const events: EventView[] = [
   { id: "e5", title: "Dentist", notes: "", date: day(3), start: "09:00", end: "09:45", book: null, tags: [] },
 ];
 let locked = location.search.includes("locked");
+const sync = { enabled: false, name: "My Mac", offer: false, devices: [] as { id: string; name: string; address: string | null; connected: boolean; last_sync_ms: number | null }[] };
+const syncState = (): Result<"sync_status"> => ({
+  available: true, enabled: sync.enabled, listening: sync.enabled ? 47900 : null, name: sync.name, devices: sync.devices, error: null,
+  offer: sync.offer ? { code: "K7QM-2XPD-9WNH-4RTB", expires_in: 290, addresses: ["192.168.1.20:47900"] } : null,
+});
 const secrets: SecretFull[] = [
   { id: "s1", name: "Build server login", kind: "Password", username: "ci", secret: "demo-only-not-a-real-secret", url: "https://ci.example.com", notes: "", updated_ms: now() - 86_400_000 },
   { id: "s2", name: "Example API key", kind: "API key", username: "", secret: "demo-key-0000-1111", url: "", notes: "", updated_ms: now() - 5 * 86_400_000 },
@@ -131,6 +136,13 @@ const handlers: Handlers = {
   lock_status: () => locked,
   lock_app: () => { locked = true; setTimeout(() => location.reload(), 50); },
   unlock: () => new Promise<void>((done) => setTimeout(() => { locked = false; done(); }, 4000)),
+  sync_status: () => syncState(),
+  sync_set_enabled: ({ enabled }) => { sync.enabled = enabled; return syncState(); },
+  sync_set_name: ({ name }) => { sync.name = name; return syncState(); },
+  sync_begin_pairing: () => { sync.offer = true; return "K7QM-2XPD-9WNH-4RTB"; },
+  sync_cancel_pairing: () => { sync.offer = false; },
+  sync_pair_with: ({ address }) => { sync.devices.push({ id: newId("dev"), name: "Work laptop", address, connected: true, last_sync_ms: now() }); return syncState(); },
+  sync_remove_device: ({ id }) => { sync.devices = sync.devices.filter((d) => d.id !== id); return syncState(); },
   secrets_list: () => secrets.map(item),
   secret_get: ({ id }) => ({ ...(secrets.find((s) => s.id === id) ?? missing("secret")) }),
   secret_save: ({ input }) => {

@@ -8,6 +8,7 @@
 //! - only we changed it: keep ours, the peer will take it;
 //! - both changed it: the larger hash wins the path and the other version survives as a "conflict" copy
 //!   whose name is derived from its content, so both devices end up with exactly the same files.
+//!
 //! A change beats a deletion: a file deleted on one device and edited on the other is kept.
 
 use std::collections::{BTreeMap, BTreeSet};

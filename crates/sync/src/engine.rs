@@ -397,7 +397,7 @@ impl Engine {
     fn dial_loop(&self, run: u64) {
         let mut tick = 0u32;
         while self.running(run) {
-            if tick % 6 == 0 {
+            if tick.is_multiple_of(6) {
                 let devices = self.0.cfg.lock().unwrap().devices.clone();
                 for d in devices {
                     let Some(addr) = d.address.clone() else { continue };

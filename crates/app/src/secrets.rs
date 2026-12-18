@@ -39,8 +39,7 @@ pub struct OsKeyStore {
 
 impl OsKeyStore {
     pub fn new() -> Self { OsKeyStore { account: KEY_ACCOUNT.into() } }
-    #[cfg(test)]
-    fn with_account(account: &str) -> Self { OsKeyStore { account: account.into() } }
+    pub fn with_account(account: &str) -> Self { OsKeyStore { account: account.into() } }
     fn entry(&self) -> Result<keyring::Entry, String> {
         keyring::Entry::new(SERVICE, &self.account).map_err(store_error)
     }

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use crate::index::{self, Index};
 use crate::{tutorial, vault};
 
-use noteforge_core::{Event, Replica, Status, SystemTimeSource, Task, TaskStatus};
+use noteforge_core::{ChangeBatch, Envelope, Event, Peer, Replica, Status, SystemTimeSource, Task, TaskStatus};
 use noteforge_store::Store;
 use serde::{Deserialize, Serialize};
 
@@ -1168,6 +1168,106 @@ impl Notes {
         self.persist()
     }
 
+    // ---- device sync -----------------------------------------------------------------------------
+
+    pub fn device_id(&self) -> String {
+        self.replica.device().to_string()
+    }
+
+    pub fn vault_root(&self) -> PathBuf {
+        self.index.root().to_path_buf()
+    }
+
+    pub fn sync_seq(&self) -> u64 {
+        self.replica.seq()
+    }
+
+    pub fn sync_checkpoint(&self, peer: &str) -> u64 {
+        self.replica.checkpoints().get(peer).copied().unwrap_or(0)
+    }
+
+    pub fn sync_changes_since(&self, since: u64) -> (Vec<Envelope>, u64) {
+        (self.replica.changed_since(since).into_iter().map(|(_, e)| e).collect(), self.replica.seq())
+    }
+
+    /// Merges what a paired device changed (tasks, events, folders, tags). Returns whether anything here changed.
+    pub fn sync_apply(&mut self, peer: &str, envelopes: Vec<Envelope>, last_seq: u64) -> Result<bool, String> {
+        struct Fetched<'a>(&'a str, Vec<Envelope>, u64);
+        impl Peer for Fetched<'_> {
+            fn peer_id(&self) -> &str { self.0 }
+            fn changes_since(&self, _since: u64) -> ChangeBatch { ChangeBatch { envelopes: self.1.clone(), last_seq: self.2 } }
+        }
+        let report = self.replica.pull_from(&Fetched(peer, envelopes, last_seq)).map_err(|e| e.to_string())?;
+        let merged = self.dedupe_meta()?;
+        self.persist()?;
+        Ok(report.applied > 0 || merged)
+    }
+
+    /// Two devices that each saw a folder or tag for the first time created their own copy of it. Keep one
+    /// (the smallest id, so every device picks the same) and point tasks and events at it.
+    fn dedupe_meta(&mut self) -> Result<bool, String> {
+        let mut changed = false;
+        // tags: one per name, ignoring case
+        let mut tag_keep: HashMap<String, String> = HashMap::new();
+        let mut tag_map: HashMap<String, String> = HashMap::new();
+        let mut tags: Vec<(String, String)> = self.replica.tags().iter().map(|(i, t)| (i.to_string(), t.name.to_lowercase())).collect();
+        tags.sort();
+        for (id, name) in tags {
+            match tag_keep.get(&name) {
+                Some(keep) => { tag_map.insert(id, keep.clone()); }
+                None => { tag_keep.insert(name, id); }
+            }
+        }
+        // folders: one per (canonical parent, name); parents are resolved first
+        let books: Vec<(String, Option<String>, String)> = self.replica.books().iter().map(|(i, b)| (i.to_string(), b.parent.clone(), b.name.to_lowercase())).collect();
+        let mut book_map: HashMap<String, String> = HashMap::new();
+        for _ in 0..8 {
+            let mut keep: HashMap<(Option<String>, String), String> = HashMap::new();
+            let mut next: HashMap<String, String> = HashMap::new();
+            let mut sorted = books.clone();
+            sorted.sort_by(|a, b| a.0.cmp(&b.0));
+            for (id, parent, name) in &sorted {
+                let parent = parent.as_ref().map(|p| book_map.get(p).unwrap_or(p).clone());
+                match keep.get(&(parent.clone(), name.clone())) {
+                    Some(k) => { next.insert(id.clone(), k.clone()); }
+                    None => { keep.insert((parent, name.clone()), id.clone()); }
+                }
+            }
+            if next == book_map { break; }
+            book_map = next;
+        }
+        if tag_map.is_empty() && book_map.is_empty() {
+            return Ok(false);
+        }
+        let task_ids: Vec<String> = self.replica.tasks().iter().map(|(i, _)| i.to_string()).collect();
+        for id in task_ids {
+            let _ = self.replica.update_task(&id, |t| {
+                if let Some(k) = t.book.as_ref().and_then(|b| book_map.get(b)) { t.book = Some(k.clone()); }
+                t.tags = t.tags.iter().map(|x| tag_map.get(x).unwrap_or(x).clone()).collect();
+            });
+        }
+        let event_ids: Vec<String> = self.replica.events().iter().map(|(i, _)| i.to_string()).collect();
+        for id in event_ids {
+            let _ = self.replica.update_event(&id, |e| {
+                if let Some(k) = e.book.as_ref().and_then(|b| book_map.get(b)) { e.book = Some(k.clone()); }
+                e.tags = e.tags.iter().map(|x| tag_map.get(x).unwrap_or(x).clone()).collect();
+            });
+        }
+        for (id, keep) in &book_map {
+            for child in books.iter().filter(|b| b.1.as_deref() == Some(id.as_str())).map(|b| b.0.clone()) {
+                let keep = keep.clone();
+                let _ = self.replica.update_book(&child, |b| b.parent = Some(keep));
+            }
+            self.replica.delete(id).map_err(|e| e.to_string())?;
+            changed = true;
+        }
+        for id in tag_map.keys() {
+            self.replica.delete(id).map_err(|e| e.to_string())?;
+            changed = true;
+        }
+        Ok(changed)
+    }
+
     fn persist(&mut self) -> Result<(), String> {
         self.store.save(&self.replica).map_err(|e| e.to_string())
     }
@@ -1822,5 +1922,35 @@ mod tests {
         assert_eq!(second.id, "Kick-off- plan-.md");
         assert_eq!(n.create_note_in("../escape", "x", "", &[]).unwrap().id, "Untitled/escape/x.md", ".. is neutralised, not followed");
         assert!(!n.index.root().parent().unwrap().join("escape").exists(), "never leaves the vault");
+    }
+
+    #[test]
+    fn two_devices_that_made_the_same_folder_and_tag_end_up_with_one_of_each() {
+        let (pa, pb) = (temp_db("syncA"), temp_db("syncB"));
+        let (mut a, mut b) = (open_test(&pa), open_test(&pb));
+        for n in [&mut a, &mut b] {
+            n.create_book("Projects", None).unwrap();
+            n.create_tag("work").unwrap();
+            let (book, tag) = (n.sidebar().books[0].id.clone(), n.sidebar().tags[0].id.clone());
+            let mut t = task("A task");
+            t.book = Some(book);
+            t.tags = vec![tag];
+            n.create_task(t).unwrap();
+        }
+        for _ in 0..2 {
+            let ((ea, la), (eb, lb)) = (a.sync_changes_since(0), b.sync_changes_since(0));
+            a.sync_apply("b", eb, lb).unwrap();
+            b.sync_apply("a", ea, la).unwrap();
+        }
+        for n in [&a, &b] {
+            let side = n.sidebar();
+            assert_eq!(side.books.len(), 1, "one folder");
+            assert_eq!(side.tags.len(), 1, "one tag");
+            let tasks = n.list_tasks();
+            assert_eq!(tasks.len(), 2);
+            assert!(tasks.iter().all(|t| t.book.as_deref() == Some(side.books[0].id.as_str()) && t.tags == [side.tags[0].id.clone()]));
+        }
+        assert_eq!(a.sidebar().books[0].id, b.sidebar().books[0].id, "both devices keep the same one");
+        assert_eq!(a.sidebar().tags[0].id, b.sidebar().tags[0].id);
     }
 }

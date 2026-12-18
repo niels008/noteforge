@@ -8,6 +8,7 @@ mod mcp_server;
 mod samples;
 mod secrets;
 mod service;
+mod syncapp;
 mod tutorial;
 mod vault;
 
@@ -362,11 +363,144 @@ fn already_open_notice() {
     }
 }
 
+// ---- device sync (the engine lives in the noteforge-sync crate) ---------------------------------------
+
+/// The sync engine, or why it is unavailable (for example no secure store for the device key).
+struct SyncState(Result<noteforge_sync::Engine, String>);
+
+#[derive(serde::Serialize)]
+#[derive(ts_rs::TS)]
+#[ts(export)]
+struct SyncDevice {
+    id: String,
+    name: String,
+    address: Option<String>,
+    connected: bool,
+    #[ts(type = "number | null")]
+    last_sync_ms: Option<u64>,
+}
+
+#[derive(serde::Serialize)]
+#[derive(ts_rs::TS)]
+#[ts(export)]
+struct SyncOffer {
+    code: String,
+    #[ts(type = "number")]
+    expires_in: u64,
+    addresses: Vec<String>,
+}
+
+#[derive(serde::Serialize)]
+#[derive(ts_rs::TS)]
+#[ts(export)]
+struct SyncStatus {
+    available: bool,
+    enabled: bool,
+    listening: Option<u16>,
+    name: String,
+    devices: Vec<SyncDevice>,
+    offer: Option<SyncOffer>,
+    error: Option<String>,
+}
+
+fn sync_engine<'a>(s: &'a State<'a, SyncState>) -> Result<&'a noteforge_sync::Engine, String> {
+    s.0.as_ref().map_err(|e| e.clone())
+}
+
+fn sync_view(e: &noteforge_sync::Engine) -> SyncStatus {
+    let st = e.status();
+    SyncStatus {
+        available: true,
+        enabled: st.enabled,
+        listening: st.listening,
+        name: st.name,
+        devices: st.devices.into_iter().map(|d| SyncDevice { id: d.id, name: d.name, address: d.address, connected: d.connected, last_sync_ms: d.last_sync_ms }).collect(),
+        offer: st.offer.map(|o| SyncOffer { code: o.code, expires_in: o.expires_in, addresses: o.addresses }),
+        error: st.error,
+    }
+}
+
+#[tauri::command]
+fn sync_status(s: State<SyncState>) -> SyncStatus {
+    match &s.0 {
+        Ok(e) => sync_view(e),
+        Err(msg) => SyncStatus { available: false, enabled: false, listening: None, name: String::new(), devices: vec![], offer: None, error: Some(msg.clone()) },
+    }
+}
+
+#[tauri::command]
+fn sync_set_enabled(s: State<SyncState>, enabled: bool) -> Result<SyncStatus, String> {
+    let e = sync_engine(&s)?;
+    e.set_enabled(enabled);
+    Ok(sync_view(e))
+}
+
+#[tauri::command]
+fn sync_set_name(s: State<SyncState>, name: String) -> Result<SyncStatus, String> {
+    let e = sync_engine(&s)?;
+    e.set_name(&name);
+    Ok(sync_view(e))
+}
+
+/// Shows a one-time code for another device to enter. Returns the code.
+#[tauri::command]
+fn sync_begin_pairing(s: State<SyncState>) -> Result<String, String> {
+    sync_engine(&s)?.begin_pairing()
+}
+
+#[tauri::command]
+fn sync_cancel_pairing(s: State<SyncState>) -> Result<(), String> {
+    sync_engine(&s)?.cancel_pairing();
+    Ok(())
+}
+
+/// Joins a device that is showing a pairing code. Runs on a worker thread: it waits for the network.
+#[tauri::command]
+async fn sync_pair_with(s: State<'_, SyncState>, address: String, code: String) -> Result<SyncStatus, String> {
+    let e = sync_engine(&s)?.clone();
+    let e2 = e.clone();
+    tauri::async_runtime::spawn_blocking(move || e2.pair_with(&address, &code)).await.map_err(|x| x.to_string())??;
+    Ok(sync_view(&e))
+}
+
+#[tauri::command]
+fn sync_remove_device(s: State<SyncState>, id: String) -> Result<SyncStatus, String> {
+    let e = sync_engine(&s)?;
+    e.remove_device(&id);
+    Ok(sync_view(e))
+}
+
+/// Starts the sync engine for this unlocked session.
+fn start_sync(app: &tauri::AppHandle, dir: &std::path::Path, notes: Arc<Mutex<Notes>>) {
+    let state = (|| -> Result<noteforge_sync::Engine, String> {
+        let keys = syncapp::load_keys()?;
+        let device = notes.lock().map_err(|_| "notes are unavailable")?.device_id();
+        let cfg = syncapp::load_config(dir);
+        let handle = app.clone();
+        let notes_for_events = notes.clone();
+        let on_event: Arc<dyn Fn(noteforge_sync::Event) + Send + Sync> = Arc::new(move |ev| match ev {
+            noteforge_sync::Event::DataChanged => {
+                if let Ok(mut n) = notes_for_events.lock() { let _ = n.refresh(); }
+                let _ = handle.emit("data-changed", ());
+            }
+            noteforge_sync::Event::Devices => { let _ = handle.emit("sync-changed", ()); }
+        });
+        let save_dir = dir.to_path_buf();
+        let save: Arc<dyn Fn(&noteforge_sync::Config) + Send + Sync> = Arc::new(move |c| syncapp::save_config(&save_dir, c));
+        Ok(noteforge_sync::Engine::new(cfg, keys, device, Box::new(syncapp::AppHost::new(notes)), Some(syncapp::state_path(dir)), on_event, save))
+    })();
+    if let Err(e) = &state {
+        eprintln!("Sync unavailable: {e}");
+    }
+    app.manage(SyncState(state));
+}
+
 /// Opens the notes database, the secrets vault and (if enabled) the assistant server. Nothing is opened
 /// before this runs, so a locked app holds no data in memory.
 fn open_data(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let dir = app.path().app_data_dir()?;
     let notes = Arc::new(Mutex::new(Notes::open(dir.join("notes.db"))?));
+    let notes_for_sync = notes.clone();
     app.manage(notes.clone());
     app.manage(secrets::Secrets::open(&dir, Box::new(secrets::OsKeyStore::new())));
     // Tell the window to reload when an assistant changed something.
@@ -381,6 +515,7 @@ fn open_data(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     app.manage(mcp);
+    start_sync(app, &app.path().app_data_dir()?, notes_for_sync);
     Ok(())
 }
 
@@ -440,7 +575,7 @@ fn main() {
             list_tasks, create_task, update_task, delete_task, list_events, create_event, update_event, delete_event,
             create_book, rename_book, delete_book, create_tag, rename_tag, set_tag_color, delete_tag,
             vault_info, add_sample_notes, remove_sample_notes, set_vault, refresh_vault, resolve_link, links_in, tasks_for_note, note_names, graph, attachment_url, add_image,
-            lock_status, unlock, lock_app, mcp_status, mcp_set, mcp_new_token, secrets_list, secret_get, secret_save, secret_delete
+            lock_status, unlock, lock_app, sync_status, sync_set_enabled, sync_set_name, sync_begin_pairing, sync_cancel_pairing, sync_pair_with, sync_remove_device, mcp_status, mcp_set, mcp_new_token, secrets_list, secret_get, secret_save, secret_delete
         ])
         .run(tauri::generate_context!())
         .expect("failed to start Noteforge");

@@ -114,6 +114,20 @@ each caught by at least one test.
    (`rmcp`) in the same process.
 5. **App shell.** Tauri 2 with CodeMirror 6 for the editor and `comrak` for Markdown rendering.
 
+## Syncing between computers
+
+Settings -> Sync between computers. Devices talk directly to each other (no server, no cloud):
+
+- **What syncs:** notes and attachments (all vault files, including `.trash`), plus tasks, events, folders and tags. **Never** synced: the secrets vault, assistant (MCP) settings and tokens, the device key.
+- **Pairing:** one time per pair. One computer shows a code (16 characters, 80 random bits, valid once for 5 minutes, withdrawn after 3 wrong tries); the other enters it with the first one's `address:port`. The code is never sent: both sides mix a secret derived from it into the handshake (Noise `XXpsk3`), so a network attacker without the code cannot complete it and cannot learn it.
+- **Every later connection:** Noise `XX` (X25519, ChaCha20-Poly1305, BLAKE2s) with each device's public key pinned at pairing. Both sides authenticate, session keys are fresh every time (forward secrecy), all traffic is encrypted and authenticated. A connection from an unknown key is closed straight after the handshake and gets nothing.
+- **Keys:** the device's private key lives in the system's secure store (Keychain, Credential Manager, Secret Service), never in a file. `sync.json` holds only names, addresses and public keys.
+- **Hardening:** messages are size-limited, file paths from a peer are validated twice (the sync layer and the vault's own path check, which also catches symlink escapes), file contents are verified against their SHA-256 before being written, handshakes and connections are capped, a heartbeat drops dead peers, and a removed device can never reconnect without a new code.
+- **Real time:** each device announces its state when it changes (within about a second of an edit, also for edits made by other programs in the vault folder) and peers fetch what differs.
+- **Conflicts:** planner data merges with the version-vector engine in `crates/core`. For files, if two devices changed the same file, the version with the larger hash keeps the name and the other survives as `Name (conflict 1a2b3c4d).md` on both devices (identical names, so they converge). A change beats a deletion; a file is only overwritten or deleted if it has not changed here since the last sync.
+- **Network:** the port (default 47900) listens on all interfaces while sync is on. Use a network you trust or a VPN; a firewall prompt is normal. Nothing leaves your devices.
+- **Not covered yet:** discovery (you type the address; if an address changes, pair again or edit `sync.json`), syncing while a device is asleep (changes flow when both are online), at-rest encryption of the vault files themselves (use full-disk encryption).
+
 ## Known limits
 
 - Everything is in memory; there is no persistence, networking, encryption, or UI yet.
