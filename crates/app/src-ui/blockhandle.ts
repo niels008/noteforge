@@ -66,12 +66,19 @@ class BlockUi {
   private line: number | null = null; // 1-based line the handle sits at
   private menu: HTMLElement | null = null;
   private dragging = false;
+  /** Lines (1-based, inclusive) of the block that is open in the menu or being dragged: highlighted like Notion does. */
+  private marked: { from: number; to: number; cls: string } | null = null;
+  private tip: HTMLElement | null = null;
   private readonly onDocDown = (e: PointerEvent) => { if (this.menu && !this.menu.contains(e.target as Node)) this.closeMenu(); };
 
   constructor(readonly view: EditorView) {
-    const plus = this.button("plus", "Click to add a block below", () => this.addBelow());
+    const plus = this.button("plus", "Add a block", (e) => this.addBlock(e.altKey));
     const grip = this.button("grip-vertical", "Drag to move, click to open the menu", () => undefined);
+    grip.removeAttribute("title");
     grip.classList.add("cm-grip");
+    plus.addEventListener("mouseenter", () => { if (!this.menu && !this.dragging) this.showTip(plus, "Click", "to add a block below", "Alt-click", "to add a block above"); });
+    grip.addEventListener("mouseenter", () => { if (!this.menu && !this.dragging) this.showTip(grip, "Drag", "to move", "Click", "or ⌘/ to open menu"); });
+    for (const b of [plus, grip]) { b.addEventListener("mouseleave", () => this.hideTip()); b.addEventListener("pointerdown", () => this.hideTip()); }
     this.handle = document.createElement("div");
     this.handle.className = "cm-blockhandle";
     this.handle.hidden = true;
@@ -92,7 +99,8 @@ class BlockUi {
   }
 
   destroy(): void {
-    this.closeMenu();
+    this.menu?.remove(); this.menu = null;
+    this.hideTip();
     this.view.dom.removeEventListener("mousemove", this.onMove);
     this.view.dom.removeEventListener("mouseleave", this.onLeave);
     this.view.scrollDOM.removeEventListener("scroll", this.reposition);
@@ -104,15 +112,48 @@ class BlockUi {
 
   private hint(): DecorationSet {
     const { state } = this.view;
+    const out: ReturnType<ReturnType<typeof Decoration.line>["range"]>[] = [];
+    const m = this.marked;
+    if (m && m.to <= state.doc.lines) for (let n = m.from; n <= m.to; n++) out.push(Decoration.line({ class: m.cls }).range(state.doc.line(n).from));
     const s = state.selection.main;
-    if (!this.view.hasFocus || !s.empty || state.readOnly) return Decoration.none;
-    const line = state.doc.lineAt(s.head);
-    return line.length === 0 ? Decoration.set([Decoration.widget({ widget: new Hint(), side: 1 }).range(line.from)]) : Decoration.none;
+    if (this.view.hasFocus && s.empty && !state.readOnly) {
+      const line = state.doc.lineAt(s.head);
+      if (line.length === 0) out.push(Decoration.widget({ widget: new Hint(), side: 1 }).range(line.from));
+    }
+    return Decoration.set(out, true);
   }
+
+  private mark(m: { from: number; to: number; cls: string } | null): void {
+    this.marked = m;
+    this.decorations = this.hint();
+    this.view.dispatch({}); // an empty update makes the editor read the new decorations
+  }
+
+  // ---- tooltips and the drag preview -----------------------------------------------------------------
+
+  private showTip(anchor: HTMLElement, first: string, rest: string, second: string, restSecond: string): void {
+    this.hideTip();
+    const tip = document.createElement("div");
+    tip.className = "cm-tip";
+    for (const [b, t] of [[first, rest], [second, restSecond]] as const) {
+      const row = document.createElement("div");
+      const strong = document.createElement("strong");
+      strong.textContent = b;
+      row.append(strong, " " + t);
+      tip.append(row);
+    }
+    document.body.append(tip);
+    const r = anchor.getBoundingClientRect();
+    tip.style.left = `${Math.max(8, Math.min(r.left - 8, window.innerWidth - tip.offsetWidth - 8))}px`;
+    tip.style.top = `${r.bottom + 6}px`;
+    this.tip = tip;
+  }
+
+  private hideTip(): void { this.tip?.remove(); this.tip = null; }
 
   // ---- the handle -----------------------------------------------------------------------------------
 
-  private button(name: string, title: string, onClick: () => void): HTMLButtonElement {
+  private button(name: string, title: string, onClick: (e: MouseEvent) => void): HTMLButtonElement {
     const b = document.createElement("button");
     b.type = "button"; b.title = title; b.setAttribute("aria-label", title);
     b.append(icon(name));
@@ -150,14 +191,17 @@ class BlockUi {
     });
   };
 
-  /** "+": a new empty line below the block with a "/" typed, so the block menu of the editor opens. */
-  private addBelow(): void {
+  /** "+": a new empty line below (Alt: above) the block with a "/" typed, so the block menu of the editor opens. */
+  private addBlock(above: boolean): void {
     if (this.line === null) return;
     const { state } = this.view;
-    const [, last] = blockRange(state, this.line);
+    const [first, last] = blockRange(state, this.line);
     const at = state.doc.line(last);
     const here = state.doc.line(this.line);
-    if (here.length === 0 && last === this.line) {
+    if (above) {
+      const top = state.doc.line(first).from;
+      this.view.dispatch({ changes: { from: top, insert: "/\n" }, selection: { anchor: top + 1 }, userEvent: "input.type" });
+    } else if (here.length === 0 && last === this.line) {
       this.view.dispatch({ changes: { from: here.from, insert: "/" }, selection: { anchor: here.from + 1 }, userEvent: "input.type" });
     } else {
       this.view.dispatch({ changes: { from: at.to, insert: "\n/" }, selection: { anchor: at.to + 2 }, userEvent: "input.type" });
@@ -171,7 +215,8 @@ class BlockUi {
     let startY = 0, moved = false, target: number | null = null;
     const indicator = document.createElement("div");
     indicator.className = "cm-drop-line";
-    const cleanup = () => { indicator.remove(); this.dragging = false; grip.classList.remove("dragging"); };
+    let ghost: HTMLElement | null = null;
+    const cleanup = () => { indicator.remove(); ghost?.remove(); ghost = null; this.dragging = false; grip.classList.remove("dragging"); if (this.marked?.cls === "cm-block-dragging") this.mark(null); };
 
     grip.addEventListener("pointerdown", (e) => {
       if (e.button !== 0 || this.line === null) return;
@@ -182,7 +227,16 @@ class BlockUi {
     grip.addEventListener("pointermove", (e) => {
       if (!grip.hasPointerCapture(e.pointerId) || this.line === null) return;
       if (!moved && Math.abs(e.clientY - startY) < 4) return;
-      if (!moved) { moved = true; this.dragging = true; grip.classList.add("dragging"); this.view.dom.append(indicator); }
+      if (!moved) {
+        moved = true; this.dragging = true; this.hideTip(); grip.classList.add("dragging"); this.view.dom.append(indicator);
+        const [a, b] = blockRange(this.view.state, this.line);
+        ghost = document.createElement("div");
+        ghost.className = "cm-drag-ghost";
+        ghost.textContent = this.view.state.sliceDoc(this.view.state.doc.line(a).from, this.view.state.doc.line(b).to).split("\n").slice(0, 4).join("\n");
+        document.body.append(ghost);
+        this.mark({ from: a, to: b, cls: "cm-block-dragging" });
+      }
+      if (ghost) { ghost.style.left = `${e.clientX + 14}px`; ghost.style.top = `${e.clientY + 8}px`; }
       const { state } = this.view;
       const box = this.view.contentDOM.getBoundingClientRect();
       const pos = this.view.posAtCoords({ x: box.left + 8, y: e.clientY }, false);
@@ -220,7 +274,9 @@ class BlockUi {
 
   private closeMenu(): void {
     this.menu?.remove();
+    const was = this.menu !== null;
     this.menu = null;
+    if (was && this.marked?.cls === "cm-block-selected") this.mark(null);
   }
 
   private openMenu(anchor: HTMLElement): void {
@@ -320,6 +376,8 @@ class BlockUi {
     root.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - w - 8))}px`;
     root.style.top = `${r.bottom + h + 8 > window.innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4}px`;
     this.menu = root;
+    this.hideTip();
+    this.mark({ from: a, to: b, cls: "cm-block-selected" });
     search.focus();
   }
 }

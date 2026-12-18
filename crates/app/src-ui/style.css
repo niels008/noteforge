@@ -706,3 +706,10 @@ button.lozenge:focus-visible { outline: 2px solid var(--ring-ui); outline-offset
 .cm-blockmenu-item span:first-of-type { flex: 1; }
 .cm-blockmenu-item .hint { color: var(--muted); font-size: 12px; }
 .cm-blockmenu-foot { margin-top: 6px; padding: 6px 8px 2px; border-top: 1px solid var(--border, rgba(128,128,128,.3)); color: var(--muted); font-size: 12px; }
+
+/* Notion-style tooltip for the handle, the picked block, and the preview that follows the pointer while dragging. */
+.cm-tip { position: fixed; z-index: 100; padding: 6px 10px; border: 1px solid var(--border, rgba(128,128,128,.3)); border-radius: 8px; background: var(--card, #2a2927); color: var(--muted); font: 13px/1.5 var(--font); text-align: center; box-shadow: 0 4px 16px rgba(0,0,0,.35); pointer-events: none; white-space: nowrap; }
+.cm-tip strong { color: var(--text); font-weight: 500; }
+.cm-line.cm-block-selected { background: color-mix(in srgb, var(--accent) 22%, transparent); border-radius: 4px; }
+.cm-line.cm-block-dragging { opacity: .4; }
+.cm-drag-ghost { position: fixed; z-index: 100; max-width: 320px; padding: 6px 10px; border: 1px solid var(--border, rgba(128,128,128,.3)); border-radius: 6px; background: var(--card, #2a2927); color: var(--text); font: 14px/1.5 var(--font); white-space: pre-wrap; overflow: hidden; opacity: .9; box-shadow: 0 6px 20px rgba(0,0,0,.4); pointer-events: none; }

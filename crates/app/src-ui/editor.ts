@@ -58,6 +58,9 @@ export const FORMAT_TOOLS: { kind: FormatKind; icon: string; label: string }[] =
 const touches = (state: EditorState, from: number, to: number): boolean => state.selection.ranges.some((r) => r.from <= to && r.to >= from);
 const hide = Decoration.replace({});
 
+/** True when every cursor sits at or after `pos` (so a mark that ends there can be hidden while you type after it). */
+const markBehind = (state: EditorState, pos: number): boolean => state.selection.ranges.every((r) => r.empty && r.head >= pos);
+
 /** A rendered block (table, code) replaces its source only while the cursor is elsewhere. */
 function renderedBlock(state: EditorState, name: string, from: number, to: number, parent: string | undefined): boolean {
   return (name === "Table" || name === "FencedCode") && parent === "Document" && !touches(state, from, to);
@@ -220,7 +223,9 @@ function livePreview(hooks: EditorHooks): Extension {
           const heading = /^ATXHeading([1-6])$/.exec(name);
           if (heading) line(n.from, "cm-h cm-h" + heading[1]);
           else if (name === "HeaderMark") {
-            if (!lineActive(n.from)) { const next = state.sliceDoc(n.to, n.to + 1) === " " ? n.to + 1 : n.to; out.push(hide.range(n.from, next)); }
+            // As in Notion: once you have typed "# " the line is a heading and the marks go away; the cursor only sees them when it is in front of them.
+            const next = state.sliceDoc(n.to, n.to + 1) === " " ? n.to + 1 : n.to;
+            if (!lineActive(n.from) || markBehind(state, next)) out.push(hide.range(n.from, next));
           } else if (name === "StrongEmphasis") out.push(Decoration.mark({ class: "cm-strong" }).range(n.from, n.to));
           else if (name === "Emphasis") out.push(Decoration.mark({ class: "cm-em" }).range(n.from, n.to));
           else if (name === "Strikethrough") out.push(Decoration.mark({ class: "cm-strike" }).range(n.from, n.to));
@@ -236,7 +241,8 @@ function livePreview(hooks: EditorHooks): Extension {
           } else if (name === "Blockquote") {
             for (let p = n.from; p <= n.to;) { const l = lineOf(p); line(l.from, "cm-quote"); p = l.to + 1; }
           } else if (name === "QuoteMark") {
-            if (!lineActive(n.from)) { const next = state.sliceDoc(n.to, n.to + 1) === " " ? n.to + 1 : n.to; out.push(hide.range(n.from, next)); }
+            const next = state.sliceDoc(n.to, n.to + 1) === " " ? n.to + 1 : n.to;
+            if (!lineActive(n.from) || markBehind(state, next)) out.push(hide.range(n.from, next));
           } else if (name === "Table") {
             for (let p = n.from; p <= n.to;) { const l = lineOf(p); line(l.from, "cm-tablesrc"); p = l.to + 1; }
           } else if (name === "FencedCode" || name === "CodeBlock") {
@@ -373,6 +379,16 @@ export function createEditor(parent: HTMLElement, hooks: EditorHooks): NoteEdito
     markdown({ base: markdownLanguage }),
     blocks, livePreview(hooks), noteLinks(hooks), ...(readOnly ? [] : [blockHandle()]),
     keymap.of([
+      // Backspace right after a hidden "# " or "> " turns the line back into plain text, like Notion.
+      { key: "Backspace", run: (v) => {
+        const s = v.state.selection.main;
+        if (!s.empty) return false;
+        const line = v.state.doc.lineAt(s.head);
+        const m = /^(#{1,6} |> ?)/.exec(line.text);
+        if (!m || s.head !== line.from + m[0].length) return false;
+        v.dispatch({ changes: { from: line.from, to: s.head }, userEvent: "delete.backward" });
+        return true;
+      } },
       { key: "Enter", run: (v) => { const s = v.state.selection.main; return s.empty && applyEdit(v, continueList(v.state.doc.toString(), s.from)); } },
       { key: "Tab", run: (v) => { const s = v.state.selection.main; return applyEdit(v, indentLines(v.state.doc.toString(), s.from, s.to, false)); }, shift: (v) => { const s = v.state.selection.main; return applyEdit(v, indentLines(v.state.doc.toString(), s.from, s.to, true)); } },
       { key: "Mod-b", run: (v) => { const s = v.state.selection.main; return applyEdit(v, toggleWrap(v.state.doc.toString(), s.from, s.to, "**")); } },

@@ -45,7 +45,7 @@ export function RichText({ value, onChange, onBlur, noteNames, placeholder, labe
   }, [value, label]);
 
   return (
-    <div className={cn("rich-text min-h-32 rounded-md border border-input bg-transparent px-3 py-2 focus-within:ring-2 focus-within:ring-ring/50", className)} title={placeholder}>
+    <div className={cn("rich-text min-h-32 rounded-md border border-input bg-transparent px-3 py-2 focus-within:ring-2 focus-within:ring-ring/50", className)}>
       <div className="mb-1 flex flex-wrap gap-0.5 border-b border-border pb-1" role="toolbar" aria-label={`${label} formatting`}>
         {FORMAT_TOOLS.map((t) => (
           <button key={t.kind} type="button" title={t.label} aria-label={t.label} className="inline-flex size-7 items-center justify-center rounded-md border-0 bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground"
