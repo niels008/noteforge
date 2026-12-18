@@ -1,5 +1,6 @@
 // Where the user is: the current page and the item open in the right-hand panel, plus back/forward.
 
+import { showPane } from "./resize";
 import type { ItemKind, OpenItem, Route } from "./types";
 
 interface NavState { route: Route; item: OpenItem | null; history: string[]; pos: number }
@@ -20,6 +21,7 @@ export function go(route: Route) {
   if (JSON.stringify(route) === JSON.stringify(nav.route) && !nav.item) return;
   nav.route = route;
   nav.item = null;
+  showPane("page"); // going to a page brings the page back if it was collapsed
   push();
   emit();
 }

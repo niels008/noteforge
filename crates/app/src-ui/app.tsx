@@ -15,6 +15,7 @@ import { icon as lucide } from "./icons";
 import { $, call, dialogOpen, setStatusElement, toast } from "./ui";
 import { createRoot } from "react-dom/client";
 import { lockApp } from "./lock";
+import { initResize, showPane, syncPanes, togglePane } from "./resize";
 import { LockScreen } from "./LockScreen";
 import { DialogHost } from "./DialogHost";
 import { CommandPalette, closePalette, openPalette, paletteOpen } from "./CommandPalette";
@@ -34,7 +35,7 @@ import { DEFAULT_ZOOM, getZoom, savedZoom, setZoom, stepZoom } from "./zoom";
 setZoom(savedZoom(localStorage)).catch(() => {});
 
 // The top bar buttons are written in index.html; give them their Lucide icons.
-for (const [id, name] of [["tb-side", "panel-left"], ["tb-back", "chevron-left"], ["tb-fwd", "chevron-right"], ["tb-new", "plus"], ["tb-rail", "panel-right"], ["settings", "settings"]]) {
+for (const [id, name] of [["tb-side", "panel-left"], ["tb-back", "chevron-left"], ["tb-fwd", "chevron-right"], ["tb-new", "plus"], ["tb-page", "panel-middle"], ["tb-rail", "panel-right"], ["settings", "settings"]]) {
   document.getElementById(id)?.replaceChildren(lucide(name));
 }
 document.querySelector("#searchbar .s-ico")?.replaceChildren(lucide("search"));
@@ -55,6 +56,7 @@ document.documentElement.dataset.theme = theme();
 
 // ---- sidebar ------------------------------------------------------------------------------------
 
+initResize($("frame"));
 const navRoot = createRoot(nav_);
 
 function renderSidebar() {
@@ -100,6 +102,7 @@ function renderRail() {
   rail.className = "card rail" + (item?.kind === "note" ? " rail-note" : "");
   document.body.classList.toggle("has-note", item?.kind === "note");
   document.body.classList.toggle("has-item", Boolean(item));
+  if (item) showPane("rail"); // an opened note or task lives in the side panel
   if (item?.kind !== "note") collapseNote();
   if (item?.kind === "note") {
     railSlot.clear();
@@ -127,8 +130,9 @@ $("searchbar").addEventListener("click", () => openPalette());
 $("tb-new").addEventListener("click", () => openPalette("new task "));
 $("tb-back").addEventListener("click", back);
 $("tb-fwd").addEventListener("click", forward);
-$("tb-side").addEventListener("click", () => document.body.classList.toggle("sidebar-hidden"));
-$("tb-rail").addEventListener("click", () => document.body.classList.toggle("rail-hidden"));
+$("tb-side").addEventListener("click", () => togglePane("side"));
+$("tb-page").addEventListener("click", () => togglePane("page"));
+$("tb-rail").addEventListener("click", () => togglePane("rail"));
 $("settings").addEventListener("click", () => go({ page: "settings" }));
 
 document.addEventListener("keydown", (e) => {
@@ -198,6 +202,7 @@ async function unlockFirst() {
   if (p) nav.route = { page: p };
   if (it) { nav.route = { page: it.kind === "note" ? "notes" : it.kind === "event" ? "calendar" : "tasks" }; nav.item = it; }
   if (window.innerWidth < 1000) document.body.classList.add("sidebar-hidden");
+  syncPanes();
   await reload();
   renderAll();
 })();

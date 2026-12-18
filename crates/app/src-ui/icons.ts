@@ -28,6 +28,7 @@ const SHAPES: Record<string, string> = {
   "minimize-2": "<path d=\"m14 10 7-7\" /> <path d=\"M20 10h-6V4\" /> <path d=\"m3 21 7-7\" /> <path d=\"M4 14h6v6\" />",
   "network": "<rect x=\"16\" y=\"16\" width=\"6\" height=\"6\" rx=\"1\" /> <rect x=\"2\" y=\"16\" width=\"6\" height=\"6\" rx=\"1\" /> <rect x=\"9\" y=\"2\" width=\"6\" height=\"6\" rx=\"1\" /> <path d=\"M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3\" /> <path d=\"M12 12V8\" />",
   "panel-left": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" /> <path d=\"M9 3v18\" />",
+  "panel-middle": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" /> <path d=\"M8 3v18\" /> <path d=\"M16 3v18\" />",
   "panel-right": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" /> <path d=\"M15 3v18\" />",
   "paperclip": "<path d=\"m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551\" />",
   "pencil": "<path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\" /> <path d=\"m15 5 4 4\" />",
@@ -51,7 +52,7 @@ const SHAPES: Record<string, string> = {
 // matching icon, so a button written as "✕" shows the Lucide "x".
 export const GLYPHS: Record<string, string> = {
   "✕": "x", "＋": "plus", "+": "plus", "‹": "chevron-left", "›": "chevron-right", "✎": "pencil", "⤢": "maximize-2", "⤡": "minimize-2",
-  "★": "star", "☆": "star", "⚙": "settings", "◧": "panel-left", "◨": "panel-right", "⌕": "search", "●": "circle-dot", "⋯": "ellipsis", "−": "minus",
+  "★": "star", "☆": "star", "⚙": "settings", "◧": "panel-left", "◨": "panel-right", "▭": "panel-middle", "⌕": "search", "●": "circle-dot", "⋯": "ellipsis", "−": "minus",
 };
 
 export function icon(name: string, extraClass = ""): SVGSVGElement {

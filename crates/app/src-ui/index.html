@@ -9,7 +9,7 @@
 <body>
   <header id="topbar" data-tauri-drag-region>
     <div class="tb-left">
-      <button id="tb-side" class="round" title="Toggle sidebar" aria-label="Toggle sidebar">◧</button>
+      <button id="tb-side" class="round" title="Show or hide the sidebar" aria-label="Show or hide the sidebar" aria-pressed="true">◧</button>
       <button id="tb-back" class="round" title="Back" aria-label="Back" disabled>‹</button>
       <button id="tb-fwd" class="round" title="Forward" aria-label="Forward" disabled>›</button>
     </div>
@@ -17,8 +17,9 @@
       <span class="s-ico">⌕</span><span class="s-text">Search, or create anything…</span><kbd>⌘K</kbd>
     </button>
     <div class="tb-right">
+      <button id="tb-page" class="round" title="Show or hide the page" aria-label="Show or hide the page" aria-pressed="true">▭</button>
       <button id="tb-new" class="round" title="New task (Ctrl/Cmd+N)" aria-label="New task">＋</button>
-      <button id="tb-rail" class="round" title="Toggle side panel" aria-label="Toggle side panel">◨</button>
+      <button id="tb-rail" class="round" title="Show or hide the side panel" aria-label="Show or hide the side panel" aria-pressed="true">◨</button>
     </div>
   </header>
 
