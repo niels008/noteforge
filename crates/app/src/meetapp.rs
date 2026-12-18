@@ -416,6 +416,59 @@ pub async fn meet_stop(app: tauri::AppHandle, s: State<'_, MeetState>, title: St
     result
 }
 
+/// Writes the summary of a saved meeting note again, from what the note says now: fix a name or delete a
+/// line in the transcript first, then regenerate. Only the summary part of the note is replaced.
+#[tauri::command]
+pub async fn meet_regenerate(app: tauri::AppHandle, s: State<'_, MeetState>, id: String) -> Result<NoteView, String> {
+    {
+        let mut p = s.phase.lock().unwrap();
+        if *p != "idle" {
+            return Err("wait until the current meeting or summary is finished".into());
+        }
+        *p = "summarizing";
+    }
+    *s.error.lock().unwrap() = None;
+    s.summary.lock().unwrap().clear();
+    changed(&app);
+    let app2 = app.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || -> Result<NoteView, String> {
+        let st = app2.state::<MeetState>();
+        let settings = st.settings.lock().unwrap().clone();
+        let llm_model = models::find(&settings.llm).ok_or("unknown summary model")?;
+        if !models::is_installed(&st.models_dir(), llm_model) {
+            return Err("download a summary model first (Meetings > Models)".into());
+        }
+        let notes_state = app2.state::<Arc<Mutex<Notes>>>();
+        let note = notes_state.lock().map_err(|_| "internal state is unavailable".to_string())?.get(&id)?;
+        let parsed = summary::parse_note(&note.body, &settings.language).ok_or("this note has no meeting transcript")?;
+        if parsed.transcript.lines.is_empty() {
+            return Err("the transcript is empty, so there is nothing to summarize".into());
+        }
+        let terms = noteforge_meet::vocab::parse(&settings.vocabulary);
+        let mut llm = Llm::start(&models::path(&st.models_dir(), llm_model))?;
+        let app3 = app2.clone();
+        let text = summary::summarize(&mut llm, &parsed.transcript, &parsed.notes, &terms, llm_model.id.starts_with("qwen3"), &mut |t| {
+            app3.state::<MeetState>().summary.lock().unwrap().push_str(t);
+            changed(&app3);
+        })?;
+        let body = summary::replace_summary(&note.body, &text).ok_or("this note has no place for a summary")?;
+        let mut guard = notes_state.lock().map_err(|_| "internal state is unavailable".to_string())?;
+        let new_id = guard.update(&id, &note.title, &body, note.pinned)?;
+        guard.get(&new_id)
+    })
+    .await
+    .map_err(|e| e.to_string())
+    .and_then(|r| r);
+    s.summary.lock().unwrap().clear();
+    s.set_phase("idle");
+    if let Err(e) = &result {
+        *s.error.lock().unwrap() = Some(e.clone());
+    }
+    changed(&app);
+    let _ = app.emit("data-changed", ());
+    result
+}
+
 /// Throws the current recording away without saving anything.
 #[tauri::command]
 pub async fn meet_discard(app: tauri::AppHandle, s: State<'_, MeetState>) -> Result<(), String> {

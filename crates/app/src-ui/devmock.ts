@@ -196,6 +196,7 @@ const handlers: Handlers = {
   meet_prompt_dismiss: () => { promptGone = true; },
   open_external: () => {},
   meet_start: () => { meet.phase = "recording"; meet.startedAt = Date.now(); meet.lines = []; return meetState(); },
+  meet_regenerate: ({ id }) => { const n = notes.find((x) => x.id === id) ?? missing("note"); n.body = n.body.replace(/## Summary[\s\S]*?(?=## )/, "## Summary\nRewritten from the current transcript.\n\n"); return view(n); },
   meet_discard: () => { meet.phase = "idle"; meet.lines = []; },
   meet_stop: ({ title, notes: mine }) => {
     meet.phase = "idle";

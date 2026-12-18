@@ -169,6 +169,83 @@ pub fn note_markdown(started: &str, transcript: &Transcript, summary: Option<&st
     s
 }
 
+/// A saved meeting note taken apart again, so the summary can be rewritten from what is in the note now
+/// (including lines you deleted or names you corrected in the transcript).
+#[derive(Debug, PartialEq)]
+pub struct ParsedNote {
+    pub transcript: Transcript,
+    pub notes: String,
+}
+
+fn parse_clock(s: &str) -> Option<u64> {
+    let parts: Vec<u64> = s.split(':').map(|p| p.parse().ok()).collect::<Option<_>>()?;
+    match parts.as_slice() {
+        [m, s] => Some((m * 60 + s) * 1000),
+        [h, m, s] => Some((h * 3600 + m * 60 + s) * 1000),
+        _ => None,
+    }
+}
+
+/// The meeting language of a note, from the heading its summary has (the notes do not store it).
+fn language_of(body: &str, fallback: &str) -> String {
+    if body.lines().any(|l| l.trim() == "## Samenvatting") {
+        "nl".into()
+    } else if body.lines().any(|l| l.trim() == "## Summary") {
+        "en".into()
+    } else if fallback != "auto" && !fallback.is_empty() {
+        fallback.into()
+    } else {
+        "en".into()
+    }
+}
+
+/// Reads the transcript and "My notes" from a note written by `note_markdown`. `None` if it has no transcript.
+pub fn parse_note(body: &str, fallback_language: &str) -> Option<ParsedNote> {
+    let lines: Vec<&str> = body.lines().collect();
+    let t = lines.iter().position(|l| l.trim() == "## Transcript")?;
+    let mut out = Vec::new();
+    let mut last = 0u64;
+    for l in &lines[t + 1..] {
+        let l = l.trim();
+        if l.is_empty() || l.starts_with("_Nothing was heard") {
+            continue;
+        }
+        if l.starts_with("## ") {
+            break;
+        }
+        let (start, text) = match l.strip_prefix("**").and_then(|r| r.split_once("**")) {
+            Some((c, rest)) if parse_clock(c).is_some() => (parse_clock(c).unwrap(), rest.trim()),
+            _ => (last, l),
+        };
+        if !text.is_empty() {
+            last = start;
+            out.push(Line { start_ms: start, text: text.to_string() });
+        }
+    }
+    let notes = match lines.iter().position(|l| l.trim() == "## My notes") {
+        Some(n) => lines[n + 1..].iter().take_while(|l| !l.starts_with("## ")).copied().collect::<Vec<_>>().join("\n").trim().to_string(),
+        None => String::new(),
+    };
+    let duration_ms = out.last().map(|l| l.start_ms + 30_000).unwrap_or(0);
+    Some(ParsedNote { transcript: Transcript { lines: out, language: language_of(body, fallback_language), duration_ms }, notes })
+}
+
+/// The note with its summary part (between the "> ..." header and "## My notes" / "## Transcript") replaced.
+pub fn replace_summary(body: &str, summary: &str) -> Option<String> {
+    let lines: Vec<&str> = body.lines().collect();
+    let end = lines.iter().position(|l| matches!(l.trim(), "## My notes" | "## Transcript"))?;
+    let mut start = 0;
+    while start < end && lines[start].starts_with('>') {
+        start += 1;
+    }
+    let mut out: Vec<String> = lines[..start].iter().map(|l| l.to_string()).collect();
+    out.push(String::new());
+    out.push(summary.trim().to_string());
+    out.push(String::new());
+    out.extend(lines[end..].iter().map(|l| l.to_string()));
+    Some(out.join("\n") + "\n")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -233,5 +310,30 @@ mod tests {
     fn the_part_budget_grows_with_the_context() {
         assert!(part_budget(16384) > part_budget(8192));
         assert!(part_budget(1000) >= 6000);
+    }
+
+    #[test]
+    fn a_saved_note_can_be_taken_apart_and_its_summary_replaced() {
+        let tr = t(&[(0, "Welkom allemaal"), (65_000, "We gaan live")]);
+        let md = note_markdown("now", &tr, Some("## Samenvatting\nOud.\n\n## Actiepunten\n- [ ] x"), "mijn notitie", None, Some("Sprint"));
+        let p = parse_note(&md, "auto").unwrap();
+        assert_eq!(p.transcript.lines, tr.lines);
+        assert_eq!(p.transcript.language, "nl");
+        assert_eq!(p.notes, "mijn notitie");
+        let new = replace_summary(&md, "## Samenvatting\nNieuw.").unwrap();
+        assert!(new.contains("Nieuw.") && !new.contains("Oud.") && !new.contains("Actiepunten"));
+        assert!(new.starts_with("> Recorded now") && new.contains("> Calendar event: Sprint"));
+        assert_eq!(parse_note(&new, "auto").unwrap(), p, "transcript and notes are untouched");
+    }
+
+    #[test]
+    fn edits_to_the_transcript_are_respected_and_odd_lines_do_not_break_parsing() {
+        let md = "> Recorded x\n\n## Summary\n\n_No summary yet._\n\n## Transcript\n\n**00:05** Hello Anna\n\nA line without a time\n\n**1:02:03** Late\n";
+        let p = parse_note(md, "auto").unwrap();
+        let got: Vec<_> = p.transcript.lines.iter().map(|l| (l.start_ms, l.text.as_str())).collect();
+        assert_eq!(got, [(5000, "Hello Anna"), (5000, "A line without a time"), (3_723_000, "Late")]);
+        assert_eq!(p.transcript.language, "en");
+        assert!(parse_note("just a note", "auto").is_none());
+        assert!(replace_summary("just a note", "x").is_none());
     }
 }

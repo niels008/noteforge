@@ -29,7 +29,7 @@ pub struct Line {
     pub text: String,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Transcript {
     pub lines: Vec<Line>,
     /// The language heard most ("nl", "en", …), empty if nothing was said.

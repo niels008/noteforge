@@ -119,6 +119,7 @@ export interface Commands {
   jira_open: Cmd<{ id: string }, void>;
   meet_stop: Cmd<{ title: string; notes: string }, NoteView>;
   meet_discard: Cmd<{}, void>;
+  meet_regenerate: Cmd<{ id: string }, NoteView>;
   mcp_status: Cmd<{}, McpStatus>;
   mcp_set: Cmd<{ enabled?: boolean | null; allowWrite?: boolean | null }, McpStatus>;
   mcp_new_token: Cmd<{}, string>;

@@ -84,6 +84,7 @@ export function MeetingsPage() {
     const n = await run(() => call("meet_stop", { title, notes }));
     if (n) { setTitle(""); setNotes(""); toast("Meeting saved as a note."); go({ page: "notes" }); openItem("note", n.id); void loadRecent(); }
   };
+  const regenerate = async (id: string) => { const n = await run(() => call("meet_regenerate", { id })); if (n) { toast("Summary written again."); void loadRecent(); } };
   const discard = async () => { setTitle(""); setNotes(""); await run(() => call("meet_discard")); void refresh(); };
   const setSettings = async (patch: Partial<MeetStatus["settings"]>) => { const s = await run(() => call("meet_set_settings", { settings: { ...st.settings, ...patch } })); if (s) setSt(s); };
   const getModel = (m: MeetModel) => void run(() => call("meet_download_model", { id: m.id }));
@@ -139,7 +140,13 @@ export function MeetingsPage() {
         {idle && recent.length > 0 && (
           <Card className="flex flex-col gap-1 p-4">
             <b>Recent meetings</b>
-            {recent.map((n) => <button key={n.id} className="rounded px-1 py-1 text-left hover:bg-muted" onClick={() => { go({ page: "notes" }); openItem("note", n.id); }}>{n.title}</button>)}
+            <div className="text-sm text-muted-foreground">Fixed a name or deleted a line in the transcript? Open the note, edit it, then write the summary again from what it says now.</div>
+            {recent.map((n) => (
+              <div key={n.id} className="flex items-center gap-2">
+                <button className="grow rounded px-1 py-1 text-left hover:bg-muted" onClick={() => { go({ page: "notes" }); openItem("note", n.id); }}>{n.title}</button>
+                <Button disabled={busy || !summary?.installed} title={summary?.installed ? "Write the summary again from the transcript in the note" : "Download a summary model first"} onClick={() => void regenerate(n.id)}>Regenerate summary</Button>
+              </div>
+            ))}
           </Card>
         )}
 
