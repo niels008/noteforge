@@ -132,22 +132,6 @@ function TaskForm({ t }: { t: TaskView }) {
       <Input className={TITLE} value={title} placeholder="Task title" aria-label="Title" onChange={(e) => { setTitle(e.target.value); text.schedule(); }} />
       <div className="flex flex-wrap items-center gap-3"><StatusLozenge t={t} big /></div>
 
-      <Section title="Description">
-        <RichText label="Description" placeholder="Add a description…" value={notes} noteNames={names} onChange={(v) => { setNotes(v); text.schedule(); }} onBlur={text.flush} />
-        {/* Notes linked from this task: [[Note]] links in the description, shown as chips you can open or remove. */}
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          {links.map((l) => (
-            <span key={l.target} className={"chip link-chip" + (l.id ? "" : " missing")} title={l.id ? "Open this note" : "This note does not exist yet: click to create it"}>
-              <button type="button" className="link-open" onClick={() => void openLinked(l)}><Icon name="file-text" />{l.title}</button>
-              <button type="button" className="x" title={`Unlink ${l.title}`} aria-label={`Unlink ${l.title}`} onClick={() => setNotesNow(removeLink(notes, l.target))}><Icon name="x" className="size-3" /></button>
-            </span>
-          ))}
-          <LinkInput names={names} onAdd={addNoteLink} />
-        </div>
-        {/* Each linked note that exists is shown here and can be edited in place. */}
-        {links.filter((l) => l.id).map((l) => <LinkedNote key={l.id} id={l.id as string} names={names} />)}
-      </Section>
-
       <Section title="Details">
         <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 text-sm">
           <span className="text-muted-foreground">Priority</span>
@@ -164,6 +148,22 @@ function TaskForm({ t }: { t: TaskView }) {
           <span className="text-muted-foreground">Tags</span>
           <TagEditor ids={t.tags} onChange={(tags) => void save({ tags })} />
         </div>
+      </Section>
+
+      <Section title="Description">
+        <RichText label="Description" placeholder="Add a description…" value={notes} noteNames={names} onChange={(v) => { setNotes(v); text.schedule(); }} onBlur={text.flush} />
+        {/* Notes linked from this task: [[Note]] links in the description, shown as chips you can open or remove. */}
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          {links.map((l) => (
+            <span key={l.target} className={"chip link-chip" + (l.id ? "" : " missing")} title={l.id ? "Open this note" : "This note does not exist yet: click to create it"}>
+              <button type="button" className="link-open" onClick={() => void openLinked(l)}><Icon name="file-text" />{l.title}</button>
+              <button type="button" className="x" title={`Unlink ${l.title}`} aria-label={`Unlink ${l.title}`} onClick={() => setNotesNow(removeLink(notes, l.target))}><Icon name="x" className="size-3" /></button>
+            </span>
+          ))}
+          <LinkInput names={names} onAdd={addNoteLink} />
+        </div>
+        {/* Each linked note that exists is shown here and can be edited in place. */}
+        {links.filter((l) => l.id).map((l) => <LinkedNote key={l.id} id={l.id as string} names={names} />)}
       </Section>
 
       {!t.parent && (
