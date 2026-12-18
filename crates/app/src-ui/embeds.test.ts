@@ -37,3 +37,14 @@ describe("removeEmbed", () => {
     expect(removeEmbed("![[a.png]]", "a.png", 1)).toBeNull();
   });
 });
+
+import { jiraLinkInLine } from "./embeds";
+describe("jiraLinkInLine", () => {
+  it("finds a line that is only a Jira issue address", () => {
+    expect(jiraLinkInLine("https://acme.atlassian.net/browse/PAY-12")).toEqual({ from: 0, to: 40, url: "https://acme.atlassian.net/browse/PAY-12" });
+    expect(jiraLinkInLine("  https://acme.atlassian.net/browse/PAY-12?focusedId=3 ")?.url).toBe("https://acme.atlassian.net/browse/PAY-12?focusedId=3");
+  });
+  it("leaves text around the address, other hosts and other pages alone", () => {
+    for (const l of ["see https://acme.atlassian.net/browse/PAY-12", "https://acme.atlassian.net/browse/PAY-12 done", "https://evil.example/browse/PAY-12", "http://acme.atlassian.net/browse/PAY-12", "https://acme.atlassian.net/wiki/spaces/X", "[x](https://acme.atlassian.net/browse/PAY-12)"]) expect(jiraLinkInLine(l)).toBeNull();
+  });
+});

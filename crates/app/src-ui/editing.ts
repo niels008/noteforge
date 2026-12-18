@@ -70,12 +70,12 @@ export function wordCount(text: string): number {
 const MARK = /^(\s*)(#{1,6}\s+|[-*]\s+\[[ xX]\]\s+|[-*]\s+|\d+\.\s+)?/;
 
 /** Turns every line touched by the selection into a heading / bullet / checkbox line (`prefix`), or back into plain text when they all already are. */
-export function toggleLinePrefix(value: string, start: number, end: number, prefix: string): TextEdit {
+export function toggleLinePrefix(value: string, start: number, end: number, prefix: string, force = false): TextEdit {
   const from = value.lastIndexOf("\n", start - 1) + 1;
   const nl = value.indexOf("\n", end);
   const to = nl === -1 ? value.length : nl;
   const lines = value.slice(from, to).split("\n");
-  const all = lines.every((l) => !l.trim() || (MARK.exec(l)?.[2] ?? "") === prefix);
+  const all = !force && lines.every((l) => !l.trim() || (MARK.exec(l)?.[2] ?? "") === prefix);
   const out = lines.map((l) => {
     const m = MARK.exec(l) as RegExpExecArray;
     if (!l.trim() && lines.length > 1) return l;
@@ -83,4 +83,17 @@ export function toggleLinePrefix(value: string, start: number, end: number, pref
   });
   const text = out.join("\n");
   return { value: value.slice(0, from) + text + value.slice(to), start: from, end: from + text.length };
+}
+
+/** Moves lines `first`..`last` (0-based, inclusive) so they come before line `before` (0..number of lines). The result selects the moved lines; null when nothing would change. */
+export function moveLines(value: string, first: number, last: number, before: number): TextEdit | null {
+  if (before >= first && before <= last + 1) return null;
+  const lines = value.split("\n");
+  if (first < 0 || last >= lines.length || before > lines.length) return null;
+  const block = lines.slice(first, last + 1);
+  const rest = [...lines.slice(0, first), ...lines.slice(last + 1)];
+  const at = before > last ? before - block.length : before;
+  rest.splice(at, 0, ...block);
+  const start = rest.slice(0, at).reduce((n, l) => n + l.length + 1, 0);
+  return { value: rest.join("\n"), start, end: start + block.join("\n").length };
 }

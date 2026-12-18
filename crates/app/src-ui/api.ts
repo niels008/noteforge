@@ -16,6 +16,7 @@ import type { EventView } from "./bindings/EventView";
 import type { Filter } from "./bindings/Filter";
 import type { GcalStatus } from "./bindings/GcalStatus";
 import type { GraphView } from "./bindings/GraphView";
+import type { JiraCard } from "./bindings/JiraCard";
 import type { JiraStatus } from "./bindings/JiraStatus";
 import type { LinkRef } from "./bindings/LinkRef";
 import type { MeetPrompt } from "./bindings/MeetPrompt";
@@ -36,7 +37,7 @@ import type { TaskView } from "./bindings/TaskView";
 import type { TextLink } from "./bindings/TextLink";
 import type { VaultInfo } from "./bindings/VaultInfo";
 
-export type { BookView, EventInput, EventView, Filter, GraphView, LinkRef, McpStatus, NoteSummary, NoteView, SecretFull, SecretInput, SecretItem, Sidebar, TagView, TaskInput, TaskView, TextLink, VaultInfo };
+export type { BookView, EventInput, EventView, Filter, GraphView, JiraCard, LinkRef, McpStatus, NoteSummary, NoteView, SecretFull, SecretInput, SecretItem, Sidebar, TagView, TaskInput, TaskView, TextLink, VaultInfo };
 
 /** A command: its arguments (optional ones are Rust `Option`s) and what it returns. */
 type Cmd<Args extends object, Ret> = { args: Args; ret: Ret };
@@ -132,6 +133,7 @@ export interface Commands {
   jira_refresh: Cmd<{}, JiraStatus>;
   jira_set_search: Cmd<{ jql: string }, JiraStatus>;
   jira_open: Cmd<{ id: string }, void>;
+  jira_issue: Cmd<{ url: string }, JiraCard>;
   meet_stop: Cmd<{ title: string; notes: string }, NoteView>;
   meet_discard: Cmd<{}, void>;
   meet_regenerate: Cmd<{ id: string }, NoteView>;

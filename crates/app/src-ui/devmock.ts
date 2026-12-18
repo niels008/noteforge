@@ -214,6 +214,13 @@ const handlers: Handlers = {
     return { phase: po.phase, progress: po.phase === "running" ? "Reading 1 of 2: Payroll migration" : "", ideas: po.done ? [idea, { ...idea, title: "Single sign-on with Microsoft", why: "IT wants one login.", quote: "we need SSO", quote_found: false, similar_key: null, similar_title: null }] : [], notes_read: po.done ? [idea.sources[0]!] : [], jira_issues: jira.connected ? 2 : 0, error: null, job: po.job, done: po.done };
   },
   jira_status: () => jiraState(),
+  jira_issue: ({ url }) => {
+    if (!jira.connected) throw "connect Jira in Settings to see this issue";
+    const key = /\/browse\/([A-Za-z0-9_-]+)/.exec(url)?.[1] ?? "";
+    const t = JTASKS.find((x) => x.id === `j:${key}`);
+    if (!t) throw "Jira has no issue with that key, or you may not see it";
+    return { key, title: t.title.slice(key.length + 1), status: t.status, status_name: t.notes.split("\n")[0]!.replace("Jira · ", ""), priority: t.priority, url };
+  },
   jira_connect: ({ site, email }) => { jira.connected = true; jira.site = "https://" + site.replace(/^https:\/\//, ""); jira.email = email; return jiraState(); },
   jira_disconnect: () => { jira.connected = false; return jiraState(); },
   jira_refresh: () => jiraState(),

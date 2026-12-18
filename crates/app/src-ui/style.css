@@ -669,3 +669,40 @@ button.lozenge:focus-visible { outline: 2px solid var(--ring-ui); outline-offset
 /* Formatting toolbar above the note text. */
 .format-bar { display: flex; flex-wrap: wrap; gap: 2px; padding: 2px 0 6px; margin-bottom: 4px; border-bottom: 1px solid var(--border, var(--line, rgba(128,128,128,.25))); }
 .format-bar .icon-btn svg { width: 16px; height: 16px; }
+
+/* A Jira issue address on its own line, shown as a card: key, title, status, and a button that opens it in Jira. */
+.jira-embed { display: inline-block; max-width: 100%; vertical-align: middle; }
+.jira-embed.jira-plain { color: var(--accent); text-decoration: underline; word-break: break-all; }
+.jira-embed.jira-card { display: flex; align-items: center; gap: 10px; box-sizing: border-box; width: 100%; max-width: 100%; margin: 4px 0; padding: 8px 10px; border: 1px solid var(--border, rgba(128,128,128,.3)); border-radius: var(--r-row, 6px); background: var(--chip, transparent); color: var(--text); }
+.jira-embed .jira-key { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.jira-embed .jira-key svg { width: 14px; height: 14px; color: #3b82f6; }
+.jira-embed .jira-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.jira-embed .jira-open { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+.jira-embed .jira-open:hover { background: var(--row); color: var(--text); }
+.jira-embed .jira-open svg { width: 14px; height: 14px; }
+
+/* Notion-style block handle: "+" and a drag grip in the left margin of the line you point at. */
+.note-panes .cm-editor .cm-content { padding-left: 40px; min-width: 0; box-sizing: border-box; }
+.cm-editor { position: relative; }
+.cm-blockhandle { position: absolute; left: 0; z-index: 5; display: flex; height: 24px; }
+.cm-blockhandle[hidden] { display: none; }
+.cm-blockhandle button { display: grid; place-items: center; width: 20px; height: 24px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--muted); cursor: pointer; opacity: .75; }
+.cm-blockhandle button:hover { background: var(--row); color: var(--text); opacity: 1; }
+.cm-blockhandle .cm-grip { cursor: grab; touch-action: none; }
+.cm-blockhandle .cm-grip.dragging { cursor: grabbing; background: var(--row); }
+.cm-blockhandle svg { width: 16px; height: 16px; }
+.cm-drop-line { position: absolute; left: 40px; right: 8px; height: 2px; margin-top: -1px; border-radius: 1px; background: var(--accent); pointer-events: none; z-index: 6; }
+.cm-line-hint { display: inline-block; width: 0; overflow: visible; white-space: nowrap; color: var(--muted); opacity: .6; pointer-events: none; }
+
+/* The block menu (grip click or ⌘/). */
+.cm-blockmenu { position: fixed; z-index: 100; width: 260px; max-height: min(420px, calc(100vh - 16px)); display: flex; flex-direction: column; padding: 6px; border: 1px solid var(--border, rgba(128,128,128,.3)); border-radius: var(--r-card, 8px); background: var(--card, #2a2927); color: var(--text); box-shadow: 0 8px 28px rgba(0,0,0,.4); font: 14px/1.4 var(--font); }
+.cm-blockmenu input { box-sizing: border-box; width: 100%; margin-bottom: 6px; padding: 6px 8px; border: 1px solid var(--border, rgba(128,128,128,.3)); border-radius: 6px; background: transparent; color: var(--text); font: inherit; outline: none; }
+.cm-blockmenu input:focus { border-color: var(--ring-ui, var(--accent)); }
+.cm-blockmenu-list { overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
+.cm-blockmenu-title { padding: 4px 8px; color: var(--muted); font-size: 12px; }
+.cm-blockmenu-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.cm-blockmenu-item.active { background: var(--row); }
+.cm-blockmenu-item svg { width: 16px; height: 16px; flex: none; color: var(--muted); }
+.cm-blockmenu-item span:first-of-type { flex: 1; }
+.cm-blockmenu-item .hint { color: var(--muted); font-size: 12px; }
+.cm-blockmenu-foot { margin-top: 6px; padding: 6px 8px 2px; border-top: 1px solid var(--border, rgba(128,128,128,.3)); color: var(--muted); font-size: 12px; }

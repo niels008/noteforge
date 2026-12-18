@@ -63,11 +63,42 @@ pub struct JiraStatus {
     pub error: Option<String>,
 }
 
+/// What a pasted Jira link shows in a note: the issue's key, title, status and priority.
+#[derive(Serialize, TS)]
+#[ts(export)]
+pub struct JiraCard {
+    pub key: String,
+    pub title: String,
+    pub status: String,
+    pub status_name: String,
+    pub priority: u8,
+    pub url: String,
+}
+
+impl From<&Issue> for JiraCard {
+    fn from(i: &Issue) -> Self {
+        JiraCard { key: i.key.clone(), title: i.title.clone(), status: i.status.clone(), status_name: i.status_name.clone(), priority: i.priority, url: i.url.clone() }
+    }
+}
+
+const MAX_LOOKED_UP: usize = 100;
+
+/// The issue key in `https://<your site>/browse/KEY-1` (optionally followed by `?query` or `#anchor`). Only an address on the
+/// connected site counts, so the sign-in is never used for any other host, and the key has the shape Jira uses.
+fn issue_key_from_url(site: &str, url: &str) -> Option<String> {
+    let rest = url.trim().strip_prefix(site)?.strip_prefix("/browse/")?;
+    let key = rest.split(['?', '#']).next()?;
+    let ok = !key.is_empty() && key.len() <= 40 && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') && key.contains('-');
+    ok.then(|| key.to_string())
+}
+
 #[derive(Default)]
 struct Inner {
     creds: Option<Creds>,
     prefs: Prefs,
     issues: Vec<Issue>,
+    /// Issues named by links in notes that are not in the search above. Memory only.
+    looked_up: Vec<Issue>,
     synced: Option<Instant>,
     synced_ms: f64,
     error: Option<String>,
@@ -325,7 +356,29 @@ impl Jira {
 
     pub fn url_of(&self, task_id: &str) -> Option<String> {
         let key = task_id.strip_prefix("j:")?;
-        self.inner.lock().unwrap().issues.iter().find(|i| i.key == key).map(|i| i.url.clone())
+        let i = self.inner.lock().unwrap();
+        i.issues.iter().chain(i.looked_up.iter()).find(|x| x.key == key).map(|x| x.url.clone())
+    }
+
+    /// The card for a Jira link in a note: from the loaded issues when it is one of them, else one read-only request for that issue.
+    pub fn lookup(&self, url: &str) -> Result<JiraCard, String> {
+        let creds = self.inner.lock().unwrap().creds.clone().ok_or("connect Jira in Settings to see this issue")?;
+        let key = issue_key_from_url(&creds.site, url).ok_or("this link is not on your connected Jira site")?;
+        {
+            let i = self.inner.lock().unwrap();
+            if let Some(x) = i.issues.iter().chain(i.looked_up.iter()).find(|x| x.key == key) {
+                return Ok(x.into());
+            }
+        }
+        let v = get(&creds, &format!("/rest/api/3/search/jql?jql={}&fields=summary,status,duedate,priority&maxResults=1", pct(&format!("key = \"{key}\""))))?;
+        let issue = parse_issues(&creds.site, &v).into_iter().next().ok_or("Jira has no issue with that key, or you may not see it")?;
+        let mut i = self.inner.lock().unwrap();
+        i.looked_up.retain(|x| x.key != issue.key);
+        i.looked_up.push(issue.clone());
+        if i.looked_up.len() > MAX_LOOKED_UP {
+            i.looked_up.remove(0);
+        }
+        Ok((&issue).into())
     }
 }
 
@@ -396,6 +449,13 @@ pub async fn jira_set_search(app: tauri::AppHandle, j: JiraState<'_>, jql: Strin
     Ok(jc.status())
 }
 
+/// The card for a Jira link written in a note (read-only; the link must be on the connected site).
+#[tauri::command]
+pub async fn jira_issue(j: JiraState<'_>, url: String) -> Result<JiraCard, String> {
+    let jc = j.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || jc.lookup(&url)).await.map_err(|e| e.to_string())?
+}
+
 /// Opens one of the loaded issues in the browser. Only an address Noteforge built from a loaded issue.
 #[tauri::command]
 pub fn jira_open(j: JiraState, id: String) -> Result<(), String> {
@@ -427,6 +487,16 @@ mod tests {
         assert_eq!(normalize_site(" https://acme.atlassian.net/ ").unwrap(), "https://acme.atlassian.net");
         for bad in ["http://acme.atlassian.net", "", "acme", "https://acme.atlassian.net/path", "https://a@b.com", "https://evil.com:8080", "https://x.com?y=1", "-a.com"] {
             assert!(normalize_site(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn only_links_on_the_connected_site_give_a_key() {
+        let site = "https://acme.atlassian.net";
+        assert_eq!(issue_key_from_url(site, "https://acme.atlassian.net/browse/PAY-12"), Some("PAY-12".into()));
+        assert_eq!(issue_key_from_url(site, " https://acme.atlassian.net/browse/PAY-12?focusedId=1#c "), Some("PAY-12".into()));
+        for bad in ["https://evil.example/browse/PAY-12", "https://acme.atlassian.net.evil.com/browse/PAY-12", "https://acme.atlassian.net/browse/", "https://acme.atlassian.net/browse/PAY", "https://acme.atlassian.net/jira/PAY-12", "https://acme.atlassian.net/browse/PAY-12/../x", "http://acme.atlassian.net/browse/PAY-12"] {
+            assert_eq!(issue_key_from_url(site, bad), None, "{bad}");
         }
     }
 

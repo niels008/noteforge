@@ -1,6 +1,6 @@
 // Notes: the table page and the note editor, which lives in the right-hand panel and can expand.
 
-import type { BookView, LinkRef, TagView, TaskView } from "./api";
+import type { BookView, JiraCard, LinkRef, TagView, TaskView } from "./api";
 import { createEditor, FORMAT_TOOLS, type EditorHooks, type NoteEditor } from "./editor";
 import { icon } from "./icons";
 import { wordCount } from "./editing";
@@ -167,7 +167,10 @@ function openTag(name: string | undefined): void {
 
 const imageCache = new Map<string, string>();
 async function hydrateEmbeds(root: HTMLElement, depth = 0): Promise<void> {
-  for (const el of root.querySelectorAll<HTMLElement>(".embed")) {
+  // The editor hands over the embed element itself; the old preview handed over a container around embeds.
+  const embeds = [...(root.matches(".embed") ? [root] : []), ...root.querySelectorAll<HTMLElement>(".embed")];
+  for (const el of embeds) {
+    if (el.dataset.jira) { await hydrateJira(el); continue; }
     const target = el.dataset.target ?? "";
     try {
       if (/\.(png|jpe?g|gif|webp|svg)$/i.test(target)) {
@@ -186,6 +189,28 @@ async function hydrateEmbeds(root: HTMLElement, depth = 0): Promise<void> {
         el.replaceChildren(h("a", { class: "embed-title wikilink", href: "#", dataset: { target: id } }, note.title), body);
       }
     } catch { el.classList.add("missing"); el.title = "Could not load this embed"; }
+  }
+}
+
+// A Jira address on its own line: the issue's key, title and status, from the connected Jira (read-only). Without a
+// connection, or for an issue that cannot be read, the address stays a plain link.
+const jiraCards = new Map<string, Promise<JiraCard>>();
+async function hydrateJira(el: HTMLElement): Promise<void> {
+  const url = el.dataset.jira ?? "";
+  try {
+    let p = jiraCards.get(url);
+    if (!p) { p = call("jira_issue", { url }); jiraCards.set(url, p); setTimeout(() => jiraCards.delete(url), 120_000); }
+    const c = await p;
+    el.classList.add("jira-card");
+    el.replaceChildren(
+      h("span", { class: "jira-key" }, icon("square-check-big"), c.key),
+      h("span", { class: "jira-title" }, c.title),
+      h("span", { class: "lozenge " + c.status }, c.status_name || c.status),
+      h("button", { class: "jira-open", type: "button", title: "Open in Jira", "aria-label": `Open ${c.key} in Jira`, onclick: (e) => { e.preventDefault(); e.stopPropagation(); void call("jira_open", { id: "j:" + c.key }); } }, icon("external-link")));
+  } catch (e) {
+    jiraCards.delete(url);
+    el.classList.add("jira-plain");
+    el.title = String(e);
   }
 }
 

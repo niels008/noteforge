@@ -10,7 +10,8 @@ import { indentUnit, syntaxTree } from "@codemirror/language";
 import { EditorState, StateField, type Extension, type Range } from "@codemirror/state";
 import { Decoration, type DecorationSet, drawSelection, dropCursor, EditorView, keymap, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
 import type { LinkRef } from "./api";
-import { removeEmbed, findEmbeds } from "./embeds";
+import { blockHandle } from "./blockhandle";
+import { removeEmbed, findEmbeds, jiraLinkInLine } from "./embeds";
 import { continueList, indentLines, toggleLinePrefix, toggleWrap, type TextEdit } from "./editing";
 import { render as renderMarkdown } from "./markdown";
 
@@ -113,6 +114,20 @@ class EmbedWidget extends WidgetType {
     return el;
   }
   override ignoreEvent(): boolean { return true; }
+}
+
+/** A line with only a Jira issue address, shown as the issue (key, title, status) until you click into the line. */
+class JiraWidget extends WidgetType {
+  constructor(readonly url: string, readonly hooks: EditorHooks) { super(); }
+  override eq(o: JiraWidget): boolean { return o.url === this.url; }
+  override toDOM(): HTMLElement {
+    const el = document.createElement("span");
+    el.className = "embed jira-embed markdown"; el.dataset.jira = this.url;
+    el.textContent = this.url;
+    this.hooks.hydrate(el);
+    return el;
+  }
+  override ignoreEvent(): boolean { return false; }
 }
 
 /** A table or code block drawn with the same renderer as the old preview, shown until you click into it. */
@@ -248,6 +263,10 @@ function livePreview(hooks: EditorHooks): Extension {
         for (let p = from; p <= to;) {
           const l = lineOf(p);
           const inCode = (a: number) => code.some(([s, e]) => a >= s && a < e);
+          if (l.text.includes("atlassian.net/browse/") && !inCode(l.from)) {
+            const j = jiraLinkInLine(l.text);
+            if (j && !touches(state, l.from, l.to)) { out.push(Decoration.replace({ widget: new JiraWidget(j.url, hooks) }).range(l.from + j.from, l.from + j.to)); p = l.to + 1; continue; }
+          }
           if (l.text.includes("[[") || l.text.includes("#")) {
             for (const m of l.text.matchAll(WIKI)) {
               const a = l.from + (m.index ?? 0), b = a + m[0].length;
@@ -352,7 +371,7 @@ export function createEditor(parent: HTMLElement, hooks: EditorHooks): NoteEdito
     history(), drawSelection(), dropCursor(), EditorView.lineWrapping,
     indentUnit.of("  "),
     markdown({ base: markdownLanguage }),
-    blocks, livePreview(hooks), noteLinks(hooks),
+    blocks, livePreview(hooks), noteLinks(hooks), ...(readOnly ? [] : [blockHandle()]),
     keymap.of([
       { key: "Enter", run: (v) => { const s = v.state.selection.main; return s.empty && applyEdit(v, continueList(v.state.doc.toString(), s.from)); } },
       { key: "Tab", run: (v) => { const s = v.state.selection.main; return applyEdit(v, indentLines(v.state.doc.toString(), s.from, s.to, false)); }, shift: (v) => { const s = v.state.selection.main; return applyEdit(v, indentLines(v.state.doc.toString(), s.from, s.to, true)); } },

@@ -42,3 +42,13 @@ export function removeEmbed(text: string, target: string, nth: number): { value:
   }
   return { value: text.slice(0, start) + text.slice(end), caret: start };
 }
+
+const JIRA_LINE = /^(\s*)(https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)*\.atlassian\.net\/browse\/[A-Za-z][A-Za-z0-9_]*-\d+(?:[?#]\S*)?)\s*$/i;
+
+/** A line that holds nothing but a Jira issue address is shown as an issue card (like a Notion embed). Returns where the address sits in the line. */
+export function jiraLinkInLine(line: string): { from: number; to: number; url: string } | null {
+  const m = JIRA_LINE.exec(line);
+  if (!m) return null;
+  const from = (m[1] ?? "").length;
+  return { from, to: from + (m[2] ?? "").length, url: m[2] ?? "" };
+}

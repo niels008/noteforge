@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { continueList, indentLines, toggleLinePrefix, toggleWrap, wordCount } from "./editing";
+import { continueList, indentLines, moveLines, toggleLinePrefix, toggleWrap, wordCount } from "./editing";
 
 describe("continueList", () => {
   it("starts the next bullet", () => {
@@ -60,5 +60,27 @@ describe("toggleLinePrefix", () => {
   it("replaces another marker and keeps indentation", () => {
     expect(toggleLinePrefix("  1. item", 4, 4, "- [ ] ").value).toBe("  - [ ] item");
     expect(toggleLinePrefix("# Title", 0, 0, "## ").value).toBe("## Title");
+  });
+});
+
+describe("moveLines", () => {
+  it("moves a block up and down", () => {
+    expect(moveLines("a\nb\nc\nd", 2, 3, 0)?.value).toBe("c\nd\na\nb");
+    expect(moveLines("a\nb\nc\nd", 0, 1, 4)?.value).toBe("c\nd\na\nb");
+    expect(moveLines("a\nb\nc", 0, 0, 2)?.value).toBe("b\na\nc");
+  });
+  it("selects what moved and ignores a move onto itself", () => {
+    const r = moveLines("a\nb\nc", 2, 2, 0)!;
+    expect(r.value.slice(r.start, r.end)).toBe("c");
+    expect(moveLines("a\nb\nc", 1, 1, 1)).toBeNull();
+    expect(moveLines("a\nb\nc", 1, 1, 2)).toBeNull();
+  });
+});
+
+describe("toggleLinePrefix force", () => {
+  it("sets the prefix even when the line already has it, and \"\" makes plain text", () => {
+    expect(toggleLinePrefix("## T", 0, 0, "## ", true).value).toBe("## T");
+    expect(toggleLinePrefix("## T", 0, 0, "", true).value).toBe("T");
+    expect(toggleLinePrefix("- [ ] x", 0, 0, "", true).value).toBe("x");
   });
 });
