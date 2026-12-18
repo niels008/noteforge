@@ -95,7 +95,11 @@ function renderPage() {
   const top = page.scrollTop;
   unmountReact(REACT_PAGES.has(r.page) ? (r.page === "scope" ? `scope:${r.kind}:${r.id}` : r.page) : undefined);
   page.className = `card page-${r.page}`;
-  page.replaceChildren(...flatNodes(nodes));
+  // The same React view is not taken out and put back: that would reset the scroll position inside it
+  // (the calendar's time grid jumped to the top whenever an event was opened).
+  const next = flatNodes(nodes);
+  const same = next.length === page.childNodes.length && next.every((n, i) => page.childNodes[i] === n);
+  if (!same) page.replaceChildren(...next);
   page.scrollTop = top;
 }
 
