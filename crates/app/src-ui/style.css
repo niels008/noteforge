@@ -845,3 +845,8 @@ body.widget #widget-root { width: 100%; }
 .ask-dock:empty { display: none; }
 .transcript-dock { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .transcript-dock[hidden], .note-panes[hidden] { display: none; }
+
+/* Trash can: the lid swings open around its left edge while something is dropped in */
+.trash-can { width: 1em; height: 1em; overflow: visible; }
+.trash-lid { transform-box: view-box; transform-origin: 4px 6px; transition: transform var(--t-med, 180ms) var(--ease, ease-out); }
+.nav-row.lid-open .trash-lid { transform: translate(-1px, -2px) rotate(-32deg); }

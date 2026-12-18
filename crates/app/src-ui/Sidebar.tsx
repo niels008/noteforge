@@ -29,6 +29,14 @@ interface NavRowProps {
   id?: string; icon?: string; dot?: string; label: string; count?: number | null; route?: Route; onClick?: () => void; actions?: RowAction[]; depth?: number; active?: boolean;
 }
 
+/** The trash can with a lid that can swing open (class "lid-open" on the row): used while a note or task is dropped in. */
+const TrashCan = () => (
+  <svg className="trash-can" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /><path d="M10 11v6M14 11v6" />
+    <g className="trash-lid"><path d="M3 6h18" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></g>
+  </svg>
+);
+
 function NavRow({ id, icon, dot, label, count, route, onClick, actions = [], depth = 0, active }: NavRowProps) {
   const on = active ?? (route !== undefined && isRoute(route));
   const open = onClick ?? (() => { if (route) go(route); });
@@ -37,7 +45,7 @@ function NavRow({ id, icon, dot, label, count, route, onClick, actions = [], dep
       onClick={open} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) open(); }}>
       {dot !== undefined
         ? <span className="nav-dot" style={{ "--c": dot || "#8a8a8e" } as React.CSSProperties} />
-        : <span className="nav-ico">{icon && <Icon name={icon} />}</span>}
+        : <span className="nav-ico">{id === "nav-trash" ? <TrashCan /> : icon && <Icon name={icon} />}</span>}
       <span className="nav-label">{label}</span>
       {count ? <span key={count} className="nav-count">{count}</span> : null}
       {actions.length > 0 && (

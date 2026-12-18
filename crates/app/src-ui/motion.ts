@@ -28,6 +28,7 @@ export async function flyToTrash(id: string): Promise<void> {
   if (!el || !bin) return;
   const a = el.getBoundingClientRect(), b = bin.getBoundingClientRect();
   const dx = b.left + 20 - (a.left + a.width / 2), dy = b.top + b.height / 2 - (a.top + a.height / 2);
+  bin.classList.add("lid-open"); // the lid swings open while the file flies over
   el.style.zIndex = "40";
   el.style.pointerEvents = "none";
   await el.animate(
@@ -35,6 +36,7 @@ export async function flyToTrash(id: string): Promise<void> {
     { duration: 380, easing: "cubic-bezier(.5, 0, .75, .4)", fill: "forwards" },
   ).finished.catch(() => {});
   bin.classList.remove("bump"); void bin.offsetWidth; bin.classList.add("bump");
+  window.setTimeout(() => bin.classList.remove("lid-open"), 260); // the file is in: the lid closes
 }
 
 const CONFETTI = ["#3fb870", "#f5c542", "#4c9aff", "#ff6b81", "#b48cff", "#ff9f43"];
