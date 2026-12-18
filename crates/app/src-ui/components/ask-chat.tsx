@@ -27,8 +27,8 @@ function Answer({ text, sources, onOpen }: { text: string; sources: AskSource[];
   );
 }
 
-/** `noteId` limits the answers to that one note (a meeting); without it the chat looks through all notes. */
-export function AskChat({ noteId = null, examples, placeholder, onOpen, initial, home = false }: { noteId?: string | null; examples: string[]; placeholder: string; onOpen?: () => void; initial?: string; home?: boolean }) {
+/** The chat's state and actions, shared by the compact chat and the full-page agent view. */
+function useAskChat(noteId: string | null, initial?: string) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [input, setInput] = useState("");
   const [live, setLive] = useState<{ phase: string; answer: string; sources: AskSource[] } | null>(null);
@@ -68,6 +68,13 @@ export function AskChat({ noteId = null, examples, placeholder, onOpen, initial,
 
   const started = useRef(false);
   useEffect(() => { if (initial && !started.current) { started.current = true; void send(initial); } }); // eslint-disable-line react-hooks/exhaustive-deps
+  const retry = () => { const last = [...turns].reverse().find((t) => t.role === "user"); if (last) { const base = turns.slice(0, turns.lastIndexOf(last)); setTurns(base); void send(last.text, base); } };
+  return { turns, setTurns, input, setInput, live, ready, cloud, end, busy, send, retry };
+}
+
+/** `noteId` limits the answers to that one note (a meeting); without it the chat looks through all notes. */
+export function AskChat({ noteId = null, examples, placeholder, onOpen, initial, home = false }: { noteId?: string | null; examples: string[]; placeholder: string; onOpen?: () => void; initial?: string; home?: boolean }) {
+  const { turns, setTurns, input, setInput, live, ready, cloud, end, busy, send, retry } = useAskChat(noteId, initial);
 
   // The start screen: a greeting, one large rounded field, and recipes (ready-made questions) below it.
   if (home && turns.length === 0 && !busy) {
@@ -132,10 +139,111 @@ export function AskChat({ noteId = null, examples, placeholder, onOpen, initial,
       </form>
       {turns.length > 0 && (
         <div className="flex gap-2">
-          <Button disabled={busy} onClick={() => { const last = [...turns].reverse().find((t) => t.role === "user"); if (last) { const base = turns.slice(0, turns.lastIndexOf(last)); setTurns(base); void send(last.text, base); } }}>Try again</Button>
+          <Button disabled={busy} onClick={retry}>Try again</Button>
           <Button disabled={busy} onClick={() => setTurns([])}>New chat</Button>
         </div>
       )}
+    </div>
+  );
+}
+
+// ---- the full-page "agent" view --------------------------------------------------------------------------------------------
+// A centred conversation: a greeting and starter cards when empty, then your messages on the right and the answers on the left
+// with their sources and actions, and one large composer that stays at the bottom.
+
+const STARTERS = [["file-text", "What did we decide in the last meeting?"], ["square-check-big", "What are my open action items?"], ["lightbulb", "Summarize what I wrote about the payroll migration."]] as const;
+
+function Avatar({ cloud }: { cloud: boolean }) {
+  return <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground" title={cloud ? "Claude" : "On this computer"}><Icon name="sparkles" className="size-4" /></span>;
+}
+
+export function AgentChat({ examples = STARTERS.map((s) => s[1]) as string[] }: { examples?: string[] }) {
+  const { turns, setTurns, input, setInput, live, ready, cloud, end, busy, send, retry } = useAskChat(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { const el = box.current; if (el) { el.style.height = "auto"; el.style.height = Math.min(el.scrollHeight, 200) + "px"; } }, [input]);
+  const empty = turns.length === 0 && !busy;
+  const name = cloud ? "Claude" : "Noteforge";
+  const lastAnswer = turns.length - 1;
+  const copy = (text: string) => void navigator.clipboard.writeText(text).then(() => toast("Copied"));
+  const open = (id: string) => { if (id === "@tasks") go({ page: "tasks" }); else { go({ page: "notes" }); openItem("note", id); } };
+
+  return (
+    <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col">
+      <div className="flex flex-1 flex-col gap-6 pb-6 pt-2">
+        {empty && (
+          <div className="my-auto flex flex-col items-center gap-6 py-10 text-center">
+            <span className="grid size-12 place-items-center rounded-2xl bg-primary text-primary-foreground"><Icon name="sparkles" className="size-6" /></span>
+            <div>
+              <h1 className="text-3xl font-semibold tracking-tight">What do you want to know?</h1>
+              <p className="mt-2 text-muted-foreground">Ask about your notes, meetings and tasks. {cloud ? "Claude answers, using only the passages found for your question." : "Answers are written on this computer."}</p>
+            </div>
+            <div className="grid w-full gap-2 sm:grid-cols-3">
+              {STARTERS.map(([icon, q]) => (
+                <Button key={q} className="h-auto flex-col items-start gap-2 whitespace-normal p-3 text-left font-normal" disabled={ready === false && !cloud} onClick={() => void send(q)}>
+                  <Icon name={icon} className="size-4 text-muted-foreground" /><span>{q}</span>
+                </Button>
+              ))}
+            </div>
+            {ready === false && !cloud && (
+              <Card className="flex w-full flex-wrap items-center justify-center gap-3 p-3 text-sm">
+                <span>Ask needs the summary model once. Download it, then it works offline.</span>
+                <Button variant="default" onClick={() => go({ page: "meetings" })}>Open Meetings &gt; Models</Button>
+              </Card>
+            )}
+          </div>
+        )}
+
+        {turns.map((t, i) => t.role === "user" ? (
+          <div key={i} className="max-w-[85%] self-end rounded-2xl bg-muted px-4 py-2.5 text-[15px] whitespace-pre-wrap">{t.text}</div>
+        ) : (
+          <div key={i} className="flex gap-3">
+            <Avatar cloud={cloud} />
+            <div className="flex min-w-0 grow flex-col gap-2">
+              <div className="text-sm font-medium">{name}</div>
+              {t.error ? <div role="alert" className="text-destructive">{t.error}</div> : <div className="text-[15px] leading-relaxed"><Answer text={t.text} sources={t.sources ?? []} /></div>}
+              {!t.error && t.sources && t.sources.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground"><Icon name="book-open" className="size-3.5" />Sources
+                  {t.sources.map((s) => <Chip key={s.n} onClick={() => open(s.id)}>{s.n} · {s.title}</Chip>)}
+                </div>
+              )}
+              <div className="flex gap-1">
+                {!t.error && <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs text-muted-foreground" onClick={() => copy(t.text)}><Icon name="copy" className="size-3.5" />Copy</Button>}
+                {i === lastAnswer && <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs text-muted-foreground" disabled={busy} onClick={retry}><Icon name="refresh-cw" className="size-3.5" />Try again</Button>}
+              </div>
+            </div>
+          </div>
+        ))}
+
+        {live && (
+          <div className="flex gap-3" role="status">
+            <Avatar cloud={cloud} />
+            <div className="flex min-w-0 grow flex-col gap-2">
+              <div className="text-sm font-medium">{name}</div>
+              {live.sources.length > 0 && <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground"><Icon name="book-open" className="size-3.5" />Reading {live.sources.map((s) => <Chip key={s.n} onClick={() => open(s.id)}>{s.title}</Chip>)}</div>}
+              {live.answer
+                ? <div className="text-[15px] leading-relaxed"><Answer text={live.answer} sources={live.sources} /></div>
+                : <span className="flex items-center gap-2 text-sm text-muted-foreground"><span className="size-2 animate-pulse rounded-full bg-primary" />{live.phase === "thinking" ? (cloud ? "Searching your notes…" : "Searching your notes… (the first question loads the model, which takes a moment)") : "Writing…"}</span>}
+            </div>
+          </div>
+        )}
+        <div ref={end} />
+      </div>
+
+      <div className="sticky bottom-0 -mx-2 bg-card px-2 pb-1 pt-2">
+        <form className="flex items-end gap-2 rounded-3xl border border-border bg-muted/50 p-2 pl-4 shadow-xs focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30"
+          onSubmit={(e) => { e.preventDefault(); void send(input); }}>
+          <textarea ref={box} aria-label="Ask your notes" rows={1} maxLength={2000} autoFocus disabled={busy}
+            className="max-h-[200px] min-h-9 grow resize-none self-center border-0 bg-transparent py-1.5 text-[15px] text-foreground outline-none focus-visible:outline-none placeholder:text-muted-foreground"
+            placeholder={turns.length > 0 ? "Reply, or tell it what was wrong…" : "Ask about your notes…"} value={input} onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(input); } }} />
+          {turns.length > 0 && <Button variant="ghost" size="icon" type="button" className="size-9 rounded-full text-muted-foreground" aria-label="New chat" title="New chat" disabled={busy} onClick={() => setTurns([])}><Icon name="square-pen" className="size-4" /></Button>}
+          <Button variant="default" type="submit" size="icon" className="size-9 rounded-full" aria-label="Ask" disabled={busy || !input.trim() || (ready === false && !cloud)}><Icon name="arrow-up" className="size-4" /></Button>
+        </form>
+        <div className="mt-1.5 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
+          <Icon name={cloud ? "sparkles" : "lock-keyhole"} className="size-3" />
+          {cloud ? "Claude answers: your question and the matching passages (personal details masked) go to Anthropic." : "Answered on this computer. The chat is not saved."}
+        </div>
+      </div>
     </div>
   );
 }

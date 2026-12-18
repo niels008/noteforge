@@ -1,16 +1,9 @@
-// Ask: talk to your notes. The question and the matching passages of your notes go to the language model on
-// this computer (the one that writes meeting summaries); nothing leaves it, and the chat is not saved.
+// Ask: talk to your notes, laid out like an assistant: a greeting and starter cards, then the conversation with one composer at the
+// bottom. The question and the matching passages go to the language model on this computer (or to Claude if you turned that on in
+// Settings); the chat is not saved.
 
-import { PageHeader } from "./components/ui/page-header";
-import { AskChat } from "./components/ask-chat";
-
-const EXAMPLES = ["What did we decide in the last meeting?", "What are my open action items?", "Summarize what I wrote about the payroll migration."];
+import { AgentChat } from "./components/ask-chat";
 
 export function AskPage() {
-  return (
-    <>
-      <PageHeader title="Ask" sub="Talk to your notes. Answered on this computer unless you turned on Claude in Settings; the chat is not saved." />
-      <AskChat examples={EXAMPLES} placeholder="Ask about your notes…  (Enter to send, Shift+Enter for a new line)" />
-    </>
-  );
+  return <AgentChat />;
 }

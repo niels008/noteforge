@@ -6,6 +6,11 @@ When a feature is added, add a scenario to `scripts/whats-new/record.py`, record
 
 ## 2026-12-18
 
+### Ask looks like an assistant
+A greeting and starter cards, then a conversation: your messages on the right, answers on the left with their sources, **Copy** and **Try again**, and one large composer that stays at the bottom. You can reply or correct it at any time.
+
+![Ask as an assistant](ask-agent.gif)
+
 ### A new look: islands, icon strip and status bar
 Sidebar, page and side panel are now separate rounded panels on a deeper frame, like a modern IDE. A narrow icon strip at the left jumps between pages, the top bar has a vault chip, and a status bar shows where you are (page > folder > note), your vault, counts and where Ask answers. The dark theme has a blue selection; the light theme follows the same layout.
 
