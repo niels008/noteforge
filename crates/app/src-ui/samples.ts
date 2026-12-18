@@ -1,0 +1,51 @@
+// Made-up meeting notes (fictional people and a fictional product) so the Product tab can be tried without real recordings.
+// Same layout as a recorded meeting, tagged "sample" so they are easy to find and delete.
+
+import { call } from "./ui";
+
+interface Sample { title: string; summary: string; lines: string[] }
+
+const SAMPLES: Sample[] = [
+  { title: "Sample: Customer call – Harbor Logistics",
+    summary: "Harbor Logistics likes the planner but is blocked on exports and approvals.",
+    lines: [
+      "Me: Thanks for joining. How has the first month with the planner been?",
+      "Them: Good overall, but we have to copy every schedule into a spreadsheet by hand. We really need an export to Excel.",
+      "Them: Also our managers want to approve shift swaps in the mobile app, right now they have to log in on a laptop.",
+      "Me: Understood, export and mobile approvals. Anything else?",
+      "Them: Notifications are too noisy. We would like to turn off the daily digest per team.",
+      "Me: I will pass that on and come back next week." ] },
+  { title: "Sample: Support sync – recurring complaints",
+    summary: "Support sees the same three themes in tickets: slow reports, missing audit trail, confusing roles.",
+    lines: [
+      "Them: Three customers this week said the monthly report takes minutes to load. They find it unusable above 500 employees.",
+      "Me: Is that the same report as last month?",
+      "Them: Yes. Another thing: people ask who changed a rota entry. There is no audit trail in the UI, only in the logs.",
+      "Them: And the role names are confusing. Customers do not understand the difference between manager and planner.",
+      "Me: Decision: we investigate the report speed first, and I will draft a story for an audit trail view." ] },
+  { title: "Sample: Sales feedback – lost deal",
+    summary: "A prospect chose a competitor because of single sign-on and a public API.",
+    lines: [
+      "Them: We lost the Delta Retail deal. They said they could not go live without single sign-on with their own identity provider.",
+      "Them: They also wanted a public API to push hours to their finance system. A competitor offers both.",
+      "Me: How big is that segment?",
+      "Them: Most mid-size retail prospects ask for SSO. I would say it is raised in almost every second call.",
+      "Me: Action item: Sam writes up SSO and API requests for the roadmap review." ] },
+];
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+export function sampleBody(s: Sample): string {
+  const lines = s.lines.map((l, i) => `**${pad(Math.floor((i * 40) / 60))}:${pad((i * 40) % 60)}** ${l}`).join("\n\n");
+  return `> Recorded sample · ${s.lines.length} min · made-up example for trying Noteforge\n\n## Summary\n${s.summary}\n\n## Transcript\n\n${lines}\n`;
+}
+
+/** Creates the sample notes; returns how many. */
+export async function addSampleMeetings(): Promise<number> {
+  for (const s of SAMPLES) {
+    const n = await call("create_note", { book: null, tag: null, status: null });
+    await call("update_note", { id: n.id, title: s.title, body: sampleBody(s), pinned: false });
+    await call("set_note_tags", { id: n.id, tags: ["sample"] });
+  }
+  return SAMPLES.length;
+}

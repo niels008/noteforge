@@ -17,6 +17,8 @@ import { PageHeader } from "./components/ui/page-header";
 import { Select } from "./components/ui/select";
 import { Alert } from "./components/ui/alert";
 import { AskChat } from "./components/ask-chat";
+import { addSampleMeetings } from "./samples";
+import { reload } from "./store";
 
 /** The idea as text for a Jira story or an email; copied to the clipboard on request. */
 export function ideaText(i: PoIdea): string {
@@ -95,6 +97,7 @@ export function ProductPage() {
         <Select aria-label="Which meetings" className="w-40" value={days} disabled={running} onChange={(e) => setDays(e.target.value)}>
           <option value="7">Last 7 days</option><option value="14">Last 14 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option>
         </Select>
+        <Button variant="secondary" disabled={running} title="Adds three made-up meeting notes tagged “sample” so you can try this page" onClick={() => void addSampleMeetings().then(async (n) => { await reload(); toast(`${n} sample meetings added (tag: sample)`); }).catch((e) => toast(String(e), true))}>Add sample meetings</Button>
         {running ? <Button onClick={() => void call("po_cancel")}>Stop</Button> : <Button variant="default" disabled={ready === false} onClick={() => void start()}><Icon name="lightbulb" /> Find ideas</Button>}
       </PageHeader>
       <AskChat home examples={RECIPES} placeholder="What are customers asking for?" />
