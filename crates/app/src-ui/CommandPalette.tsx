@@ -5,7 +5,7 @@ import { togglePane } from "./resize";
 import { lockApp } from "./lock";
 import { Fragment, useEffect, useRef, useState } from "react";
 import type { NoteSummary } from "./bindings/NoteSummary";
-import { openSettings, searchSettings } from "./settingsIndex";
+import { openSettings, SECTION_TITLES, searchSettings } from "./settingsIndex";
 import { Icon } from "./components/ui/icon";
 import { go, nav, openItem } from "./nav";
 import { createNote, emptyTrash } from "./notes";
@@ -91,7 +91,7 @@ function groups(q: string, textHits: NoteSummary[], setTheme: (id: "ui" | "ui-da
     ...S.side.books.map((b) => goTo("Folder", b.name, { page: "scope", kind: "book", id: b.id })),
     ...S.side.tags.map((t) => goTo("Tag", t.name, { page: "scope", kind: "tag", id: t.id })),
   ];
-  const settings: Entry[] = searchSettings(q).map((r) => ({ kind: "Setting", label: r.label, run: () => openSettings(r.section) }));
+  const settings: Entry[] = searchSettings(q).map((r) => ({ kind: "Setting", label: r.label, sub: `Settings › ${SECTION_TITLES[r.section] ?? r.section} · ${r.desc}`, run: () => openSettings(r.section) }));
   return [
     ["Pages", rank(pages, q, MAXES["Pages"])],
     ["Settings", settings.slice(0, MAXES["Settings"])],

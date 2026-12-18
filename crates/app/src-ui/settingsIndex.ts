@@ -9,46 +9,46 @@ export const SECTION_TITLES: Record<string, string> = {
   sync: "Sync between computers", mcp: "AI assistants", examples: "Tasks and events", shortcuts: "Shortcuts",
 };
 
-export interface SettingEntry { section: string; label: string; words: string }
+export interface SettingEntry { section: string; label: string; desc: string; words: string }
 /** One line per thing that can be searched: the section itself and its individual settings. */
 export const SETTINGS: SettingEntry[] = [
-  { section: "appearance", label: "Appearance", words: "theme colour color look" },
-  { section: "appearance", label: "Light theme", words: "white bright day" },
-  { section: "appearance", label: "Dark theme", words: "night black" },
-  { section: "appearance", label: "Interface size", words: "zoom text bigger smaller scale font" },
-  { section: "appearance", label: "Reduce animations", words: "motion movement accessibility" },
-  { section: "vault", label: "Your vault", words: "notes folder obsidian markdown path location files" },
-  { section: "vault", label: "Reload from disk", words: "rescan refresh vault" },
-  { section: "google", label: "Google Calendar", words: "gcal events calendar connect sign in" },
-  { section: "jira", label: "Jira", words: "issues tickets atlassian connect site token jql" },
-  { section: "claude", label: "Ask with Claude", words: "anthropic api key claude code sign in account model ai assistant answers" },
-  { section: "claude", label: "Claude model", words: "sonnet opus haiku" },
-  { section: "permissions", label: "Permissions", words: "microphone camera screen recording notifications access privacy" },
-  { section: "sync", label: "Sync between computers", words: "devices backup share cloud" },
-  { section: "mcp", label: "AI assistants (MCP)", words: "mcp server token claude connect allow changes audit log" },
-  { section: "mcp", label: "Access token", words: "mcp password key" },
-  { section: "examples", label: "Example data", words: "sample demo tasks events tutorial" },
-  { section: "examples", label: "Stored on this computer", words: "database encryption filevault bitlocker storage" },
-  { section: "shortcuts", label: "Shortcuts", words: "keyboard keys hotkeys keybindings" },
+  { section: "appearance", label: "Appearance", desc: "Choose the light or dark theme", words: "theme colour color look" },
+  { section: "appearance", label: "Light theme", desc: "Clean and neutral, white cards", words: "white bright day" },
+  { section: "appearance", label: "Dark theme", desc: "The same look, in the dark", words: "night black" },
+  { section: "appearance", label: "Interface size", desc: "Make everything smaller or larger", words: "zoom text bigger smaller scale font" },
+  { section: "appearance", label: "Reduce animations", desc: "Turn off small movements in menus and pages", words: "motion movement accessibility" },
+  { section: "vault", label: "Your vault", desc: "The folder where your notes live as Markdown files", words: "notes folder obsidian markdown path location files" },
+  { section: "vault", label: "Reload from disk", desc: "Pick up notes changed outside Noteforge", words: "rescan refresh vault" },
+  { section: "google", label: "Google Calendar", desc: "Show your Google events next to your tasks", words: "gcal events calendar connect sign in" },
+  { section: "jira", label: "Jira", desc: "Show Jira issues assigned to you as tasks", words: "issues tickets atlassian connect site token jql" },
+  { section: "claude", label: "Ask with Claude", desc: "Let Claude answer Ask and the assistant", words: "anthropic api key claude code sign in account model ai assistant answers" },
+  { section: "claude", label: "Claude model", desc: "Which Claude model answers", words: "sonnet opus haiku" },
+  { section: "permissions", label: "Permissions", desc: "Microphone, screen recording and notifications", words: "microphone camera screen recording notifications access privacy" },
+  { section: "sync", label: "Sync between computers", desc: "Keep your notes in step on more than one computer", words: "devices backup share cloud" },
+  { section: "mcp", label: "AI assistants (MCP)", desc: "Let an assistant such as Claude read or change your notes", words: "mcp server token claude connect allow changes audit log" },
+  { section: "mcp", label: "Access token", desc: "The password an assistant needs to connect", words: "mcp password key" },
+  { section: "examples", label: "Example data", desc: "Add or remove sample tasks, events and notes", words: "sample demo tasks events tutorial" },
+  { section: "examples", label: "Stored on this computer", desc: "Where your data is kept, and about encryption", words: "database encryption filevault bitlocker storage" },
+  { section: "shortcuts", label: "Shortcuts", desc: "All keyboard shortcuts", words: "keyboard keys hotkeys keybindings" },
 ];
 
 /** Keyboard shortcuts, shown on the Settings page and findable by what they do. */
 export const SHORTCUTS: [string, string][] = [["⌘K / Ctrl+K", "Search or create anything"], ["⌘N / Ctrl+N", "New task"], ["⇧⌘N / Ctrl+Shift+N", "New note"], ["⌘F / Ctrl+F", "Search notes"], ["⌘S / Ctrl+S", "Save now"], ["⌘L / Ctrl+L", "Lock Noteforge"], ["⌘J / Ctrl+J", "Assistant"], ["⌘B / ⌘I", "Bold / italic"], ["⌘Z / ⇧⌘Z", "Undo / redo"], ["⌘[ and ⌘]", "Back and forward"], ["⌘, / Ctrl+,", "Settings"], ["D W M 4 5", "Calendar: day, week, month, 4 days, work week"], ["T  J  K", "Calendar: today, next, previous"], ["C", "Calendar: new event"], ["Esc", "Close the side panel"]];
 
-const entries = (): { section: string; label: string; text: string }[] => [
-  ...SETTINGS.map((s) => ({ section: s.section, label: s.label, text: `${s.label} ${s.words}` })),
-  ...SHORTCUTS.map(([k, t]) => ({ section: "shortcuts", label: `Shortcut: ${t} (${k.split(" / ")[0]})`, text: `${t} ${k} shortcut` })),
+const entries = (): { section: string; label: string; desc: string; text: string }[] => [
+  ...SETTINGS.map((s) => ({ section: s.section, label: s.label, desc: s.desc, text: `${s.label} ${s.desc} ${s.words}` })),
+  ...SHORTCUTS.map(([k, t]) => ({ section: "shortcuts", label: t, desc: `Shortcut ${k}`, text: `${t} ${k} shortcut` })),
 ];
 
 /** Every setting that matches the typed words (all words must appear somewhere in it), best first. */
-export function searchSettings(query: string): { section: string; label: string }[] {
+export function searchSettings(query: string): { section: string; label: string; desc: string }[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return [];
   return entries()
     .map((e) => ({ e, ok: words.every((w) => e.text.toLowerCase().includes(w)), s: fuzzy(query, e.label) }))
     .filter((x) => x.ok)
     .sort((a, b) => b.s - a.s)
-    .map((x) => ({ section: x.e.section, label: x.e.label }));
+    .map((x) => ({ section: x.e.section, label: x.e.label, desc: x.e.desc }));
 }
 
 /** The sections to show for a query on the Settings page; null means "no query, show everything". */

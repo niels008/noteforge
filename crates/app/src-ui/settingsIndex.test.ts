@@ -6,7 +6,7 @@ describe("settings search", () => {
   it("finds a setting by the words people use, and says which section it is in", () => {
     expect(searchSettings("zoom")[0]).toMatchObject({ section: "appearance", label: "Interface size" });
     expect(searchSettings("anthropic key").some((r) => r.section === "claude")).toBe(true);
-    expect(searchSettings("lock")[0]?.label).toContain("Lock Noteforge");
+    expect(searchSettings("lock")[0]?.label).toBe("Lock Noteforge");
   });
   it("needs every word, and finds nothing for nonsense", () => {
     expect(searchSettings("zoom jira")).toEqual([]);
@@ -17,6 +17,7 @@ describe("settings search", () => {
     expect(visibleSections("")).toBeNull();
     expect([...(visibleSections("jira") ?? [])]).toEqual(["jira"]);
   });
+  it("gives every result a description to read under its title", () => { for (const r of searchSettings("e")) expect(r.desc.length).toBeGreaterThan(3); });
   it("only points at sections that exist", () => { for (const s of SETTINGS) expect(SECTION_TITLES[s.section]).toBeDefined(); });
 });
 
