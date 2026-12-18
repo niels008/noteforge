@@ -10,6 +10,9 @@ import { Button, LinkButton } from "./components/ui/button";
 import { Input } from "./components/ui/input";
 import { SettingRow } from "./components/ui/card";
 import { Switch } from "./components/ui/switch";
+import { Checkbox } from "./components/ui/checkbox";
+import { Label } from "./components/ui/label";
+import { Alert } from "./components/ui/alert";
 
 export function GoogleCard() {
   const [st, setSt] = useState<GcalStatus | null>(null);
@@ -47,9 +50,9 @@ export function GoogleCard() {
             <fieldset key={acc} className="flex flex-col gap-1">
               <legend className="text-sm font-medium">{acc || "Other"}</legend>
               {st.mac_calendars.filter((c) => c.account === acc).map((c) => (
-                <label key={c.id} className="flex items-center gap-2 text-sm">
-                  <input type="checkbox" checked={c.selected} disabled={busy} onChange={(e) => void pick(c.id, e.target.checked)} /> {c.title}
-                </label>
+                <Label key={c.id} className="flex items-center gap-2 text-sm">
+                  <Checkbox checked={c.selected} disabled={busy} onCheckedChange={(on) => void pick(c.id, on)} /> {c.title}
+                </Label>
               ))}
             </fieldset>
           ))}
@@ -102,7 +105,7 @@ export function GoogleCard() {
             : <><Button variant="default" disabled={busy || st.connecting} onClick={() => void run(() => call("gcal_connect"))}>Connect</Button><Button disabled={busy || st.connecting} onClick={() => void run(() => call("gcal_disconnect"))}>Remove client</Button></>}
         </SettingRow>
       )}
-      {st.error && <div role="alert" className="text-sm text-red-700">{st.error}</div>}
+      {st.error && <Alert variant="destructive">{st.error}</Alert>}
       <SettingRow icon="mic" title="Offer to record when a Meet event starts" text="A small card asks “Record this meeting?” when an event with a Meet link begins.">
         <Switch aria-label="Prompt when a Meet event starts" checked={st.prompt_event} disabled={busy} onCheckedChange={(on) => void run(() => call("gcal_set_prompts", { onEvent: on, onMic: st.prompt_mic }))} />
       </SettingRow>

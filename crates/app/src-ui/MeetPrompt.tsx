@@ -7,6 +7,7 @@ import { call, toast } from "./ui";
 import { go } from "./nav";
 import { Button } from "./components/ui/button";
 import { Icon } from "./components/ui/icon";
+import { Card } from "./components/ui/card";
 
 const nowLabel = () => new Date().toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
@@ -33,7 +34,7 @@ export function MeetPromptHost() {
   const isEvent = p.kind === "event";
   const close = () => { setP(null); void call("meet_prompt_dismiss").catch(() => {}); };
   return (
-    <div role="alertdialog" aria-labelledby="mp-title" className="fixed bottom-4 right-4 z-50 flex w-80 flex-col gap-2 rounded-xl border border-border bg-background p-4 shadow-lg">
+    <Card role="alertdialog" aria-labelledby="mp-title" className="fixed right-4 bottom-4 z-50 flex w-80 flex-col gap-2 p-4 shadow-lg">
       <div className="flex items-center gap-2"><Icon name="mic" className="size-5" /><b id="mp-title">Record this meeting?</b></div>
       <div className="text-sm text-muted-foreground">
         {isEvent ? <>“{p.title}” has started.</> : <>Another app is using your microphone{p.title ? <> during “{p.title}”</> : null}.</>}{" "}
@@ -44,6 +45,6 @@ export function MeetPromptHost() {
         <Button onClick={close}>Not now</Button>
         <Button variant="default" onClick={async () => { if (await recordMeeting(p.event_id)) setP(null); }}>Record</Button>
       </div>
-    </div>
+    </Card>
   );
 }

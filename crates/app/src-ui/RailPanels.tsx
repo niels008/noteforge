@@ -21,7 +21,7 @@ import { Icon } from "./components/ui/icon";
 import { Input, Textarea } from "./components/ui/input";
 import { Select } from "./components/ui/select";
 
-const TITLE = "w-full border-0 bg-transparent px-0 py-1.5 text-2xl font-bold tracking-tight outline-none placeholder:text-muted-foreground focus-visible:outline-0";
+const TITLE = "h-auto rounded-none shadow-none w-full border-0 bg-transparent px-0 py-1.5 text-2xl font-bold tracking-tight outline-none placeholder:text-muted-foreground focus-visible:outline-0";
 const GroupTitle = ({ children }: { children: string }) => <div className="group-title">{children}</div>;
 
 function CloseButton() {
@@ -42,7 +42,7 @@ export function InboxPanel() {
       <header className="rail-head"><h2>Inbox</h2></header>
       <div className="quick-new">
         <span className="check p0 todo" aria-hidden="true" />
-        <input className="new-task-input" placeholder="New task" aria-label="New task" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)}
+        <Input className="new-task-input h-auto rounded-none border-0 bg-transparent px-0 shadow-none" placeholder="New task" aria-label="New task" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && text.trim()) { const v = text; setText(""); void createTaskFromText(v); } }} />
       </div>
       <div className="list">
@@ -119,7 +119,7 @@ function TaskForm({ t }: { t: TaskView }) {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-2"><TaskCheck t={t} /><span className="grow" /><CloseButton /></div>
-      <input className={TITLE} value={title} placeholder="Task title" aria-label="Title" onChange={(e) => { setTitle(e.target.value); text.schedule(); }} />
+      <Input className={TITLE} value={title} placeholder="Task title" aria-label="Title" onChange={(e) => { setTitle(e.target.value); text.schedule(); }} />
       <div className="flex flex-wrap gap-2">
         <Input type="date" className="w-auto" aria-label="Due date" value={t.due ?? ""} onChange={(e) => void save({ due: e.target.value || null, time: e.target.value ? t.time : null })} />
         <Input type="time" className="w-auto" aria-label="Time" disabled={!t.due} value={t.time ?? ""} onChange={(e) => void save({ time: e.target.value || null })} />
@@ -157,7 +157,7 @@ function TaskForm({ t }: { t: TaskView }) {
       </div>
       <div className="quick-new">
         <span className="check p0 todo" aria-hidden="true" />
-        <input className="new-task-input" placeholder="Add a subtask" aria-label="Add subtask" autoComplete="off" value={sub} onChange={(e) => setSub(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void addSub(); }} />
+        <Input className="new-task-input h-auto rounded-none border-0 bg-transparent px-0 shadow-none" placeholder="Add a subtask" aria-label="Add subtask" autoComplete="off" value={sub} onChange={(e) => setSub(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void addSub(); }} />
       </div>
       <Button variant="destructive" onClick={async () => {
         if (!(await ask({ title: `Delete "${t.title || "Untitled"}"?`, text: subs.length ? "Its subtasks are deleted too." : "", ok: "Delete", danger: true }))) return;
@@ -215,7 +215,7 @@ function EventForm({ e }: { e: EventView }) {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-2"><span className="dot-red big" /><span className="grow" /><CloseButton /></div>
-      <input className={TITLE} value={title} placeholder="Event title" aria-label="Title" onChange={(ev) => { setTitle(ev.target.value); text.schedule(); }} />
+      <Input className={TITLE} value={title} placeholder="Event title" aria-label="Title" onChange={(ev) => { setTitle(ev.target.value); text.schedule(); }} />
       <div className="flex flex-wrap gap-2">
         <Input type="date" required className="w-auto" aria-label="Date" value={e.date} onChange={(ev) => { if (ev.target.value) void save({ date: ev.target.value }); }} />
         <Input type="time" className="w-auto" aria-label="Start" value={e.start ?? ""} onChange={(ev) => {

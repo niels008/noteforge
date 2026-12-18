@@ -15,6 +15,9 @@ import { Input, Textarea } from "./components/ui/input";
 import { PageHeader } from "./components/ui/page-header";
 import { Select } from "./components/ui/select";
 import { Switch } from "./components/ui/switch";
+import { Alert } from "./components/ui/alert";
+import { Progress } from "./components/ui/progress";
+import { Label } from "./components/ui/label";
 
 const size = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${Math.round(b / 1e6)} MB`);
 const clock = (ms: number) => { const s = Math.floor(ms / 1000); return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
@@ -26,11 +29,11 @@ function VocabularyField({ value, disabled, onSave }: { value: string; disabled:
   const [v, setV] = useState(value);
   useEffect(() => setV(value), [value]);
   return (
-    <label className="flex flex-col gap-1 text-sm">
+    <Label className="flex flex-col gap-1 text-sm">
       <span><b>Names and terms</b> to spell correctly (one per line or separated by commas)</span>
       <Textarea aria-label="Names and terms" rows={3} maxLength={4000} disabled={disabled} spellCheck={false} placeholder="Youforce, Anna de Vries, payroll-run" value={v} onChange={(e) => setV(e.target.value)} onBlur={() => { if (v !== value) onSave(v); }} />
       <span className="text-muted-foreground">Used as a hint for the speech engine and the summary. Names of the people on a linked calendar event and its title are added automatically for that meeting.</span>
-    </label>
+    </Label>
   );
 }
 
@@ -45,7 +48,7 @@ function ModelRow({ m, st, busy, onGet, onRemove }: { m: MeetModel; st: MeetStat
       </div>
       {dl && !dl.error && (
         <div className="flex items-center gap-2" role="status">
-          <progress value={pct} max={100} className="w-32" aria-label={`Downloading ${m.name}`} /> <span className="text-sm tabular-nums">{pct}%</span>
+          <Progress value={pct} aria-label={`Downloading ${m.name}`} /> <span className="text-sm tabular-nums">{pct}%</span>
           <Button onClick={() => void call("meet_cancel_download")}>Cancel</Button>
         </div>
       )}
@@ -100,7 +103,7 @@ export function MeetingsPage() {
       <PageHeader title="Meetings" sub="Private notes from your meetings, written on this computer" />
       <div className="flex max-w-3xl flex-col gap-3">
         {st.error && <div role="alert" className="flex items-center gap-2 text-sm text-destructive">{st.error}<Button onClick={() => void call("meet_dismiss_error")}>Dismiss</Button></div>}
-        {st.download?.error && <div role="alert" className="text-sm text-destructive">Download failed: {st.download.error}</div>}
+        {st.download?.error && <Alert variant="destructive">Download failed: {st.download.error}</Alert>}
 
         <Card className="flex flex-col gap-3 p-4">
           {idle && (
@@ -162,21 +165,21 @@ export function MeetingsPage() {
 
         <Card className="flex flex-col gap-3 p-4">
           <b>Settings</b>
-          <label className="flex flex-wrap items-center gap-3 text-sm">Spoken language
+          <Label className="flex flex-wrap items-center gap-3 text-sm">Spoken language
             <Select aria-label="Spoken language" value={st.settings.language} disabled={!idle || busy} onChange={(e) => void setSettings({ language: e.target.value })}>
               {LANGUAGES.map(([c, n]) => <option key={c} value={c}>{n}</option>)}
             </Select>
-          </label>
-          <label className="flex flex-wrap items-center gap-3 text-sm">Speech model
+          </Label>
+          <Label className="flex flex-wrap items-center gap-3 text-sm">Speech model
             <Select aria-label="Speech model" value={st.settings.asr} disabled={!idle || busy} onChange={(e) => void setSettings({ asr: e.target.value })}>
               {st.models.filter((m) => m.kind === "speech").map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
             </Select>
-          </label>
-          <label className="flex flex-wrap items-center gap-3 text-sm">Summary model
+          </Label>
+          <Label className="flex flex-wrap items-center gap-3 text-sm">Summary model
             <Select aria-label="Summary model" value={st.settings.llm} disabled={!idle || busy} onChange={(e) => void setSettings({ llm: e.target.value })}>
               {st.models.filter((m) => m.kind === "summary").map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
             </Select>
-          </label>
+          </Label>
           <VocabularyField value={st.settings.vocabulary} disabled={!idle || busy} onSave={(v) => void setSettings({ vocabulary: v })} />
           <div className="flex items-center gap-3 text-sm">
             <Switch aria-label="Also record the other side of calls" checked={st.settings.system_audio} disabled={!idle || busy} onCheckedChange={(on) => void setSettings({ system_audio: on })} />

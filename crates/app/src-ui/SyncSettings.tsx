@@ -7,6 +7,8 @@ import { Button } from "./components/ui/button";
 import { Card, SettingRow } from "./components/ui/card";
 import { Input } from "./components/ui/input";
 import { Icon } from "./components/ui/icon";
+import { Alert } from "./components/ui/alert";
+import { Label } from "./components/ui/label";
 
 const errText = (e: unknown) => String(e);
 const ago = (ms: number | null) => {
@@ -65,7 +67,7 @@ export function SyncCard() {
           : "Off. Keeps your notes, tasks, events, folders and tags up to date on your other computers in real time, directly between them. Your secrets are never shared."}>
         <Button variant={st.enabled ? "outline" : "default"} disabled={busy} onClick={() => void toggle()}>{st.enabled ? "Turn off" : "Turn on"}</Button>
       </SettingRow>
-      {st.error && <div role="alert" className="text-sm text-destructive">{st.error}</div>}
+      {st.error && <Alert variant="destructive">{st.error}</Alert>}
 
       {st.enabled && (
         <>
@@ -89,24 +91,24 @@ export function SyncCard() {
               <Button variant={joining ? "default" : "outline"} disabled={busy} onClick={() => { setJoining(!joining); if (code) void cancel(); }}>Enter a passphrase</Button>
             </div>
             {st.offer && code && (
-              <div className="flex flex-col gap-2 rounded-lg border border-border bg-muted p-3" role="status">
+              <Card className="flex flex-col gap-2 bg-muted p-3" role="status">
                 <div className="text-sm">On the other computer choose “Enter a passphrase” and paste:</div>
                 <div className="break-words font-mono text-xl font-semibold select-all" data-testid="connection-code">{st.offer.code}</div>
                 <div><Button variant="default" onClick={() => void copyLink(st.offer!.code)}><Icon name="copy" />Copy passphrase</Button></div>
                 {st.offer.addresses.length > 0 && <div className="text-sm text-muted-foreground">Only if it is not found by itself (VPN, other network): address {st.offer.addresses.map((a) => <code key={a} className="mr-2 select-all">{a}</code>)}</div>}
                 <div className="text-sm text-muted-foreground">Valid once, for {Math.max(1, Math.ceil(st.offer.expires_in / 60))} more minute(s). The passphrase holds no address or other details. Send it only to your own computer.</div>
                 <div><Button onClick={() => void cancel()}>Cancel</Button></div>
-              </div>
+              </Card>
             )}
             {joining && (
               <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void join(); }}>
-                <label className="flex flex-col gap-1 text-sm">Passphrase from the other computer
+                <Label className="flex flex-col gap-1 text-sm">Passphrase from the other computer
                   <Input className="font-mono" placeholder="seven-words-separated-by-dashes-or-spaces" autoComplete="off" autoCapitalize="off" spellCheck={false} value={typed} onChange={(e) => setTyped(e.target.value)} />
-                </label>
+                </Label>
                 {manual && (
-                  <label className="flex flex-col gap-1 text-sm">Address (only if the computer is not found by itself, e.g. over a VPN)
+                  <Label className="flex flex-col gap-1 text-sm">Address (only if the computer is not found by itself, e.g. over a VPN)
                     <Input placeholder="192.168.1.20:47900" autoComplete="off" spellCheck={false} value={address} onChange={(e) => setAddress(e.target.value)} />
-                  </label>
+                  </Label>
                 )}
                 <div><Button variant="default" type="submit" disabled={busy || !typed.trim()}>{busy ? "Connecting…" : "Pair"}</Button>
                   <Button variant="outline" type="button" className="ml-2" onClick={() => setManual(!manual)}>{manual ? "Find it automatically" : "Enter an address too"}</Button></div>

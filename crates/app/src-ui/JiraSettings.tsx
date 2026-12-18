@@ -8,6 +8,8 @@ import { reload } from "./store";
 import { Button } from "./components/ui/button";
 import { Input } from "./components/ui/input";
 import { SettingRow } from "./components/ui/card";
+import { Alert } from "./components/ui/alert";
+import { Label } from "./components/ui/label";
 
 export function JiraCard() {
   const [st, setSt] = useState<JiraStatus | null>(null);
@@ -44,13 +46,13 @@ export function JiraCard() {
             <Button disabled={busy} onClick={() => void run(() => call("jira_disconnect"))}>Disconnect</Button>
           </SettingRow>
           <div className="flex flex-col gap-1 rounded-lg border border-border p-3">
-            <label className="text-sm" htmlFor="jira-jql"><b>Which issues</b> <span className="text-muted-foreground">(a Jira search; empty restores the default: assigned to you and unresolved)</span></label>
+            <Label className="text-sm" htmlFor="jira-jql"><b>Which issues</b> <span className="text-muted-foreground">(a Jira search; empty restores the default: assigned to you and unresolved)</span></Label>
             <Input id="jira-jql" spellCheck={false} autoComplete="off" value={jql ?? st.jql} onChange={(e) => setJql(e.target.value)} />
             <div><Button disabled={busy || jql === null || jql === st.jql} onClick={() => void run(async () => { const s = await call("jira_set_search", { jql: jql ?? "" }); setJql(null); return s; })}>Use this search</Button></div>
           </div>
         </>
       )}
-      {st.error && <div role="alert" className="text-sm text-red-700">{st.error}</div>}
+      {st.error && <Alert variant="destructive">{st.error}</Alert>}
     </div>
   );
 }

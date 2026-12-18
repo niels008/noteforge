@@ -20,6 +20,8 @@ import { Icon } from "./components/ui/icon";
 import { Input } from "./components/ui/input";
 import { PageHeader } from "./components/ui/page-header";
 import { Select } from "./components/ui/select";
+import { Checkbox } from "./components/ui/checkbox";
+import { Label } from "./components/ui/label";
 
 type CalView = "day" | "3days" | "week" | "month";
 type EventBlock = { kind: "event"; e: EventView; id: string; start: number; end: number };
@@ -137,10 +139,10 @@ function QuickCreate({ q, onClose }: { q: Quick; onClose: () => void }) {
         if (ev.key === "Escape") { ev.stopPropagation(); onClose(); }
         else if (ev.key === "Enter" && !(ev.target instanceof HTMLButtonElement)) { ev.preventDefault(); void save(false); }
       }}>
-      <input className="qc-title" placeholder="Add title" aria-label="Title" autoComplete="off" maxLength={200} autoFocus value={title} onChange={(e) => setTitle(e.target.value)} />
+      <Input className="qc-title h-auto rounded-none border-0 bg-transparent px-0 shadow-none" placeholder="Add title" aria-label="Title" autoComplete="off" maxLength={200} autoFocus value={title} onChange={(e) => setTitle(e.target.value)} />
       <div className="qc-row">
         <Input type="date" aria-label="Date" value={date} onChange={(e) => setDate(e.target.value)} />
-        <label className="qc-allday"><input type="checkbox" aria-label="All day" checked={allDay} onChange={(e) => setAllDay(e.target.checked)} />All day</label>
+        <Label className="qc-allday"><Checkbox aria-label="All day" checked={allDay} onCheckedChange={setAllDay} />All day</Label>
       </div>
       <span className="qc-times" hidden={allDay}>
         <Input type="time" step={900} aria-label="Start" value={start} onChange={(e) => setStart(e.target.value)} />–

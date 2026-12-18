@@ -18,6 +18,7 @@ import { Icon } from "./components/ui/icon";
 import { Input } from "./components/ui/input";
 import { PageHeader } from "./components/ui/page-header";
 import { Switch } from "./components/ui/switch";
+import { Label } from "./components/ui/label";
 
 const when = (d: string | null) => (d ? ` · ${d}` : "");
 
@@ -126,8 +127,8 @@ export function BriefPage() {
             <span>Show a notification once a day with the counts (no task titles, so nothing private shows on a locked screen). It comes while Noteforge is running; if the computer was asleep, when it wakes.</span>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <label className="flex items-center gap-2">At <Input aria-label="Reminder time" type="time" className="w-28" value={time} onChange={(e) => setTime(e.target.value)} onBlur={() => { if (time !== st.settings.time && time) void save({ time }); }} /></label>
-            <label className="flex items-center gap-2"><Switch aria-label="Only on weekdays" checked={st.settings.weekdays_only} onCheckedChange={(on) => void save({ weekdaysOnly: on })} /> Only on weekdays</label>
+            <Label className="flex items-center gap-2">At <Input aria-label="Reminder time" type="time" className="w-28" value={time} onChange={(e) => setTime(e.target.value)} onBlur={() => { if (time !== st.settings.time && time) void save({ time }); }} /></Label>
+            <Label className="flex items-center gap-2"><Switch aria-label="Only on weekdays" checked={st.settings.weekdays_only} onCheckedChange={(on) => void save({ weekdaysOnly: on })} /> Only on weekdays</Label>
             <Button onClick={() => void call("brief_test").catch((e) => toast(String(e), true))}>Show a test reminder</Button>
           </div>
         </Card>

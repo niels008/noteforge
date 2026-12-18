@@ -12,7 +12,8 @@ import type { ItemKind, OpenItem, Page } from "./types";
 import { EventDetail, InboxPanel, TaskDetail } from "./RailPanels";
 import { AgendaPage, TasksPage, TodayPage } from "./TaskPages";
 import { icon as lucide } from "./icons";
-import { $, call, dialogOpen, setStatusElement, toast } from "./ui";
+import { $, call, dialogOpen, toast } from "./ui";
+import { Toaster } from "./components/ui/sonner";
 import { createRoot } from "react-dom/client";
 import { lockApp } from "./lock";
 import { initResize, showPane, syncPanes, togglePane } from "./resize";
@@ -21,9 +22,8 @@ import { DialogHost } from "./DialogHost";
 import { CommandPalette, closePalette, openPalette, paletteOpen } from "./CommandPalette";
 import { Sidebar } from "./Sidebar";
 
-setStatusElement($("status"));
 const page = $("page"), rail = $("rail"), nav_ = $("nav");
-createRoot($("dialog-root")).render(<><DialogHost /><CommandPalette setTheme={(id) => setTheme(id)} /></>);
+createRoot($("dialog-root")).render(<><Toaster /><DialogHost /><CommandPalette setTheme={(id) => setTheme(id)} /></>);
 if (/Mac/i.test(navigator.platform)) document.body.classList.add("mac");
 
 import { SecretsPage } from "./SecretsPage";

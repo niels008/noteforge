@@ -8,6 +8,7 @@ import { S, reload } from "./store";
 import type { Page, Route } from "./types";
 import { NAV_ICONS, ask, call, tagColor } from "./ui";
 import { Icon } from "./components/ui/icon";
+import { Tip } from "./components/ui/tooltip";
 
 export const MAIN: [Page, string, string][] = [
   ["today", "Today", NAV_ICONS.today], ["upcoming", "Upcoming", NAV_ICONS.upcoming], ["calendar", "Calendar", NAV_ICONS.calendar], ["notes", "Notes", NAV_ICONS.notes], ["meetings", "Meetings", NAV_ICONS.meetings], ["ask", "Ask", NAV_ICONS.ask], ["brief", "Briefing", NAV_ICONS.brief], ["product", "Product", NAV_ICONS.product],
@@ -35,7 +36,7 @@ function NavRow({ icon, dot, label, count, route, onClick, actions = [], depth =
       {actions.length > 0 && (
         <span className="nav-acts">
           {actions.map((a) => (
-            <button key={a.title} title={a.title} aria-label={a.title} onClick={(e) => { e.stopPropagation(); void a.run(); }}>{a.icon ? <Icon name={a.icon} /> : a.text}</button>
+            <Tip key={a.title} text={a.title}><button aria-label={a.title} onClick={(e) => { e.stopPropagation(); void a.run(); }}>{a.icon ? <Icon name={a.icon} /> : a.text}</button></Tip>
           ))}
         </span>
       )}
@@ -44,7 +45,7 @@ function NavRow({ icon, dot, label, count, route, onClick, actions = [], depth =
 }
 
 const GroupHead = ({ label, onAdd, addTitle }: { label: string; onAdd?: () => void; addTitle?: string }): ReactNode => (
-  <div className="nav-group"><span>{label}</span>{onAdd && <button title={addTitle} aria-label={addTitle} onClick={onAdd}><Icon name="plus" /></button>}</div>
+  <div className="nav-group"><span>{label}</span>{onAdd && <Tip text={addTitle ?? "Add"}><button aria-label={addTitle} onClick={onAdd}><Icon name="plus" /></button></Tip>}</div>
 );
 
 // ---- folder and tag actions -----------------------------------------------------------------------

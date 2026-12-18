@@ -11,6 +11,7 @@ import { Input, Textarea } from "./components/ui/input";
 import { Field } from "./components/ui/field";
 import { Icon } from "./components/ui/icon";
 import { PageHeader } from "./components/ui/page-header";
+import { Card } from "./components/ui/card";
 
 const KINDS = ["Password", "API key", "Token", "SSH key", "Certificate or key", "Environment variable", "Other"];
 const REVEAL_MS = 15000;
@@ -81,7 +82,7 @@ export function SecretsPage() {
           <div className="empty"><b>No secrets yet</b><div className="muted">Press “New secret” to store a password, API key or token. It is encrypted before it is saved.</div></div>
         )}
         {items.map((item) => (
-          <div key={item.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-border bg-background p-3">
+          <Card key={item.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 p-3">
             <Icon name="lock-keyhole" className="size-5 shrink-0" />
             <div className="min-w-0 flex-[1_1_10rem]">
               <b className="block truncate">{item.name}</b>
@@ -94,7 +95,7 @@ export function SecretsPage() {
             <Button onClick={() => void edit(item.id)}>Edit</Button>
             <Button variant="destructive" onClick={() => void remove(item)}>Delete</Button>
             </div>
-          </div>
+          </Card>
         ))}
       </div>
 
@@ -118,7 +119,7 @@ function SecretForm({ id, initial, onClose, onSaved }: { id: string | null; init
   }
 
   return (
-    <div className="mb-4 flex flex-col gap-3 rounded-xl border border-border bg-background p-4">
+    <Card className="mb-4 flex flex-col gap-3 p-4">
       <b>{id ? "Edit secret" : "New secret"}</b>
       <Field label="Name (not secret: it is shown in the list)"><Input autoFocus value={f.name} onChange={set("name")} placeholder="For example: Build server login" maxLength={120} /></Field>
       <Field label="Kind">
@@ -138,6 +139,6 @@ function SecretForm({ id, initial, onClose, onSaved }: { id: string | null; init
         <Button variant="default" onClick={() => void save()}>Save</Button>
         <Button onClick={() => { setF(EMPTY); onClose(); }}>Cancel</Button>
       </div>
-    </div>
+    </Card>
   );
 }

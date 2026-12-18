@@ -2,6 +2,7 @@
 // titles and names that arrive from other devices can never inject markup.
 
 import type { CallArgs, CommandName, Result } from "./api";
+import { toast as sonner } from "sonner";
 import { GLYPHS, icon } from "./icons";
 
 type Child = Node | string | number | boolean | null | undefined | Child[];
@@ -42,18 +43,11 @@ export function $<T extends HTMLElement = HTMLElement>(id: string): T {
 }
 
 const tauri = window.__TAURI__;
-let statusEl: HTMLElement | null = null;
-let statusTimer: ReturnType<typeof setTimeout> | undefined;
-export function setStatusElement(el: HTMLElement) { statusEl = el; }
-
+/** Shows a short message (shadcn's Sonner). Errors stay longer. */
 export function toast(text: string, isError = false) {
-  const el = statusEl;
-  if (!el) return;
-  el.textContent = text;
-  el.classList.toggle("error", isError);
-  el.classList.toggle("show", Boolean(text));
-  clearTimeout(statusTimer);
-  if (text) statusTimer = setTimeout(() => el.classList.remove("show"), isError ? 6000 : 1800);
+  if (!text) return;
+  if (isError) sonner.error(text, { duration: 6000 });
+  else sonner(text);
 }
 
 // Calls a backend command. The command name, its arguments and the result are all checked against api.ts.

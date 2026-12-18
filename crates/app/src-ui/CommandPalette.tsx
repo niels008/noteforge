@@ -12,6 +12,7 @@ import { createTaskFromText } from "./tasks";
 import type { Route } from "./types";
 import { call, dialogOpen, toast } from "./ui";
 import { MAIN } from "./Sidebar";
+import { Dialog, DialogContent, DialogTitle } from "./components/ui/dialog";
 
 /** One line in the palette: a command, a place to go, an item to open, or "create this" for what was typed. */
 interface Entry { kind: string; label: string; run: () => unknown; create?: boolean; sub?: string }
@@ -72,9 +73,10 @@ function commandEntries(setTheme: (id: "ui" | "ui-dark") => void): Entry[] {
 }
 
 export function CommandPalette({ setTheme }: { setTheme: (id: "ui" | "ui-dark") => void }) {
-  const dlg = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
-  const [open, setOpen] = useState(false);
+  const [open, setOpenState] = useState(false);
+  const openRef = useRef(false);
+  const setOpen = (o: boolean) => { openRef.current = o; setOpenState(o); };
   const [q, setQ] = useState("");
   const [index, setIndex] = useState(0);
 
@@ -82,11 +84,10 @@ export function CommandPalette({ setTheme }: { setTheme: (id: "ui" | "ui-dark") 
     controller = {
       open: (prefill) => {
         setQ(prefill); setIndex(0); setOpen(true);
-        if (!dlg.current?.open) dlg.current?.showModal();
         requestAnimationFrame(() => { input.current?.focus(); input.current?.setSelectionRange(prefill.length, prefill.length); });
       },
-      close: () => dlg.current?.close(),
-      isOpen: () => Boolean(dlg.current?.open),
+      close: () => setOpen(false),
+      isOpen: () => openRef.current,
     };
     return () => { controller = null; };
   }, []);
@@ -105,7 +106,7 @@ export function CommandPalette({ setTheme }: { setTheme: (id: "ui" | "ui-dark") 
   const active = Math.min(index, Math.max(0, entries.length - 1));
   useEffect(() => { document.getElementById(`pal-opt-${active}`)?.scrollIntoView?.({ block: "nearest" }); }, [active, q]);
 
-  const run = (e: Entry) => { dlg.current?.close(); void e.run(); };
+  const run = (e: Entry) => { setOpen(false); void e.run(); };
   const mirror: React.ReactNode[] = [];
   let at = 0;
   for (const t of p.tokens) {
@@ -116,8 +117,9 @@ export function CommandPalette({ setTheme }: { setTheme: (id: "ui" | "ui-dark") 
   mirror.push(q.slice(at));
 
   return (
-    <dialog id="palette" ref={dlg} aria-label="Search or create" onClose={() => setOpen(false)} onClick={(e) => { if (e.target === dlg.current) dlg.current?.close(); }}>
-      {open && (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogContent hideClose aria-describedby={undefined} className="top-[12vh] w-[660px] translate-y-0 gap-0 overflow-hidden p-0">
+        <DialogTitle className="sr-only">Search or create</DialogTitle>
         <>
           <div className="pal-input-wrap">
             <div id="pal-hl" aria-hidden="true">{mirror.map((m, i) => <Fragment key={i}>{m}</Fragment>)}</div>
@@ -141,7 +143,7 @@ export function CommandPalette({ setTheme }: { setTheme: (id: "ui" | "ui-dark") 
           </ul>
           <div className="pal-hint">Try: <code>new event tomorrow 10:00 Design meeting</code> · <code>call Anna friday 16:00 #work !high</code></div>
         </>
-      )}
-    </dialog>
+      </DialogContent>
+    </Dialog>
   );
 }

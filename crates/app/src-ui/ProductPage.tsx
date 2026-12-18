@@ -15,6 +15,7 @@ import { Card } from "./components/ui/card";
 import { Icon } from "./components/ui/icon";
 import { PageHeader } from "./components/ui/page-header";
 import { Select } from "./components/ui/select";
+import { Alert } from "./components/ui/alert";
 
 /** The idea as text for a Jira story or an email; copied to the clipboard on request. */
 export function ideaText(i: PoIdea): string {
@@ -100,7 +101,7 @@ export function ProductPage() {
         )}
         {!st?.done && !running && <div className="text-sm text-muted-foreground">Press “Find ideas”. The model reads up to 8 recent meeting notes (summary and transcript) and lists what people asked for or complained about, with a quote as evidence. It takes a minute or two; check the quotes before you act on an idea.</div>}
         {running && <Card className="p-3 text-sm" role="status">{st?.progress || "Working…"}</Card>}
-        {st?.error && <div role="alert" className="text-sm text-destructive">{st.error}</div>}
+        {st?.error && <Alert variant="destructive">{st.error}</Alert>}
         {st && (st.done || st.ideas.length > 0) && !running && (
           <div className="text-sm text-muted-foreground">
             {st.ideas.length === 0 ? "No feature ideas found." : `${st.ideas.length} idea${st.ideas.length === 1 ? "" : "s"}`} from {st.notes_read.length} meeting note{st.notes_read.length === 1 ? "" : "s"}{st.jira_issues > 0 ? `, compared with ${st.jira_issues} Jira issues` : ""}.

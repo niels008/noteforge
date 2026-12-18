@@ -9,6 +9,8 @@ import { createTaskFromText } from "./tasks";
 import { Button } from "./components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from "./components/ui/dialog";
 import { Input } from "./components/ui/input";
+import { Checkbox } from "./components/ui/checkbox";
+import { Label } from "./components/ui/label";
 
 interface Cand { text: string; on: boolean; existing: boolean }
 let open: ((id: string, title: string) => void) | null = null;
@@ -61,11 +63,11 @@ export function TaskPickerHost() {
         <div className="min-h-0 grow overflow-y-auto">
           {cands.length === 0 && <div className="text-sm text-muted-foreground">{busy ? "Looking…" : asked ? "No more tasks found." : "No to-dos are written in this note. You can ask the local model to look for tasks in the text."}</div>}
           {cands.map((c, i) => (
-            <label key={i} className="flex items-center gap-2 py-1 text-sm">
-              <input type="checkbox" checked={c.on} onChange={(e) => setCands((l) => l.map((x, j) => (j === i ? { ...x, on: e.target.checked } : x)))} />
+            <Label key={i} className="flex items-center gap-2 py-1 text-sm">
+              <Checkbox aria-label={`Include task ${i + 1}`} checked={c.on} onCheckedChange={(on) => setCands((l) => l.map((x, j) => (j === i ? { ...x, on } : x)))} />
               <Input aria-label={`Task ${i + 1}`} className="grow" value={c.text} maxLength={300} onChange={(e) => setCands((l) => l.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))} />
               {c.existing && <span className="shrink-0 text-xs text-muted-foreground">already a task</span>}
-            </label>
+            </Label>
           ))}
         </div>
         <div className="text-xs text-muted-foreground">Dates like “friday 16:00”, “#tag” and “!high” in a line are understood. Each task links back to this note.</div>

@@ -18,6 +18,7 @@ import { GoogleCard } from "./GoogleSettings";
 import { JiraCard } from "./JiraSettings";
 import { SyncCard } from "./SyncSettings";
 import { PermissionRows, usePermissions } from "./PermissionRows";
+import { Card } from "./components/ui/card";
 
 const THEMES: [string, string, string][] = [["ui", "Light", "Clean and neutral, white cards"], ["ui-dark", "Dark", "The same look, in the dark"]];
 const SHORTCUTS: [string, string][] = [["⌘K / Ctrl+K", "Search or create anything"], ["⌘N / Ctrl+N", "New task"], ["⇧⌘N / Ctrl+Shift+N", "New note"], ["⌘F / Ctrl+F", "Search notes"], ["⌘S / Ctrl+S", "Save now"], ["⌘L / Ctrl+L", "Lock Noteforge"], ["⌘B / ⌘I", "Bold / italic"], ["⌘Z / ⇧⌘Z", "Undo / redo"], ["⌘[ and ⌘]", "Back and forward"], ["⌘, / Ctrl+,", "Settings"], ["D W M 3", "Calendar: day, week, month, 3 days"], ["T  J  K", "Calendar: today, next, previous"], ["C", "Calendar: new event"], ["Esc", "Close the side panel"]];
@@ -166,7 +167,7 @@ function McpCard() {
 
 function TokenBox({ token, url }: { token: string; url: string }) {
   return (
-    <div className="flex flex-col gap-2 rounded-xl border border-border bg-background p-4 text-sm">
+    <Card className="flex flex-col gap-2 p-4 text-sm">
       <div className="text-muted-foreground">Copy this token now. It will not be shown again.</div>
       <div className="flex gap-2">
         <Input readOnly aria-label="Access token" value={token} onFocus={(e) => e.currentTarget.select()} />
@@ -179,6 +180,6 @@ function TokenBox({ token, url }: { token: string; url: string }) {
       <CodeBlock>export NOTEFORGE_MCP_TOKEN=&lt;the token&gt;</CodeBlock>
       <CodeBlock>{configFor(url)}</CodeBlock>
       <div><Button onClick={() => void copy(configFor(url), ".mcp.json snippet")}>Copy .mcp.json snippet</Button></div>
-    </div>
+    </Card>
   );
 }

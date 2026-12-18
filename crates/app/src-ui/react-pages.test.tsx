@@ -79,9 +79,9 @@ describe("sidebar and dialogs", () => {
   });
 });
 
-it("renders the command palette closed, and exposes open/close helpers that are safe before mount", async () => {
+it("renders nothing while the command palette is closed, and exposes open/close helpers that are safe before mount", async () => {
   const { CommandPalette, openPalette, closePalette, paletteOpen } = await import("./CommandPalette");
-  expect(renderToString(<CommandPalette setTheme={() => {}} />)).toContain('id="palette"');
+  expect(renderToString(<CommandPalette setTheme={() => {}} />)).not.toContain("Search or create");
   expect(() => { openPalette("new task "); closePalette(); }).not.toThrow();
   expect(paletteOpen()).toBe(false);
 });

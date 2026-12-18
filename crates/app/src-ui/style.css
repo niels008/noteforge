@@ -288,9 +288,6 @@ dialog input { width: 100%; border: none; border-radius: 8px; background: var(--
 .kind-pill.task { background: #3b64c9; } .kind-pill.note { background: #8a4fd0; }
 .pal-hint { padding: 10px 24px 14px; color: #8e8e96; font-size: 12.5px; }
 .pal-hint code { background: #26262b; border-radius: 6px; padding: 1px 6px; }
-#status { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: #222; color: #fff; border-radius: 6px; padding: 8px 18px; opacity: 0; pointer-events: none; transition: opacity .15s; z-index: 50; }
-#status.show { opacity: 1; }
-#status.error { background: var(--danger); color: var(--on-danger); }
 
 /* ---- narrow windows ---------------------------------------------------------------------------- */
 @media (max-width: 1000px) {
