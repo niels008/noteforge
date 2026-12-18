@@ -149,7 +149,7 @@ export function Sidebar() {
         </Fragment>
       ))}
 
-      {(S.favorites.length > 0 || recent.length > 0) && <GroupHead label="Notes" open={isOpen("notes")} onToggle={() => toggle("notes")} />}
+      {(S.favorites.length > 0 || recent.length > 0) && <GroupHead label="Favorites & recent" open={isOpen("notes")} onToggle={() => toggle("notes")} />}
       {isOpen("notes") && S.favorites.slice(0, 6).map((n) => <NavRow key={n.id} icon={NAV_ICONS.star} label={n.title || "Untitled"} active={nav.item?.id === n.id} onClick={openNote(n.id)} />)}
       {isOpen("notes") && recent.map((n) => <NavRow key={n.id} icon={NAV_ICONS.notes} label={n.title || "Untitled"} active={nav.item?.id === n.id} onClick={openNote(n.id)} />)}
 
