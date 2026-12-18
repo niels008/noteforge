@@ -73,8 +73,7 @@ export function TaskCard({ t }: { t: TaskView }) {
       <div className="flex w-full flex-col gap-2">
         <div className="title text-sm leading-snug font-medium">{t.title || "Untitled"}</div>
         {parent && <button type="button" title={`Subtask of ${parent.title}`} className="flex w-fit max-w-full items-center gap-1 truncate rounded-md border border-border bg-transparent px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-muted" onClick={(e) => { e.stopPropagation(); openItem("task", parent.id); }}><Icon name="square-check-big" className="size-3.5 shrink-0" /><span className="truncate">{parent.title}</span></button>}
-        <div className="flex flex-wrap items-center gap-1.5">
-          <StatusLozenge t={t} />
+        <div className="flex flex-wrap items-center gap-1.5"> {/* no status here: the column is the status */}
           {tagsOf(t.tags).slice(0, 3).map((tg) => <TagBadge key={tg.id} tag={tg} />)}
           <FolderPick t={t} />
         </div>

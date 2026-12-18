@@ -136,12 +136,13 @@ body.note-wide #page { display: none; }
 .summary > * { vertical-align: middle; margin: 0 2px; }
 
 /* ---- kanban -------------------------------------------------------------------------------------- */
-.kanban { display: grid; grid-template-columns: repeat(4, minmax(230px, 1fr)); gap: 12px; align-items: start; overflow-x: auto; }
-.col { background: var(--row); border-radius: 10px; padding: 12px; }
+.kanban { display: grid; grid-template-columns: repeat(4, minmax(140px, 1fr)); gap: 8px; align-items: start; overflow-x: auto; }
+.col { background: var(--row); border-radius: 10px; padding: 8px; min-width: 0; }
 .col.over { outline: 2px solid var(--accent); }
-.col-head { display: flex; align-items: center; gap: 8px; padding: 2px 6px 10px; }
+.col-head { display: flex; align-items: center; gap: 6px; padding: 0 4px 6px; }
 .col-head .muted { flex: 1; font-size: 13px; }
-.col-cards { display: flex; flex-direction: column; gap: 8px; min-height: 40px; }
+.col-cards { display: flex; flex-direction: column; gap: 6px; min-height: 40px; }
+.col-cards .item { padding: 8px 10px; }
 .col-cards .item { background: var(--card); }
 
 /* ---- calendar ------------------------------------------------------------------------------------ */
