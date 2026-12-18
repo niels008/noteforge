@@ -8,5 +8,7 @@
   <string>Noteforge reads the events on the calendars you choose, so they show next to your tasks and it can offer to record your meetings. It never changes your calendar and the events are not stored or sent anywhere.</string>
   <key>NSCalendarsUsageDescription</key>
   <string>Noteforge reads the events on the calendars you choose, so they show next to your tasks and it can offer to record your meetings. It never changes your calendar and the events are not stored or sent anywhere.</string>
+  <key>NSAudioCaptureUsageDescription</key>
+  <string>Noteforge records what your computer plays (the other side of a call) only while you record a meeting, so both sides end up in the transcript. The audio is transcribed on this computer and is not sent anywhere.</string>
 </dict>
 </plist>

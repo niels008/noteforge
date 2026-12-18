@@ -10,5 +10,6 @@ pub mod llm;
 pub mod models;
 pub mod session;
 pub mod summary;
+pub mod tap;
 pub mod wav;
 pub mod vocab;

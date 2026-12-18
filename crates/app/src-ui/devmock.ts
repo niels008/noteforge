@@ -62,7 +62,7 @@ const sync = { enabled: false, name: "My Mac", offer: false, devices: [] as { id
 const perms = { microphone: "undetermined", onboarded: !location.search.includes("onboard"), platform: "macos" };
 
 // ---- meetings (simulated: no microphone or models in the browser) ----
-const meet = { phase: "idle", startedAt: 0, installed: new Set<string>(["whisper-small-q5_1"]), settings: { language: "auto", keep_audio: false, vocabulary: "", asr: "whisper-small-q5_1", llm: "gemma-4-e4b" }, download: null as { id: string; done: number; total: number; error: string | null } | null, lines: [] as { start_ms: number; text: string }[] };
+const meet = { phase: "idle", startedAt: 0, installed: new Set<string>(["whisper-small-q5_1"]), settings: { language: "auto", keep_audio: false, vocabulary: "", system_audio: false, asr: "whisper-small-q5_1", llm: "gemma-4-e4b" }, download: null as { id: string; done: number; total: number; error: string | null } | null, lines: [] as { start_ms: number; text: string; speaker: string }[] };
 const MEET_MODELS = [
   { id: "whisper-small-q5_1", name: "Whisper small", kind: "speech", bytes: 190_085_487, license: "MIT" },
   { id: "whisper-base-q5_1", name: "Whisper base (faster, less accurate)", kind: "speech", bytes: 59_707_625, license: "MIT" },
@@ -74,7 +74,7 @@ const SPOKEN = ["Welcome everyone, today we plan the payroll migration.", "Testi
 const meetState = (): Result<"meet_status"> => {
   const elapsed = meet.phase === "recording" ? Date.now() - meet.startedAt : 0;
   if (meet.download) { meet.download.done = Math.min(meet.download.total, meet.download.done + meet.download.total / 8); if (meet.download.done >= meet.download.total && !meet.download.error) { meet.installed.add(meet.download.id); meet.download = null; } }
-  if (meet.phase === "recording") meet.lines = SPOKEN.slice(0, Math.floor(elapsed / 3000)).map((text, i) => ({ start_ms: i * 3000, text }));
+  if (meet.phase === "recording") meet.lines = SPOKEN.slice(0, Math.floor(elapsed / 3000)).map((text, i) => ({ start_ms: i * 3000, text, speaker: meet.settings.system_audio ? (i % 2 ? "Me" : "Them") : "" }));
   return { settings: meet.settings, models: MEET_MODELS.map((m) => ({ ...m, installed: meet.installed.has(m.id), selected: m.id === meet.settings.asr || m.id === meet.settings.llm, recommended: m.id === "whisper-small-q5_1" || m.id === "gemma-4-e4b" })), ram_gb: 24, phase: meet.phase, elapsed_ms: elapsed, level: meet.phase === "recording" ? 0.2 + Math.random() * 0.5 : 0, lines: meet.lines, summary: "", download: meet.download, error: null };
 };
 const syncState = (): Result<"sync_status"> => ({

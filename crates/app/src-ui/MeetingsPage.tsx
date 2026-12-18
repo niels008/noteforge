@@ -121,7 +121,7 @@ export function MeetingsPage() {
               </div>
               <div ref={feed} className="max-h-60 overflow-auto rounded-md border border-border bg-muted p-3 text-sm" aria-label="Live transcript" aria-live="polite">
                 {st.lines.length === 0 && <span className="text-muted-foreground">{recording ? "Listening… the first words appear after a few seconds of speech." : "…"}</span>}
-                {st.lines.map((l, i) => <p key={i} className="mb-2 last:mb-0"><span className="mr-2 tabular-nums text-muted-foreground">{clock(Number(l.start_ms))}</span>{l.text}</p>)}
+                {st.lines.map((l, i) => <p key={i} className="mb-2 last:mb-0"><span className="mr-2 tabular-nums text-muted-foreground">{clock(Number(l.start_ms))}</span>{l.speaker && <b className="mr-1">{l.speaker}:</b>}{l.text}</p>)}
               </div>
               {st.phase === "summarizing" && <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-md border border-border p-3 text-sm">{st.summary || "…"}</pre>}
               {(recording || st.phase === "starting") && (
@@ -176,6 +176,10 @@ export function MeetingsPage() {
             </Select>
           </label>
           <VocabularyField value={st.settings.vocabulary} disabled={!idle || busy} onSave={(v) => void setSettings({ vocabulary: v })} />
+          <div className="flex items-center gap-3 text-sm">
+            <Switch aria-label="Also record the other side of calls" checked={st.settings.system_audio} disabled={!idle || busy} onCheckedChange={(on) => void setSettings({ system_audio: on })} />
+            <span><b>Also record the other side of calls</b> (Mac, macOS 14.2 or later). Without this only your microphone is recorded, so with headphones the other people are missing. Lines are labelled Me and Them. macOS asks once to allow "System Audio Recording". New: if a recording does not start or crashes, switch this off and tell me.</span>
+          </div>
           <div className="flex items-center gap-3 text-sm">
             <Switch aria-label="Keep the audio" checked={st.settings.keep_audio} disabled={!idle || busy} onCheckedChange={(on) => void setSettings({ keep_audio: on })} />
             <span><b>Keep the audio</b> as a file on this computer. Off by default: a recording is personal data, so keep it only if you need it, and delete it when you don't.</span>

@@ -11,6 +11,7 @@ use std::time::Duration;
 use crate::asr::{Asr, Piece};
 use crate::audio::{rms, Capture, RATE};
 use crate::chunker::Chunker;
+use crate::tap::SystemCapture;
 use crate::wav::WavWriter;
 
 pub trait Transcribe: Send {
@@ -27,6 +28,8 @@ impl Transcribe for Asr {
 pub struct Line {
     pub start_ms: u64,
     pub text: String,
+    /// "Me" (your microphone), "Them" (the call's audio), or empty when only one source is recorded.
+    pub speaker: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -35,6 +38,30 @@ pub struct Transcript {
     /// The language heard most ("nl", "en", …), empty if nothing was said.
     pub language: String,
     pub duration_ms: u64,
+}
+
+fn words(s: &str) -> Vec<String> {
+    s.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(|w| w.to_lowercase()).collect()
+}
+
+/// Without headphones the microphone also hears the call. Drops a "Me" line whose words are (nearly) all in a
+/// "Them" line within 20 seconds of it. Short lines are kept, so a real "yes" or "ok" is never lost.
+pub fn drop_echoes(lines: Vec<Line>) -> Vec<Line> {
+    let them: Vec<(u64, Vec<String>)> = lines.iter().filter(|l| l.speaker == "Them").map(|l| (l.start_ms, words(&l.text))).collect();
+    lines
+        .into_iter()
+        .filter(|l| {
+            if l.speaker != "Me" {
+                return true;
+            }
+            let mine = words(&l.text);
+            if mine.len() < 4 {
+                return true;
+            }
+            let echo = them.iter().any(|(t, w)| t.abs_diff(l.start_ms) <= 20_000 && mine.iter().filter(|m| w.contains(m)).count() * 10 >= mine.len() * 7);
+            !echo
+        })
+        .collect()
 }
 
 #[derive(Clone, Debug)]
@@ -51,21 +78,31 @@ pub struct Config {
     pub language: String,
     /// Where to keep the audio; `None` means the audio is never written anywhere.
     pub audio_path: Option<PathBuf>,
+    /// Also record what the computer plays (the other side of a call) and label lines Me and Them.
+    pub system_audio: bool,
     /// Names and terms to help the speech engine (see `vocab`).
     pub vocabulary: Vec<String>,
 }
 
 pub struct Meeting {
-    tx: Option<mpsc::Sender<Vec<f32>>>,
+    tx: Option<mpsc::Sender<(u8, Vec<f32>)>>,
     worker: Option<JoinHandle<Result<Transcript, String>>>,
     capture: Option<Capture>,
+    system: Option<SystemCapture>,
 }
 
+const MIC: u8 = 0;
+const SYSTEM: u8 = 1;
+
 impl Meeting {
-    pub fn new(mut asr: Box<dyn Transcribe>, cfg: Config, events: Arc<dyn Fn(Event) + Send + Sync>) -> Meeting {
-        let (tx, rx) = mpsc::channel::<Vec<f32>>();
+    pub fn new(asr: Box<dyn Transcribe>, cfg: Config, events: Arc<dyn Fn(Event) + Send + Sync>) -> Meeting {
+        let (tx, rx) = mpsc::channel::<(u8, Vec<f32>)>();
+        Meeting::spawn(asr, cfg, events, tx, rx)
+    }
+
+    fn spawn(mut asr: Box<dyn Transcribe>, cfg: Config, events: Arc<dyn Fn(Event) + Send + Sync>, tx: mpsc::Sender<(u8, Vec<f32>)>, rx: mpsc::Receiver<(u8, Vec<f32>)>) -> Meeting {
         let worker = thread::spawn(move || {
-            let mut chunker = Chunker::default();
+            let mut chunkers = [Chunker::default(), Chunker::default()];
             let mut wav = match &cfg.audio_path {
                 Some(p) => Some(WavWriter::create(p, RATE)?),
                 None => None,
@@ -75,14 +112,15 @@ impl Meeting {
             let mut total: u64 = 0;
             let mut errors = 0usize;
             let mut level_at = 0u64;
-            let mut handle = |chunk: crate::chunker::Chunk, lines: &mut Vec<Line>, langs: &mut HashMap<String, usize>, errors: &mut usize| {
-                let prompt: String = lines.iter().rev().take(3).map(|l| l.text.as_str()).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join(" ");
+            let mut handle = |source: u8, chunk: crate::chunker::Chunk, lines: &mut Vec<Line>, langs: &mut HashMap<String, usize>, errors: &mut usize| {
+                let speaker = if !cfg.system_audio { "" } else if source == MIC { "Me" } else { "Them" };
+                let prompt: String = lines.iter().rev().filter(|l| l.speaker == speaker).take(3).map(|l| l.text.as_str()).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join(" ");
                 let prompt: String = prompt.chars().rev().take(200).collect::<Vec<_>>().into_iter().rev().collect();
                 let prompt = crate::vocab::asr_prompt(&cfg.vocabulary, &prompt);
                 match asr.transcribe(&chunk.samples, &cfg.language, &prompt) {
                     Ok(p) if !p.text.is_empty() => {
                         *langs.entry(p.language).or_default() += 1;
-                        let line = Line { start_ms: chunk.start_ms, text: p.text };
+                        let line = Line { start_ms: chunk.start_ms, text: p.text, speaker: speaker.to_string() };
                         events(Event::Line(line.clone()));
                         lines.push(line);
                     }
@@ -95,25 +133,30 @@ impl Meeting {
             };
             loop {
                 match rx.recv_timeout(Duration::from_millis(100)) {
-                    Ok(samples) => {
-                        total += samples.len() as u64;
-                        if let Some(w) = wav.as_mut() {
-                            w.write(&samples)?;
+                    Ok((source, samples)) => {
+                        // the length of the recording is the microphone's (the call's audio only adds to it)
+                        if source == MIC {
+                            total += samples.len() as u64;
+                            if let Some(w) = wav.as_mut() {
+                                w.write(&samples)?;
+                            }
+                            if total - level_at >= RATE as u64 / 10 {
+                                level_at = total;
+                                events(Event::Level((rms(&samples) * 6.0).min(1.0)));
+                            }
                         }
-                        if total - level_at >= RATE as u64 / 10 {
-                            level_at = total;
-                            events(Event::Level((rms(&samples) * 6.0).min(1.0)));
-                        }
-                        for c in chunker.push(&samples) {
-                            handle(c, &mut lines, &mut langs, &mut errors);
+                        for c in chunkers[source as usize & 1].push(&samples) {
+                            handle(source, c, &mut lines, &mut langs, &mut errors);
                         }
                     }
                     Err(RecvTimeoutError::Timeout) => {}
                     Err(RecvTimeoutError::Disconnected) => break,
                 }
             }
-            if let Some(c) = chunker.finish() {
-                handle(c, &mut lines, &mut langs, &mut errors);
+            for source in [MIC, SYSTEM] {
+                if let Some(c) = chunkers[source as usize].finish() {
+                    handle(source, c, &mut lines, &mut langs, &mut errors);
+                }
             }
             if let Some(w) = wav {
                 w.finish()?;
@@ -121,31 +164,58 @@ impl Meeting {
             if lines.is_empty() && errors > 0 {
                 return Err("the recording could not be transcribed".into());
             }
+            // the two sources are cut at different moments: put the lines in time order, and drop your microphone's
+            // copy of what the speakers played (no headphones)
+            lines.sort_by_key(|l| l.start_ms);
+            let lines = if cfg.system_audio { drop_echoes(lines) } else { lines };
             let language = langs.into_iter().max_by_key(|(_, n)| *n).map(|(l, _)| l).unwrap_or_default();
             Ok(Transcript { lines, language, duration_ms: total * 1000 / RATE as u64 })
         });
-        Meeting { tx: Some(tx), worker: Some(worker), capture: None }
+        Meeting { tx: Some(tx), worker: Some(worker), capture: None, system: None }
     }
 
     /// Records from the default microphone.
     pub fn start_mic(asr: Box<dyn Transcribe>, cfg: Config, events: Arc<dyn Fn(Event) + Send + Sync>) -> Result<Meeting, String> {
-        let mut m = Meeting::new(asr, cfg, events);
-        let tx = m.tx.as_ref().unwrap().clone();
+        let (tx, rx) = mpsc::channel::<(u8, Vec<f32>)>();
+        let mut cfg = cfg;
+        let mut system = None;
+        if cfg.system_audio {
+            let txs = tx.clone();
+            match SystemCapture::start(move |s| {
+                let _ = txs.send((SYSTEM, s.to_vec()));
+            }) {
+                Ok(c) => system = Some(c),
+                Err(e) => events(Event::Error(format!("Only your microphone is recorded, not the other side of the call: {e}"))),
+            }
+        }
+        cfg.system_audio = system.is_some(); // labels Me and Them only make sense with both sides
+        let mut m = Meeting::spawn(asr, cfg, events, tx.clone(), rx);
+        m.system = system;
         m.capture = Some(Capture::start(move |s| {
-            let _ = tx.send(s.to_vec());
+            let _ = tx.send((MIC, s.to_vec()));
         })?);
         Ok(m)
     }
 
     pub fn feed(&self, samples: &[f32]) {
         if let Some(tx) = &self.tx {
-            let _ = tx.send(samples.to_vec());
+            let _ = tx.send((MIC, samples.to_vec()));
+        }
+    }
+
+    /// Supplies samples as if they came from the call's audio (for tests).
+    pub fn feed_system(&self, samples: &[f32]) {
+        if let Some(tx) = &self.tx {
+            let _ = tx.send((SYSTEM, samples.to_vec()));
         }
     }
 
     /// Stops recording, transcribes what is left, and returns the whole transcript.
     pub fn finish(mut self) -> Result<Transcript, String> {
         if let Some(c) = self.capture.take() {
+            c.stop();
+        }
+        if let Some(c) = self.system.take() {
             c.stop();
         }
         self.tx.take(); // closes the channel: the worker flushes and ends
@@ -176,7 +246,7 @@ mod tests {
         (0..secs * RATE as usize).map(|i| (i as f32 * 0.1).sin() * 0.3).collect()
     }
     fn cfg() -> Config {
-        Config { language: "auto".into(), audio_path: None, vocabulary: vec![] }
+        Config { language: "auto".into(), audio_path: None, system_audio: false, vocabulary: vec![] }
     }
 
     #[test]
@@ -237,10 +307,39 @@ mod tests {
     #[test]
     fn audio_is_only_written_when_asked() {
         let p = std::env::temp_dir().join(format!("nf-session-{}.wav", std::process::id()));
-        let m = Meeting::new(Box::new(Fake(0)), Config { language: "nl".into(), audio_path: Some(p.clone()), vocabulary: vec![] }, Arc::new(|_| {}));
+        let m = Meeting::new(Box::new(Fake(0)), Config { language: "nl".into(), audio_path: Some(p.clone()), system_audio: false, vocabulary: vec![] }, Arc::new(|_| {}));
         m.feed(&tone(2));
         m.finish().unwrap();
         assert_eq!(std::fs::metadata(&p).unwrap().len(), 44 + 2 * RATE as u64 * 2);
         let _ = std::fs::remove_file(p);
+    }
+
+    fn line(ms: u64, who: &str, text: &str) -> Line {
+        Line { start_ms: ms, text: text.into(), speaker: who.into() }
+    }
+
+    #[test]
+    fn the_microphone_copy_of_the_speakers_is_dropped_but_real_replies_stay() {
+        let lines = vec![
+            line(1_000, "Them", "We should ship the payroll release on Monday morning"),
+            line(2_000, "Me", "we should ship the payroll release on monday"),
+            line(9_000, "Me", "Yes"),
+            line(10_000, "Me", "I think that works for the testing team"),
+            line(60_000, "Me", "we should ship the payroll release on monday"),
+        ];
+        let kept: Vec<_> = drop_echoes(lines).into_iter().map(|l| (l.start_ms, l.speaker)).collect();
+        assert_eq!(kept, [(1_000, "Them".to_string()), (9_000, "Me".to_string()), (10_000, "Me".to_string()), (60_000, "Me".to_string())]);
+    }
+
+    #[test]
+    fn two_sources_are_labelled_and_come_out_in_time_order() {
+        let m = Meeting::new(Box::new(Fake(0)), Config { system_audio: true, ..cfg() }, Arc::new(|_| {}));
+        m.feed(&tone(5)); // me, 0 to 5 s
+        m.feed_system(&vec![0.0; RATE as usize * 6]); // silence on the call: nothing heard
+        m.feed_system(&tone(3));
+        let t = m.finish().unwrap();
+        assert!(t.lines.iter().any(|l| l.speaker == "Me"));
+        assert!(t.lines.iter().any(|l| l.speaker == "Them"));
+        assert!(t.lines.windows(2).all(|w| w[0].start_ms <= w[1].start_ms));
     }
 }

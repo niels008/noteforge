@@ -16,7 +16,7 @@ fn main() {
     let t0 = Instant::now();
     let asr = Asr::start(std::path::Path::new(&a[1])).expect("asr");
     println!("speech model ready in {:?}", t0.elapsed());
-    let m = Meeting::new(Box::new(asr), Config { language: "auto".into(), audio_path: None, vocabulary: vec![] }, Arc::new(|e| if let Event::Line(l) = e { println!("  live line: {:?}", l) }));
+    let m = Meeting::new(Box::new(asr), Config { language: "auto".into(), audio_path: None, system_audio: false, vocabulary: vec![] }, Arc::new(|e| if let Event::Line(l) = e { println!("  live line: {:?}", l) }));
     for w in &a[3..] {
         let mut s = samples(w);
         s.extend(vec![0.0; 16_000]); // a pause between speakers

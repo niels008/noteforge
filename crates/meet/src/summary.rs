@@ -48,8 +48,13 @@ pub fn clock(ms: u64) -> String {
     }
 }
 
+/// "Me: " / "Them: " in front of a line, or nothing when the speaker is not known.
+fn speaker_prefix(speaker: &str) -> String {
+    if speaker.is_empty() { String::new() } else { format!("{speaker}: ") }
+}
+
 pub fn transcript_text(lines: &[Line]) -> String {
-    lines.iter().map(|l| format!("[{}] {}", clock(l.start_ms), l.text)).collect::<Vec<_>>().join("\n")
+    lines.iter().map(|l| format!("[{}] {}{}", clock(l.start_ms), speaker_prefix(&l.speaker), l.text)).collect::<Vec<_>>().join("\n")
 }
 
 /// Splits at line boundaries into parts of at most `max_chars` (a single longer line stays whole).
@@ -123,8 +128,9 @@ pub fn summarize(llm: &mut Llm, transcript: &Transcript, notes: &str, vocabulary
         }
         format!("Notes per part of the meeting:\n\n{}", partial.join("\n\n"))
     };
+    let speakers = if transcript.lines.iter().any(|l| !l.speaker.is_empty()) { "\n\nLines marked \"Me\" are from the person who owns these notes; lines marked \"Them\" are from the other participants. Say who said what where it matters, and use \"you\" sparingly." } else { "" };
     let vocab_part = crate::vocab::summary_hint(vocabulary).map(|h| format!("\n\n{h}")).unwrap_or_default();
-    let user = format!("{}{vocab_part}\n\nMeeting transcript:\n{material}{notes_part}{tail}", format_prompt(&transcript.language));
+    let user = format!("{}{vocab_part}{speakers}\n\nMeeting transcript:\n{material}{notes_part}{tail}", format_prompt(&transcript.language));
     let mut buf = String::new();
     let mut shown = 0usize;
     let r = llm.complete(SYSTEM, &user, 1500, &mut |t| {
@@ -164,7 +170,7 @@ pub fn note_markdown(started: &str, transcript: &Transcript, summary: Option<&st
         s.push_str("_Nothing was heard._\n");
     }
     for l in &transcript.lines {
-        s.push_str(&format!("**{}** {}\n\n", clock(l.start_ms), l.text));
+        s.push_str(&format!("**{}** {}{}\n\n", clock(l.start_ms), speaker_prefix(&l.speaker), l.text));
     }
     s
 }
@@ -217,9 +223,13 @@ pub fn parse_note(body: &str, fallback_language: &str) -> Option<ParsedNote> {
             Some((c, rest)) if parse_clock(c).is_some() => (parse_clock(c).unwrap(), rest.trim()),
             _ => (last, l),
         };
+        let (speaker, text) = match text.split_once(": ") {
+            Some((who @ ("Me" | "Them"), rest)) => (who.to_string(), rest.trim()),
+            _ => (String::new(), text),
+        };
         if !text.is_empty() {
             last = start;
-            out.push(Line { start_ms: start, text: text.to_string() });
+            out.push(Line { start_ms: start, text: text.to_string(), speaker });
         }
     }
     let notes = match lines.iter().position(|l| l.trim() == "## My notes") {
@@ -251,7 +261,7 @@ mod tests {
     use super::*;
 
     fn t(lines: &[(u64, &str)]) -> Transcript {
-        Transcript { lines: lines.iter().map(|(ms, x)| Line { start_ms: *ms, text: x.to_string() }).collect(), language: "en".into(), duration_ms: 125_000 }
+        Transcript { lines: lines.iter().map(|(ms, x)| Line { start_ms: *ms, text: x.to_string(), speaker: String::new() }).collect(), language: "en".into(), duration_ms: 125_000 }
     }
 
     #[test]
@@ -335,5 +345,14 @@ mod tests {
         assert_eq!(p.transcript.language, "en");
         assert!(parse_note("just a note", "auto").is_none());
         assert!(replace_summary("just a note", "x").is_none());
+    }
+
+    #[test]
+    fn speakers_are_written_in_the_note_and_read_back() {
+        let tr = Transcript { lines: vec![Line { start_ms: 1000, text: "Hallo".into(), speaker: "Them".into() }, Line { start_ms: 4000, text: "Dag: allemaal".into(), speaker: "Me".into() }, Line { start_ms: 9000, text: "Note: not a speaker".into(), speaker: String::new() }], language: "nl".into(), duration_ms: 20_000 };
+        assert!(transcript_text(&tr.lines).contains("[00:01] Them: Hallo"));
+        let md = note_markdown("now", &tr, None, "", None, None);
+        assert!(md.contains("**00:01** Them: Hallo"));
+        assert_eq!(parse_note(&md, "auto").unwrap().transcript.lines, tr.lines);
     }
 }

@@ -130,6 +130,12 @@ Record a meeting, get a transcript while you talk and a summary when you stop, s
 - **Not included (yet).** Recording the far side of a call directly (system audio), naming speakers from Zoom/Teams, call detection and automatic stop, dictation into other apps, asking questions across meetings.
 - **Word list and models.** Models: Whisper (MIT), Gemma 4 and Qwen3 (Apache-2.0). The pinned URLs and checksums are in `crates/meet/src/models.rs`.
 
+### Better transcripts
+
+- **Names and terms:** list names and jargon (Meetings > Settings) and the speech engine and the summary spell them your way. The title and attendee names of a linked calendar event are added for that meeting automatically; they stay in memory.
+- **Regenerate summary:** fix a name or delete a line in the transcript in the note, then press "Regenerate summary" on the Meetings page. Only the summary is rewritten; the transcript and your own notes are checked to be unchanged before anything is saved.
+- **The other side of calls (macOS 14.2+, off by default):** records what the computer plays through a Core Audio process tap, next to your microphone, and labels lines Me and Them. macOS asks once for "System Audio Recording". Without headphones your microphone also hears the call; those duplicate lines are removed. If the capture cannot start, only your microphone is recorded and a message says so. "Keep the audio" saves the microphone only.
+
 ## Google Calendar and meeting prompts
 
 Settings > Google Calendar shows your Google events in the calendar (read-only) and can offer to record meetings.

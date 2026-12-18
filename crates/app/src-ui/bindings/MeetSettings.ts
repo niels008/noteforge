@@ -12,4 +12,8 @@ keep_audio: boolean, asr: string, llm: string,
 /**
  * Names and terms the speech engine and the summary should spell correctly (one per line or comma separated).
  */
-vocabulary: string, };
+vocabulary: string, 
+/**
+ * Also record what the computer plays (the other side of a call): lines are labelled Me and Them. macOS 14.2+ asks for "System Audio Recording".
+ */
+system_audio: boolean, };

@@ -28,11 +28,14 @@ pub struct MeetSettings {
     /// Names and terms the speech engine and the summary should spell correctly (one per line or comma separated).
     #[serde(default)]
     pub vocabulary: String,
+    /// Also record what the computer plays (the other side of a call): lines are labelled Me and Them. macOS 14.2+ asks for "System Audio Recording".
+    #[serde(default)]
+    pub system_audio: bool,
 }
 
 impl Default for MeetSettings {
     fn default() -> Self {
-        MeetSettings { language: "auto".into(), keep_audio: false, asr: models::recommended_asr().id.into(), llm: models::recommended_llm(models::system_ram_gb()).id.into(), vocabulary: String::new() }
+        MeetSettings { language: "auto".into(), keep_audio: false, asr: models::recommended_asr().id.into(), llm: models::recommended_llm(models::system_ram_gb()).id.into(), vocabulary: String::new(), system_audio: false }
     }
 }
 
@@ -57,6 +60,8 @@ pub struct MeetLine {
     #[ts(type = "number")]
     pub start_ms: u64,
     pub text: String,
+    /// "Me", "Them" or empty.
+    pub speaker: String,
 }
 
 #[derive(Serialize, Clone, TS)]
@@ -186,7 +191,7 @@ impl MeetState {
             phase,
             elapsed_ms,
             level: *self.level.lock().unwrap(),
-            lines: self.lines.lock().unwrap().iter().map(|l| MeetLine { start_ms: l.start_ms, text: l.text.clone() }).collect(),
+            lines: self.lines.lock().unwrap().iter().map(|l| MeetLine { start_ms: l.start_ms, text: l.text.clone(), speaker: l.speaker.clone() }).collect(),
             summary: self.summary.lock().unwrap().clone(),
             download: self.download.lock().unwrap().clone(),
             error: self.error.lock().unwrap().clone(),
@@ -337,7 +342,7 @@ pub async fn meet_start(app: tauri::AppHandle, s: State<'_, MeetState>, started_
                 changed(&app2);
             }
         });
-        let meeting = Meeting::start_mic(Box::new(asr), Config { language: settings.language.clone(), audio_path: audio.clone(), vocabulary: terms.clone() }, events).map_err(|e| mic_hint(&e))?;
+        let meeting = Meeting::start_mic(Box::new(asr), Config { language: settings.language.clone(), audio_path: audio.clone(), system_audio: settings.system_audio, vocabulary: terms.clone() }, events).map_err(|e| mic_hint(&e))?;
         Ok(Active { meeting, started: std::time::Instant::now(), started_label, audio })
     })
     .await
