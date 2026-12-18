@@ -37,7 +37,7 @@ function apply(view: EditorView, r: TextEdit): void {
   while (a < old.length && a < r.value.length && old[a] === r.value[a]) a++;
   let b = 0;
   while (b < old.length - a && b < r.value.length - a && old[old.length - 1 - b] === r.value[r.value.length - 1 - b]) b++;
-  view.dispatch({ changes: { from: a, to: old.length - b, insert: r.value.slice(a, r.value.length - b) }, selection: { anchor: r.start, head: r.end }, userEvent: "input", scrollIntoView: true });
+  view.dispatch({ changes: { from: a, to: old.length - b, insert: r.value.slice(a, r.value.length - b) }, selection: { anchor: r.end }, userEvent: "input", scrollIntoView: true }); // a caret, not a selection: a selected line shows its raw Markdown
 }
 
 class Hint extends WidgetType {
@@ -257,7 +257,7 @@ class BlockUi {
       if (target === null) return;
       const [a, b] = blockRange(this.view.state, this.line);
       const r = moveLines(this.view.state.doc.toString(), a - 1, b - 1, target);
-      if (r) { apply(this.view, r); this.view.focus(); }
+      if (r) { apply(this.view, r); this.line = this.view.state.doc.lineAt(r.start).number; this.reposition(); this.view.focus(); }
     });
     grip.addEventListener("pointercancel", cleanup);
   }
@@ -299,12 +299,12 @@ class BlockUi {
     const duplicate = (): void => {
       const text = view.state.sliceDoc(view.state.doc.line(a).from, view.state.doc.line(b).to);
       const at = view.state.doc.line(b).to;
-      view.dispatch({ changes: { from: at, insert: "\n" + text }, selection: { anchor: at + 1, head: at + 1 + text.length }, userEvent: "input" });
+      view.dispatch({ changes: { from: at, insert: "\n" + text }, selection: { anchor: at + 1 + text.length }, userEvent: "input" });
       done();
     };
     const move = (dir: -1 | 1): void => {
       const r = moveLines(doc(), a - 1, b - 1, dir < 0 ? a - 2 : b + 1);
-      if (r) apply(view, r);
+      if (r) { apply(view, r); this.line = view.state.doc.lineAt(r.start).number; this.reposition(); }
       done();
     };
     const remove = (): void => {
