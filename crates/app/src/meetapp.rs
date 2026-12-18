@@ -104,6 +104,8 @@ pub struct MeetState {
     error: Mutex<Option<String>>,
     cancel: Arc<AtomicBool>,
     elapsed_ms: Mutex<u64>,
+    /// The calendar event this meeting was started from (its title), if any.
+    linked: Mutex<Option<String>>,
     ram_gb: u64,
 }
 
@@ -122,6 +124,7 @@ impl MeetState {
             error: Mutex::new(None),
             cancel: Arc::new(AtomicBool::new(false)),
             elapsed_ms: Mutex::new(0),
+            linked: Mutex::new(None),
             ram_gb: models::system_ram_gb(),
         }
     }
@@ -137,6 +140,11 @@ impl MeetState {
                 let _ = std::fs::rename(tmp, self.dir.join("meet.json"));
             }
         }
+    }
+
+    /// A meeting is starting, recording or being written up.
+    pub fn is_busy(&self) -> bool {
+        *self.phase.lock().unwrap() != "idle"
     }
 
     fn set_phase(&self, p: &'static str) {
@@ -269,7 +277,7 @@ pub fn meet_remove_model(app: tauri::AppHandle, s: State<'_, MeetState>, id: Str
 
 /// Starts recording. `started_label` is the local date and time the window shows ("18 Dec 2026 14:05").
 #[tauri::command]
-pub async fn meet_start(app: tauri::AppHandle, s: State<'_, MeetState>, started_label: String) -> Result<MeetStatus, String> {
+pub async fn meet_start(app: tauri::AppHandle, s: State<'_, MeetState>, started_label: String, event_id: Option<String>) -> Result<MeetStatus, String> {
     {
         let mut p = s.phase.lock().unwrap();
         if *p != "idle" {
@@ -278,6 +286,10 @@ pub async fn meet_start(app: tauri::AppHandle, s: State<'_, MeetState>, started_
         *p = "starting";
     }
     *s.error.lock().unwrap() = None;
+    if let Some(g) = app.try_state::<std::sync::Arc<crate::gcal::Gcal>>() {
+        g.clear_prompt(); // starting a meeting answers the question "Record this meeting?"
+    }
+    *s.linked.lock().unwrap() = event_id.and_then(|id| app.try_state::<std::sync::Arc<crate::gcal::Gcal>>().and_then(|g| g.event(&id))).map(|e| e.title);
     s.lines.lock().unwrap().clear();
     *s.level.lock().unwrap() = 0.0;
     s.summary.lock().unwrap().clear();
@@ -348,6 +360,7 @@ pub async fn meet_stop(app: tauri::AppHandle, s: State<'_, MeetState>, title: St
     s.set_phase("transcribing");
     changed(&app);
     let (label, audio) = (active.started_label.clone(), active.audio.clone());
+    let linked = s.linked.lock().unwrap().take();
     let app2 = app.clone();
     let result = tauri::async_runtime::spawn_blocking(move || -> Result<NoteView, String> {
         let st = app2.state::<MeetState>();
@@ -373,8 +386,9 @@ pub async fn meet_stop(app: tauri::AppHandle, s: State<'_, MeetState>, title: St
             }
         }
         let audio_name = audio.as_ref().and_then(|p| p.file_name()).and_then(|n| n.to_str()).map(|n| format!("{n} (in the meeting-audio folder of the app data)"));
-        let body = summary::note_markdown(&label, &transcript, summary_text.as_deref(), &notes, audio_name.as_deref());
-        let title = if title.trim().is_empty() { format!("Meeting {label}") } else { title.trim().to_string() };
+        let calendar = linked.as_ref().map(|t| format!("{t} (Google Calendar)"));
+        let body = summary::note_markdown(&label, &transcript, summary_text.as_deref(), &notes, audio_name.as_deref(), calendar.as_deref());
+        let title = if !title.trim().is_empty() { title.trim().to_string() } else if let Some(t) = &linked { t.clone() } else { format!("Meeting {label}") };
         let notes_state = app2.state::<Arc<Mutex<Notes>>>();
         let mut guard = notes_state.lock().map_err(|_| "internal state is unavailable".to_string())?;
         guard.create_note_in("Meetings", &title, &body, &["meeting".to_string()])

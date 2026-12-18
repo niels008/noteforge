@@ -2,6 +2,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod applock;
+mod callwatch;
+mod gcal;
 mod index;
 mod mcp;
 mod meetapp;
@@ -152,8 +154,12 @@ fn delete_task(state: Shared, id: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn list_events(state: Shared) -> Result<Vec<EventView>, String> {
-    Ok(lock(&state)?.list_events())
+fn list_events(state: Shared, google: gcal::GcalState) -> Result<Vec<EventView>, String> {
+    let mut events = lock(&state)?.list_events();
+    // Google Calendar events (if connected) are shown next to your own, read-only
+    events.extend(google.event_views());
+    events.sort_by(|a, b| (&a.date, &a.start, &a.id).cmp(&(&b.date, &b.start, &b.id)));
+    Ok(events)
 }
 
 #[tauri::command]
@@ -163,11 +169,13 @@ fn create_event(state: Shared, input: EventInput) -> Result<String, String> {
 
 #[tauri::command]
 fn update_event(state: Shared, id: String, input: EventInput) -> Result<(), String> {
+    if id.starts_with("g:") { return Err("Google Calendar events cannot be changed here. Change it in Google Calendar.".into()); }
     lock(&state)?.update_event(&id, input)
 }
 
 #[tauri::command]
 fn delete_event(state: Shared, id: String) -> Result<(), String> {
+    if id.starts_with("g:") { return Err("Google Calendar events cannot be deleted here. Delete it in Google Calendar.".into()); }
     lock(&state)?.delete_event(&id)
 }
 
@@ -514,6 +522,8 @@ fn open_data(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let notes_for_sync = notes.clone();
     app.manage(notes.clone());
     app.manage(meetapp::MeetState::open(&dir));
+    app.manage(Arc::new(gcal::Gcal::open(&dir)));
+    gcal::spawn_watcher(app.clone());
     app.manage(secrets::Secrets::open(&dir, Box::new(secrets::OsKeyStore::new())));
     // Tell the window to reload when an assistant changed something.
     let handle = app.clone();
@@ -555,6 +565,7 @@ struct UnlockGate(tauri::async_runtime::Mutex<()>);
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
@@ -587,7 +598,7 @@ fn main() {
             list_tasks, create_task, update_task, delete_task, list_events, create_event, update_event, delete_event,
             create_book, rename_book, delete_book, create_tag, rename_tag, set_tag_color, delete_tag,
             vault_info, add_sample_notes, remove_sample_notes, set_vault, refresh_vault, resolve_link, links_in, tasks_for_note, note_names, graph, attachment_url, add_image,
-            lock_status, unlock, lock_app, perms::permissions_status, perms::permission_request_microphone, perms::permission_open_settings, perms::onboarding_done, sync_status, sync_set_enabled, sync_set_name, sync_begin_pairing, sync_cancel_pairing, sync_pair_with, sync_pair_code, sync_remove_device, meetapp::meet_status, meetapp::meet_set_settings, meetapp::meet_download_model, meetapp::meet_cancel_download, meetapp::meet_dismiss_error, meetapp::meet_remove_model, meetapp::meet_start, meetapp::meet_stop, meetapp::meet_discard, mcp_status, mcp_set, mcp_new_token, secrets_list, secret_get, secret_save, secret_delete
+            lock_status, unlock, lock_app, perms::permissions_status, perms::permission_request_microphone, perms::permission_open_settings, perms::onboarding_done, sync_status, sync_set_enabled, sync_set_name, sync_begin_pairing, sync_cancel_pairing, sync_pair_with, sync_pair_code, sync_remove_device, meetapp::meet_status, meetapp::meet_set_settings, meetapp::meet_download_model, meetapp::meet_cancel_download, meetapp::meet_dismiss_error, meetapp::meet_remove_model, meetapp::meet_start, meetapp::meet_stop, meetapp::meet_discard, gcal::gcal_status, gcal::gcal_save_client, gcal::gcal_connect, gcal::gcal_disconnect, gcal::gcal_refresh, gcal::gcal_set_prompts, gcal::meet_prompt, gcal::meet_prompt_dismiss, gcal::open_external, mcp_status, mcp_set, mcp_new_token, secrets_list, secret_get, secret_save, secret_delete
         ])
         .run(tauri::generate_context!())
         .expect("failed to start Noteforge");

@@ -39,12 +39,16 @@ const tasks: TaskView[] = [
   { id: "k7", title: "Find a venue", notes: "", status: "todo", priority: 0, due: null, time: null, parent: "k5", book: null, tags: [] },
 ];
 const events: EventView[] = [
-  { id: "e1", title: "Design meeting", notes: "Bring the mockups.", date: today, start: "10:00", end: "11:00", book: "b2", tags: ["t1"] },
-  { id: "e2", title: "Lunch with Sam", notes: "", date: today, start: "12:30", end: "13:30", book: "b3", tags: [] },
-  { id: "e3", title: "Overlapping call", notes: "", date: today, start: "10:30", end: "11:30", book: null, tags: [] },
-  { id: "e4", title: "Team offsite", notes: "", date: day(1), start: null, end: null, book: "b2", tags: ["t1"] },
-  { id: "e5", title: "Dentist", notes: "", date: day(3), start: "09:00", end: "09:45", book: null, tags: [] },
+  { id: "e1", title: "Design meeting", notes: "Bring the mockups.", date: today, start: "10:00", end: "11:00", book: "b2", tags: ["t1"], readonly: false },
+  { id: "e2", title: "Lunch with Sam", notes: "", date: today, start: "12:30", end: "13:30", book: "b3", tags: [], readonly: false },
+  { id: "e3", title: "Overlapping call", notes: "", date: today, start: "10:30", end: "11:30", book: null, tags: [], readonly: false },
+  { id: "e4", title: "Team offsite", notes: "", date: day(1), start: null, end: null, book: "b2", tags: ["t1"], readonly: false },
+  { id: "e5", title: "Dentist", notes: "", date: day(3), start: "09:00", end: "09:45", book: null, tags: [], readonly: false },
 ];
+let promptGone = false;
+const gcal = { configured: false, connected: false, connecting: false, prompt_event: true, prompt_mic: true };
+const gcalState = (): Result<"gcal_status"> => ({ ...gcal, synced_ms: gcal.connected ? Date.now() : 0, events: gcal.connected ? 1 : 0, error: null, mic_supported: true });
+const GEVENT: EventView = { id: "g:demo", title: "Sprint planning (Google)", notes: "Google Meet: https://meet.google.com/abc-defg-hij", date: today, start: "14:00", end: "15:00", book: null, tags: [], readonly: true };
 let locked = location.search.includes("locked");
 const sync = { enabled: false, name: "My Mac", offer: false, devices: [] as { id: string; name: string; address: string | null; connected: boolean; last_sync_ms: number | null }[] };
 // ---- permissions (simulated; "?onboard" shows the first-run screen) ----
@@ -131,8 +135,8 @@ const handlers: Handlers = {
   create_task: ({ input }) => { const id = newId("k"); tasks.push({ id, ...input }); return id; },
   update_task: ({ id, input }) => { Object.assign(tasks.find((t) => t.id === id) ?? missing("task"), input); },
   delete_task: ({ id }) => { for (let i = tasks.length - 1; i >= 0; i--) if (tasks[i]?.id === id || tasks[i]?.parent === id) tasks.splice(i, 1); },
-  list_events: () => events.map((e) => ({ ...e })),
-  create_event: ({ input }) => { const id = newId("e"); events.push({ id, ...input }); return id; },
+  list_events: () => [...events.map((e) => ({ ...e })), ...(gcal.connected ? [{ ...GEVENT }] : [])],
+  create_event: ({ input }) => { const id = newId("e"); events.push({ id, ...input, readonly: false }); return id; },
   update_event: ({ id, input }) => { Object.assign(events.find((e) => e.id === id) ?? missing("event"), input); },
   delete_event: ({ id }) => { const i = events.findIndex((e) => e.id === id); if (i >= 0) events.splice(i, 1); },
   vault_info: () => ({ path: "/demo/Noteforge Vault", notes: live().length, folders: books.length, attachments: 0 }),
@@ -165,6 +169,15 @@ const handlers: Handlers = {
   meet_cancel_download: () => { meet.download = null; },
   meet_dismiss_error: () => {},
   meet_remove_model: ({ id }) => { meet.installed.delete(id); return meetState(); },
+  gcal_status: () => gcalState(),
+  gcal_save_client: () => { gcal.configured = true; return gcalState(); },
+  gcal_connect: () => { gcal.connected = true; return gcalState(); },
+  gcal_disconnect: () => { gcal.connected = false; gcal.configured = false; return gcalState(); },
+  gcal_refresh: () => gcalState(),
+  gcal_set_prompts: ({ onEvent, onMic }) => { gcal.prompt_event = onEvent; gcal.prompt_mic = onMic; return gcalState(); },
+  meet_prompt: () => (location.search.includes("prompt") && !promptGone ? { kind: "event", title: "Sprint planning (Google)", event_id: "g:demo", meet_url: "https://meet.google.com/abc-defg-hij" } : null),
+  meet_prompt_dismiss: () => { promptGone = true; },
+  open_external: () => {},
   meet_start: () => { meet.phase = "recording"; meet.startedAt = Date.now(); meet.lines = []; return meetState(); },
   meet_discard: () => { meet.phase = "idle"; meet.lines = []; },
   meet_stop: ({ title, notes: mine }) => {

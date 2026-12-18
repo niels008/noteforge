@@ -189,7 +189,7 @@ function EventBlockView({ b, style, dragging, onDrag }: { b: EventBlock; style: 
       <span className="dot-red" />
       <div className="b-title">{e.title || "Untitled"}</div>
       <div className="b-time">{dragging ? `${timeLabel(hhmm(b.start))}–${timeLabel(hhmm(b.end))}` : label(e)}</div>
-      <div className="resize-handle" title="Drag to change the end time" onPointerDown={(ev) => onDrag(ev, e, "resize")} />
+      {!e.readonly && <div className="resize-handle" title="Drag to change the end time" onPointerDown={(ev) => onDrag(ev, e, "resize")} />}
     </div>
   );
 }
@@ -243,6 +243,7 @@ function TimeGrid({ quick, setQuick }: { quick: Quick | null; setQuick: (q: Quic
     if (ev.button !== 0 || !e.start) return;
     ev.stopPropagation();
     ev.preventDefault();
+    if (e.readonly) { if (mode === "move") openItem("event", e.id); return; } // Google events are read-only: open, never move
     const hasEnd = Boolean(e.end);
     const s0 = toMinutes(e.start);
     const e0 = shownEnd(s0, e.end ? toMinutes(e.end) : null);

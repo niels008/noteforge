@@ -133,6 +133,8 @@ pub struct EventView {
     pub end: Option<String>,
     pub book: Option<String>,
     pub tags: Vec<String>,
+    /// Comes from Google Calendar: shown, but not editable here.
+    pub readonly: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1113,6 +1115,7 @@ impl Notes {
                 end: e.end.clone(),
                 book: e.book.clone(),
                 tags: e.tags.iter().cloned().collect(),
+                readonly: false,
             })
             .collect();
         out.sort_by(|a, b| (&a.date, &a.start, &a.id).cmp(&(&b.date, &b.start, &b.id)));

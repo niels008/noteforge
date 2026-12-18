@@ -140,9 +140,12 @@ pub fn summarize(llm: &mut Llm, transcript: &Transcript, notes: &str, no_think: 
 }
 
 /// The note that is saved: summary on top, the person's own notes, then the full transcript.
-pub fn note_markdown(started: &str, transcript: &Transcript, summary: Option<&str>, notes: &str, audio_file: Option<&str>) -> String {
+pub fn note_markdown(started: &str, transcript: &Transcript, summary: Option<&str>, notes: &str, audio_file: Option<&str>, calendar_event: Option<&str>) -> String {
     let mins = ((transcript.duration_ms + 30_000) / 60_000).max(1);
     let mut s = format!("> Recorded {started} · {mins} min · transcribed and summarized on this computer\n");
+    if let Some(e) = calendar_event {
+        s.push_str(&format!("> Calendar event: {e}\n"));
+    }
     if let Some(a) = audio_file {
         s.push_str(&format!("> Audio kept: {a}\n"));
     }
@@ -215,12 +218,13 @@ mod tests {
 
     #[test]
     fn the_note_has_summary_notes_and_transcript() {
-        let n = note_markdown("18 Dec 2026 14:00", &t(&[(0, "Hello"), (65_000, "Next topic")]), Some("## Summary\nA meeting."), "remember the budget", None);
+        let n = note_markdown("18 Dec 2026 14:00", &t(&[(0, "Hello"), (65_000, "Next topic")]), Some("## Summary\nA meeting."), "remember the budget", None, Some("Planning (Google Calendar)"));
         assert!(n.starts_with("> Recorded 18 Dec 2026 14:00 · 2 min"));
+        assert!(n.contains("> Calendar event: Planning (Google Calendar)"));
         assert!(n.contains("## Summary\nA meeting.\n\n## My notes"));
         assert!(n.contains("## My notes\n\nremember the budget"));
         assert!(n.contains("**00:00** Hello\n\n**01:05** Next topic"));
-        let without = note_markdown("x", &t(&[]), None, "", Some("a.wav"));
+        let without = note_markdown("x", &t(&[]), None, "", Some("a.wav"), None);
         assert!(without.contains("_No summary yet._") && without.contains("_Nothing was heard._") && without.contains("Audio kept: a.wav") && !without.contains("My notes"));
     }
 

@@ -21,6 +21,10 @@ sha2 = "0.11"
 
 aes-gcm = "0.10"
 ts-rs = "12" # generates the TypeScript types the window uses
+tauri-plugin-notification = "2"
+base64 = "0.22"
+ureq = "3"
+chrono = "0.4.46"
 
 # The system's secure store holds one small encryption key; the secrets themselves are encrypted into a file.
 [target.'cfg(target_os = "macos")'.dependencies]

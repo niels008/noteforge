@@ -31,5 +31,5 @@ fn main() {
     let t3 = Instant::now();
     let mut n = 0;
     let s = summary::summarize(&mut llm, &tr, "", false, &mut |_| n += 1).expect("summary");
-    println!("summary written in {:?}\n\n{}", t3.elapsed(), summary::note_markdown("now", &tr, Some(&s), "", None));
+    println!("summary written in {:?}\n\n{}", t3.elapsed(), summary::note_markdown("now", &tr, Some(&s), "", None, None));
 }

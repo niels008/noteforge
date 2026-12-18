@@ -30,6 +30,7 @@ import { SecretsPage } from "./SecretsPage";
 import { SettingsPage } from "./SettingsPage";
 import { MeetingsPage } from "./MeetingsPage";
 import { Onboarding } from "./Onboarding";
+import { MeetPromptHost } from "./MeetPrompt";
 import { createSlot, reactPage, unmountReact } from "./react-bridge";
 
 import "./tailwind.css";
@@ -210,6 +211,7 @@ async function onboardFirst() {
 (async function init() {
   await unlockFirst();
   await onboardFirst();
+  createRoot($("prompt-root")).render(<MeetPromptHost />); // only now: it needs the opened data
   const p = pageFromHash(), it = itemFromHash();
   if (p) nav.route = { page: p };
   if (it) { nav.route = { page: it.kind === "note" ? "notes" : it.kind === "event" ? "calendar" : "tasks" }; nav.item = it; }

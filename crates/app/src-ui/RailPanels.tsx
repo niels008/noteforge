@@ -9,7 +9,8 @@ import { addLink, removeLink } from "./tasklinks";
 import { createTaskFromText, dayEntries, saveTask } from "./tasks";
 import { saveEvent } from "./events";
 import type { TaskStatus } from "./types";
-import { ask, call } from "./ui";
+import { ask, call, toast } from "./ui";
+import { recordMeeting } from "./MeetPrompt";
 import { EventRow, TaskCheck, TaskRow } from "./components/task-row";
 import { TagEditor } from "./components/tag-editor";
 import { useAutosave } from "./components/use-autosave";
@@ -171,7 +172,26 @@ function LinkInput({ names, onAdd }: { names: LinkRef[]; onAdd: (typed: string) 
 export function EventDetail({ id }: { id: string }) {
   const e = S.events.find((x) => x.id === id);
   if (!e) return <Empty>This event no longer exists.</Empty>;
-  return <EventForm key={e.id} e={e} />;
+  return e.readonly ? <GoogleEventView key={e.id} e={e} /> : <EventForm key={e.id} e={e} />;
+}
+
+// An event from Google Calendar: read-only here (change it in Google Calendar). Meet events can be joined and recorded.
+function GoogleEventView({ e }: { e: EventView }) {
+  const meet = /https:\/\/meet\.google\.com\/\S+/.exec(e.notes)?.[0] ?? null;
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center gap-2"><Icon name="calendar" className="size-4" /><span className="grow text-sm text-muted-foreground">Google Calendar · read-only</span><CloseButton /></div>
+      <h3 className="text-lg font-semibold">{e.title || "Untitled"}</h3>
+      <div className="text-sm">{e.date}{e.start ? ` · ${e.start}${e.end ? `–${e.end}` : ""}` : " · all day"}</div>
+      {meet && (
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={() => void call("open_external", { url: meet }).catch((er) => toast(String(er), true))}>Join Meet</Button>
+          <Button variant="default" onClick={() => void recordMeeting(e.id)}><Icon name="mic" />Record this meeting</Button>
+        </div>
+      )}
+      {!meet && <Button variant="default" onClick={() => void recordMeeting(e.id)}><Icon name="mic" />Record this meeting</Button>}
+    </div>
+  );
 }
 
 function EventForm({ e }: { e: EventView }) {

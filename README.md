@@ -130,6 +130,15 @@ Record a meeting, get a transcript while you talk and a summary when you stop, s
 - **Not included (yet).** Recording the far side of a call directly (system audio), naming speakers from Zoom/Teams, call detection and automatic stop, dictation into other apps, asking questions across meetings.
 - **Word list and models.** Models: Whisper (MIT), Gemma 4 and Qwen3 (Apache-2.0). The pinned URLs and checksums are in `crates/meet/src/models.rs`.
 
+## Google Calendar and meeting prompts
+
+Settings > Google Calendar shows your Google events in the calendar (read-only) and can offer to record meetings.
+
+- **Sign-in:** OAuth 2.0 for desktop apps with PKCE and a loopback redirect, scope `calendar.events.readonly` only. Noteforge ships no Google client: you create your own Desktop-app OAuth client in Google Cloud Console (steps are in Settings) and paste the client ID and secret into the app.
+- **Where things are kept:** the client ID, secret and refresh token live only in the system keychain. Events are held in memory (title, time, Meet link; no attendees or descriptions) and are never written to disk or synced. Disconnecting revokes the token and clears everything.
+- **Prompts:** a small "Record this meeting?" card appears when (a) a calendar event with a Meet link starts, and/or (b) another app starts using the microphone (macOS only; only the on/off state of the microphone is read). "Not now" snoozes for 10 minutes. Both can be turned off.
+- Google events cannot be edited or deleted from Noteforge. A recording started from an event names the note after it.
+
 ## Syncing between computers
 
 Settings -> Sync between computers. Devices talk directly to each other (no server, no cloud):

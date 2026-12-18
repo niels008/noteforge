@@ -1,0 +1,66 @@
+// Settings > Google Calendar: sign in with your own Google OAuth client, show the events in the calendar,
+// and choose when Noteforge offers to record. Nothing here is stored in the window: the client id, secret
+// and sign-in live in the system keychain, and events are only kept in memory.
+
+import { useCallback, useEffect, useState } from "react";
+import type { GcalStatus } from "./bindings/GcalStatus";
+import { call, toast } from "./ui";
+import { reload } from "./store";
+import { Button } from "./components/ui/button";
+import { Input } from "./components/ui/input";
+import { SettingRow } from "./components/ui/card";
+import { Switch } from "./components/ui/switch";
+
+export function GoogleCard() {
+  const [st, setSt] = useState<GcalStatus | null>(null);
+  const [id, setId] = useState("");
+  const [secret, setSecret] = useState("");
+  const [busy, setBusy] = useState(false);
+  const refresh = useCallback(() => call("gcal_status").then(setSt).catch(() => {}), []);
+  useEffect(() => { void refresh(); const t = setInterval(() => void refresh(), 2000); return () => clearInterval(t); }, [refresh]);
+
+  const run = async (f: () => Promise<GcalStatus>) => {
+    setBusy(true);
+    try { setSt(await f()); await reload(); } catch (e) { toast(String(e), true); } finally { setBusy(false); void refresh(); }
+  };
+  if (!st) return <div className="text-sm text-muted-foreground">Checking…</div>;
+  const save = () => run(async () => { const s = await call("gcal_save_client", { clientId: id.trim(), clientSecret: secret.trim() }); setId(""); setSecret(""); return s; });
+
+  return (
+    <div className="flex flex-col gap-2">
+      {!st.configured && (
+        <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
+          <div className="text-sm text-muted-foreground">Noteforge has no Google account of its own. Create a free OAuth client in your own Google Cloud project, then paste its two values here. They are saved in your system keychain, never in a file.</div>
+          <Input aria-label="Google OAuth client ID" placeholder="Client ID" autoComplete="off" spellCheck={false} value={id} onChange={(e) => setId(e.target.value)} />
+          <Input aria-label="Google OAuth client secret" type="password" placeholder="Client secret" autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} />
+          <div><Button variant="default" disabled={busy || !id.trim() || !secret.trim()} onClick={() => void save()}>Save</Button></div>
+          <details className="text-sm text-muted-foreground">
+            <summary className="cursor-pointer">How to create the client (about 5 minutes)</summary>
+            <ol className="ml-5 mt-2 list-decimal space-y-1">
+              <li>In <button className="underline" onClick={() => void call("open_external", { url: "https://console.cloud.google.com/" })}>Google Cloud Console</button>, create or choose a project.</li>
+              <li>Enable the <b>Google Calendar API</b> for it.</li>
+              <li>OAuth consent screen: choose <b>Internal</b> for a Workspace account, otherwise <b>External</b> and add yourself as a test user. Add only the scope <code>calendar.events.readonly</code>.</li>
+              <li>Credentials → Create credentials → OAuth client ID → type <b>Desktop app</b>.</li>
+              <li>Paste the client ID and secret above. Never share them or put them in a file.</li>
+            </ol>
+          </details>
+        </div>
+      )}
+      {st.configured && (
+        <SettingRow icon="calendar" title={st.connected ? "Connected to Google Calendar" : st.connecting ? "Waiting for you to finish in the browser…" : "Not connected"}
+          text={st.connected ? `${st.events} upcoming events shown in the calendar. Read-only: Noteforge never changes your Google Calendar.` : "Opens your browser to sign in. Noteforge only asks to read events."}>
+          {st.connected
+            ? <><Button disabled={busy} onClick={() => void run(() => call("gcal_refresh"))}>Refresh</Button><Button disabled={busy} onClick={() => void run(() => call("gcal_disconnect"))}>Disconnect</Button></>
+            : <><Button variant="default" disabled={busy || st.connecting} onClick={() => void run(() => call("gcal_connect"))}>Connect</Button><Button disabled={busy || st.connecting} onClick={() => void run(() => call("gcal_disconnect"))}>Remove client</Button></>}
+        </SettingRow>
+      )}
+      {st.error && <div role="alert" className="text-sm text-red-700">{st.error}</div>}
+      <SettingRow icon="mic" title="Offer to record when a Meet event starts" text="A small card asks “Record this meeting?” when an event with a Meet link begins.">
+        <Switch aria-label="Prompt when a Meet event starts" checked={st.prompt_event} disabled={busy} onCheckedChange={(on) => void run(() => call("gcal_set_prompts", { onEvent: on, onMic: st.prompt_mic }))} />
+      </SettingRow>
+      <SettingRow icon="mic" title="Offer to record when another app uses the microphone" text={st.mic_supported ? "Catches Meet, Teams, Zoom and other calls, even without a calendar event. Only whether the microphone is in use is checked; nothing is listened to." : "Not available on this system yet (macOS only)."}>
+        <Switch aria-label="Prompt when another app uses the microphone" checked={st.prompt_mic} disabled={busy || !st.mic_supported} onCheckedChange={(on) => void run(() => call("gcal_set_prompts", { onEvent: st.prompt_event, onMic: on }))} />
+      </SettingRow>
+    </div>
+  );
+}

@@ -14,6 +14,7 @@ import { Kbd } from "./components/ui/kbd";
 import { CodeBlock } from "./components/ui/code-block";
 import { Icon } from "./components/ui/icon";
 import { PageHeader } from "./components/ui/page-header";
+import { GoogleCard } from "./GoogleSettings";
 import { SyncCard } from "./SyncSettings";
 import { PermissionRows, usePermissions } from "./PermissionRows";
 
@@ -39,6 +40,8 @@ export function SettingsPage({ theme, setTheme }: { theme: () => string; setThem
       <SizeCard />
       <H>Your vault</H>
       <VaultCard />
+      <H>Google Calendar</H>
+      <GoogleCard />
       <H>Permissions</H>
       <PermissionsCard />
       <H>Sync between computers</H>
