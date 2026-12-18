@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b2438"/><stop offset="1" stop-color="#120f1a"/></linearGradient>
+    <radialGradient id="glow" cx="512" cy="700" r="430" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ff7a1a" stop-opacity=".6"/><stop offset="1" stop-color="#ff7a1a" stop-opacity="0"/></radialGradient>
+    <linearGradient id="outer" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#e4230f"/><stop offset=".55" stop-color="#ff5a14"/><stop offset="1" stop-color="#ff9b2e"/></linearGradient>
+    <linearGradient id="mid" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#ff7a14"/><stop offset="1" stop-color="#ffc233"/></linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffaf0"/><stop offset="1" stop-color="#ffe2b4"/></linearGradient>
+    <linearGradient id="steel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a3a8bd"/><stop offset=".25" stop-color="#6d7189"/><stop offset="1" stop-color="#3b3e52"/></linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#000" flood-opacity=".45"/></filter>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#000" flood-opacity=".4"/></filter>
+    <path id="flame" d="M512 150 C548 300 712 380 712 590 C712 750 612 860 512 860 C412 860 312 750 312 590 C312 480 372 420 412 350 C424 415 452 448 482 452 C468 340 478 240 512 150 Z"/>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="190" fill="url(#bg)" filter="url(#shadow)"/>
+  <rect x="100" y="100" width="824" height="824" rx="190" fill="url(#glow)"/>
+  <g transform="translate(512 705) scale(1.02 .8) translate(-512 -860)">
+    <use href="#flame" fill="url(#outer)"/>
+    <use href="#flame" fill="url(#mid)" transform="translate(512 860) scale(.66) translate(-512 -860)"/>
+  </g>
+  <!-- the note -->
+  <g filter="url(#soft)">
+    <path d="M382 372 H582 L650 440 V700 H382 Z" fill="url(#paper)"/>
+    <path d="M582 372 V440 H650 Z" fill="#f0c98a"/>
+  </g>
+  <rect x="418" y="470" width="150" height="22" rx="11" fill="#e4230f"/>
+  <rect x="418" y="530" width="196" height="16" rx="8" fill="#c9a77a"/>
+  <rect x="418" y="574" width="196" height="16" rx="8" fill="#c9a77a"/>
+  <rect x="418" y="618" width="140" height="16" rx="8" fill="#c9a77a"/>
+  <!-- the anvil -->
+  <path d="M190 708 C250 700 290 696 304 696 H740 V732 C740 744 728 748 710 748 H664 C664 790 682 808 712 818 V856 H312 V818 C342 808 362 790 362 748 H312 C268 748 226 730 190 708 Z" fill="url(#steel)" filter="url(#soft)"/>
+  <path d="M304 696 H740" stroke="#d6d9e8" stroke-opacity=".7" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="690" cy="300" r="11" fill="#ffb347"/><circle cx="330" cy="330" r="8" fill="#ff8a2a"/><circle cx="730" cy="230" r="6" fill="#ffd27a"/><circle cx="296" cy="440" r="6" fill="#ff8a2a"/>
+  <rect x="100" y="100" width="824" height="824" rx="190" fill="none" stroke="#fff" stroke-opacity=".08" stroke-width="3"/>
+</svg>
