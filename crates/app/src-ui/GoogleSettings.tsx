@@ -29,8 +29,33 @@ export function GoogleCard() {
 
   const saveAddr = () => run(async () => { const s = await call("gcal_save_ical", { url: addr.trim() }); setAddr(""); return s; });
 
+  const pick = (id: string, on: boolean) => run(() => call("gcal_mac_select", { ids: st.mac_calendars.filter((c) => (c.id === id ? on : c.selected)).map((c) => c.id) }));
+  const accounts = [...new Set(st.mac_calendars.map((c) => c.account))];
+
   return (
     <div className="flex flex-col gap-2">
+      {st.mac_supported && (
+        <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
+          <SettingRow icon="calendar" title="Use the calendars on this Mac" text={st.mac_on ? "Showing the calendars you tick below, read-only. Noteforge never signs in to anything: macOS holds your accounts." : "Easiest for a work account: add it in System Settings > Internet Accounts (turn Calendars on), then switch this on. No Google Cloud and no secret address needed."}>
+            <Switch aria-label="Use the calendars on this Mac" checked={st.mac_on} disabled={busy} onCheckedChange={(on) => void run(() => call("gcal_mac_enable", { on }))} />
+          </SettingRow>
+          {!st.mac_on && st.mac_access === "denied" && (
+            <div className="flex items-center gap-2 text-sm text-muted-foreground">Calendar access was refused earlier. <Button onClick={() => void call("gcal_mac_open_settings")}>Open System Settings</Button></div>
+          )}
+          {st.mac_on && st.mac_calendars.length === 0 && <div className="text-sm text-muted-foreground">No calendars found. Add your Google account under System Settings &gt; Internet Accounts with Calendars switched on, then press Refresh.</div>}
+          {st.mac_on && accounts.map((acc) => (
+            <fieldset key={acc} className="flex flex-col gap-1">
+              <legend className="text-sm font-medium">{acc || "Other"}</legend>
+              {st.mac_calendars.filter((c) => c.account === acc).map((c) => (
+                <label key={c.id} className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={c.selected} disabled={busy} onChange={(e) => void pick(c.id, e.target.checked)} /> {c.title}
+                </label>
+              ))}
+            </fieldset>
+          ))}
+          {st.mac_on && <div><Button disabled={busy} onClick={() => void run(() => call("gcal_refresh"))}>Refresh</Button></div>}
+        </div>
+      )}
       {!st.connected && (
         <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
           <b>Easiest: paste your secret calendar address</b>

@@ -32,6 +32,7 @@ rrule = "0.14.0"
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3", default-features = false, features = ["apple-native"] }
 objc2-av-foundation = { version = "0.3.2", default-features = false, features = ["std", "AVCaptureDevice", "AVMediaFormat", "block2"] }
+objc2-event-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "EKEventStore", "EKEvent", "EKCalendar", "EKCalendarItem", "EKObject", "EKParticipant", "EKSource", "EKTypes"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 keyring = { version = "3", default-features = false, features = ["windows-native"] }
@@ -48,7 +49,7 @@ features = ["std", "block2", "LAContext", "LAError"]
 [target.'cfg(target_os = "macos")'.dependencies.objc2-foundation]
 version = "0.3"
 default-features = false
-features = ["std", "NSString", "NSError"]
+features = ["std", "NSString", "NSError", "NSDate", "NSArray", "NSURL", "NSPredicate"]
 
 [target.'cfg(target_os = "macos")'.dependencies.block2]
 version = "0.6"

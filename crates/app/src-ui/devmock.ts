@@ -52,8 +52,9 @@ const JTASKS: TaskView[] = [
   { id: "j:PAY-15", title: "PAY-15 Update the release checklist", notes: "Jira · To Do\nhttps://demo.atlassian.net/browse/PAY-15", status: "todo", priority: 0, due: null, time: null, parent: null, book: null, tags: [], readonly: true },
 ];
 let promptGone = false;
-const gcal = { configured: false, ical: false, connected: false, connecting: false, prompt_event: true, prompt_mic: true };
-const gcalState = (): Result<"gcal_status"> => ({ ...gcal, synced_ms: gcal.connected ? Date.now() : 0, events: gcal.connected ? 1 : 0, error: null, mic_supported: true });
+const macCals = [{ id: "c1", title: "niels@work", account: "Google (work)" }, { id: "c2", title: "Birthdays", account: "iCloud" }];
+const gcal = { macOn: false, macSel: ["c1", "c2"], configured: false, ical: false, connected: false, connecting: false, prompt_event: true, prompt_mic: true };
+const gcalState = (): Result<"gcal_status"> => ({ ...gcal, synced_ms: gcal.connected ? Date.now() : 0, events: gcal.connected ? 1 : 0, error: null, mic_supported: true, mac_supported: true, mac_on: gcal.macOn, mac_access: gcal.macOn ? "granted" : "undetermined", mac_calendars: gcal.macOn ? macCals.map((c) => ({ ...c, selected: gcal.macSel.includes(c.id) })) : [] });
 const GEVENT: EventView = { id: "g:demo", title: "Sprint planning (Google)", notes: "Google Meet: https://meet.google.com/abc-defg-hij", date: today, start: "14:00", end: "15:00", book: null, tags: [], readonly: true };
 let locked = location.search.includes("locked");
 const sync = { enabled: false, name: "My Mac", offer: false, devices: [] as { id: string; name: string; address: string | null; connected: boolean; last_sync_ms: number | null }[] };
@@ -184,6 +185,9 @@ const handlers: Handlers = {
   gcal_status: () => gcalState(),
   gcal_save_client: () => { gcal.configured = true; return gcalState(); },
   gcal_save_ical: ({ url }) => { if (!url.includes("/private-")) throw new Error("use the Secret address in iCal format (it contains /private- and ends in .ics), not the public address"); gcal.ical = true; gcal.connected = true; return gcalState(); },
+  gcal_mac_enable: ({ on }) => { gcal.macOn = on; return gcalState(); },
+  gcal_mac_select: ({ ids }) => { gcal.macSel = ids; return gcalState(); },
+  gcal_mac_open_settings: () => {},
   gcal_connect: () => { gcal.connected = true; return gcalState(); },
   gcal_disconnect: () => { gcal.connected = false; gcal.configured = false; gcal.ical = false; return gcalState(); },
   gcal_refresh: () => gcalState(),

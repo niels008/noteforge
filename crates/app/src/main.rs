@@ -6,6 +6,7 @@ mod callwatch;
 mod gcal;
 mod ical;
 mod jira;
+mod maccal;
 mod index;
 mod mcp;
 mod meetapp;
@@ -614,7 +615,7 @@ fn main() {
             list_tasks, create_task, update_task, delete_task, list_events, create_event, update_event, delete_event,
             create_book, rename_book, delete_book, create_tag, rename_tag, set_tag_color, delete_tag,
             vault_info, add_sample_notes, remove_sample_notes, set_vault, refresh_vault, resolve_link, links_in, tasks_for_note, note_names, graph, attachment_url, add_image,
-            lock_status, unlock, lock_app, perms::permissions_status, perms::permission_request_microphone, perms::permission_open_settings, perms::onboarding_done, sync_status, sync_set_enabled, sync_set_name, sync_begin_pairing, sync_cancel_pairing, sync_pair_with, sync_pair_code, sync_remove_device, meetapp::meet_status, meetapp::meet_set_settings, meetapp::meet_download_model, meetapp::meet_cancel_download, meetapp::meet_dismiss_error, meetapp::meet_remove_model, meetapp::meet_start, meetapp::meet_stop, meetapp::meet_discard, gcal::gcal_status, gcal::gcal_save_client, gcal::gcal_connect, gcal::gcal_save_ical, gcal::gcal_disconnect, gcal::gcal_refresh, gcal::gcal_set_prompts, gcal::meet_prompt, gcal::meet_prompt_dismiss, gcal::open_external, jira::jira_status, jira::jira_connect, jira::jira_disconnect, jira::jira_refresh, jira::jira_set_search, jira::jira_open, mcp_status, mcp_set, mcp_new_token, secrets_list, secret_get, secret_save, secret_delete
+            lock_status, unlock, lock_app, perms::permissions_status, perms::permission_request_microphone, perms::permission_open_settings, perms::onboarding_done, sync_status, sync_set_enabled, sync_set_name, sync_begin_pairing, sync_cancel_pairing, sync_pair_with, sync_pair_code, sync_remove_device, meetapp::meet_status, meetapp::meet_set_settings, meetapp::meet_download_model, meetapp::meet_cancel_download, meetapp::meet_dismiss_error, meetapp::meet_remove_model, meetapp::meet_start, meetapp::meet_stop, meetapp::meet_discard, gcal::gcal_status, gcal::gcal_save_client, gcal::gcal_connect, gcal::gcal_save_ical, gcal::gcal_mac_enable, gcal::gcal_mac_select, gcal::gcal_mac_open_settings, gcal::gcal_disconnect, gcal::gcal_refresh, gcal::gcal_set_prompts, gcal::meet_prompt, gcal::meet_prompt_dismiss, gcal::open_external, jira::jira_status, jira::jira_connect, jira::jira_disconnect, jira::jira_refresh, jira::jira_set_search, jira::jira_open, mcp_status, mcp_set, mcp_new_token, secrets_list, secret_get, secret_save, secret_delete
         ])
         .run(tauri::generate_context!())
         .expect("failed to start Noteforge");

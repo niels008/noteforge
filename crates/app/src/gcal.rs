@@ -53,13 +53,18 @@ struct Prefs {
     /// Calendar event ids that already produced a prompt (so a restart does not ask twice).
     #[serde(default)]
     prompted: Vec<String>,
+    /// Read the calendars on this Mac (macOS), and which ones (identifiers, not secrets).
+    #[serde(default)]
+    mac_on: bool,
+    #[serde(default)]
+    mac_calendars: Vec<String>,
 }
 fn yes() -> bool {
     true
 }
 impl Default for Prefs {
     fn default() -> Self {
-        Prefs { prompt_event: true, prompt_mic: true, prompted: Vec::new() }
+        Prefs { prompt_event: true, prompt_mic: true, prompted: Vec::new(), mac_on: false, mac_calendars: Vec::new() }
     }
 }
 
@@ -103,12 +108,28 @@ pub struct GcalStatus {
     pub mic_supported: bool,
     /// Connected with the secret iCal address (no Google sign-in).
     pub ical: bool,
+    /// This Mac's own calendars can be read (macOS 14 or later).
+    pub mac_supported: bool,
+    pub mac_on: bool,
+    /// "granted", "denied", "restricted", "undetermined" or "unknown".
+    pub mac_access: String,
+    pub mac_calendars: Vec<MacCalView>,
+}
+
+#[derive(Serialize, Clone, TS)]
+#[ts(export)]
+pub struct MacCalView {
+    pub id: String,
+    pub title: String,
+    pub account: String,
+    pub selected: bool,
 }
 
 #[derive(Default)]
 struct Inner {
     creds: Option<Creds>,
     ical: Option<String>,
+    mac_cals: Vec<crate::maccal::MacCal>,
     access: Option<(String, Instant)>,
     events: Vec<GEvent>,
     synced: Option<Instant>,
@@ -124,8 +145,10 @@ struct Inner {
     snoozed_until: Option<Instant>,
 }
 
-/// A store that keeps nothing (used where no secret address is needed, such as in tests).
+/// A store that keeps nothing (tests that need no secret address).
+#[cfg(test)]
 struct NoStore;
+#[cfg(test)]
 impl KeyStore for NoStore {
     fn get(&self) -> Result<Option<String>, String> {
         Ok(None)
@@ -342,6 +365,7 @@ impl Gcal {
         Gcal::with_stores(dir, Box::new(OsKeyStore::with_account("google-oauth")), Box::new(OsKeyStore::with_account("google-ical")))
     }
 
+    #[cfg(test)]
     pub fn with_store(dir: &Path, store: Box<dyn KeyStore>) -> Gcal {
         Gcal::with_stores(dir, store, Box::new(NoStore))
     }
@@ -373,6 +397,10 @@ impl Gcal {
             configured: i.creds.as_ref().is_some_and(|c| !c.client_secret.is_empty()),
             connected: i.ical.is_some() || i.creds.as_ref().is_some_and(|c| !c.refresh_token.is_empty()),
             ical: i.ical.is_some(),
+            mac_supported: crate::maccal::supported(),
+            mac_on: i.prefs.mac_on,
+            mac_access: crate::maccal::access().to_string(),
+            mac_calendars: i.mac_cals.iter().map(|c| MacCalView { id: c.id.clone(), title: c.title.clone(), account: c.account.clone(), selected: i.prefs.mac_calendars.contains(&c.id) }).collect(),
             connecting: i.connecting,
             synced_ms: i.synced_ms,
             events: i.events.len() as u32,
@@ -518,16 +546,76 @@ impl Gcal {
 
     /// Loads the events from two weeks ago to three months ahead.
     pub fn refresh(&self) -> Result<usize, String> {
+        let (remote, mac_on, mac_ids) = {
+            let i = self.inner.lock().unwrap();
+            (i.ical.is_some() || i.creds.as_ref().is_some_and(|c| !c.refresh_token.is_empty()), i.prefs.mac_on, i.prefs.mac_calendars.clone())
+        };
+        let mut all = if remote { self.fetch_remote()? } else { Vec::new() };
+        if mac_on {
+            let now = chrono::Utc::now().timestamp_millis();
+            let mine = crate::maccal::events(&mac_ids, now - 14 * 86_400_000, now + 90 * 86_400_000);
+            // the same meeting from Google and from this Mac's calendar is shown once
+            let seen: std::collections::HashSet<(String, i64)> = all.iter().map(|e| (e.title.clone(), e.start_ms)).collect();
+            all.extend(mine.into_iter().filter(|e| !seen.contains(&(e.title.clone(), e.start_ms))));
+            all.sort_by_key(|e| e.start_ms);
+        }
+        let n = all.len();
+        let mut i = self.inner.lock().unwrap();
+        i.events = all;
+        i.synced = Some(Instant::now());
+        i.synced_ms = now_ms();
+        i.error = None;
+        Ok(n)
+    }
+
+    /// Turns reading this Mac's calendars on or off. Turning on asks the system for permission (this blocks
+    /// while the prompt is open); the first time, every calendar is selected.
+    pub fn mac_enable(&self, on: bool) -> Result<(), String> {
+        if on {
+            if !crate::maccal::supported() {
+                return Err("reading this Mac's calendars needs macOS 14 or later".into());
+            }
+            match crate::maccal::request_access() {
+                "granted" => {}
+                "restricted" => return Err("calendar access is blocked on this Mac by a policy".into()),
+                _ => return Err("Noteforge is not allowed to read your calendars. Allow it in System Settings > Privacy & Security > Calendars".into()),
+            }
+        }
+        let cals = if on { crate::maccal::calendars() } else { Vec::new() };
+        let mut i = self.inner.lock().unwrap();
+        i.prefs.mac_on = on;
+        if on && i.prefs.mac_calendars.is_empty() {
+            i.prefs.mac_calendars = cals.iter().map(|c| c.id.clone()).collect();
+        }
+        i.mac_cals = cals;
+        if !on {
+            i.events.clear();
+            i.synced = None;
+        }
+        i.refresh_now = true;
+        self.save_prefs(&i);
+        Ok(())
+    }
+
+    /// Chooses which of this Mac's calendars are shown.
+    pub fn mac_select(&self, ids: Vec<String>) {
+        let known: Vec<String> = crate::maccal::calendars().into_iter().map(|c| c.id).collect();
+        let mut i = self.inner.lock().unwrap();
+        i.prefs.mac_calendars = ids.into_iter().filter(|x| known.contains(x)).collect();
+        i.refresh_now = true;
+        self.save_prefs(&i);
+    }
+
+    /// Reloads the list of this Mac's calendars (shown when Settings opens).
+    pub fn mac_reload(&self) {
+        let cals = if self.inner.lock().unwrap().prefs.mac_on { crate::maccal::calendars() } else { Vec::new() };
+        self.inner.lock().unwrap().mac_cals = cals;
+    }
+
+    fn fetch_remote(&self) -> Result<Vec<GEvent>, String> {
         let ical = self.inner.lock().unwrap().ical.clone();
         if let Some(url) = ical {
-            let all = fetch_ical(&url)?;
-            let n = all.len();
-            let mut i = self.inner.lock().unwrap();
-            i.events = all;
-            i.synced = Some(Instant::now());
-            i.synced_ms = now_ms();
-            i.error = None;
-            return Ok(n);
+            return fetch_ical(&url);
         }
         let token = self.access_token()?;
         let now = chrono::Utc::now();
@@ -560,13 +648,7 @@ impl Gcal {
                 break;
             }
         }
-        let n = all.len();
-        let mut i = self.inner.lock().unwrap();
-        i.events = all;
-        i.synced = Some(Instant::now());
-        i.synced_ms = now_ms();
-        i.error = None;
-        Ok(n)
+        Ok(all)
     }
 
     /// The Google events as read-only calendar entries (ids start with `g:`).
@@ -622,7 +704,7 @@ impl Gcal {
     pub fn tick(&self, recording: bool, mic_in_use: Option<bool>) -> Option<MeetPrompt> {
         let due = {
             let i = self.inner.lock().unwrap();
-            (i.ical.is_some() || i.creds.as_ref().is_some_and(|c| !c.refresh_token.is_empty())) && (i.refresh_now || i.synced.is_none_or(|t| t.elapsed() > REFRESH_EVERY))
+            (i.prefs.mac_on || i.ical.is_some() || i.creds.as_ref().is_some_and(|c| !c.refresh_token.is_empty())) && (i.refresh_now || i.synced.is_none_or(|t| t.elapsed() > REFRESH_EVERY))
         };
         if due {
             self.inner.lock().unwrap().refresh_now = false;
@@ -735,9 +817,14 @@ fn read_request_line(s: &mut TcpStream) -> String {
 
 /// The watcher: every few seconds, refresh the calendar when due and offer to record when a call starts.
 pub fn spawn_watcher(app: tauri::AppHandle) {
+    let mut loaded = false;
     std::thread::spawn(move || loop {
         std::thread::sleep(Duration::from_secs(3));
         let Some(g) = app.try_state::<Arc<Gcal>>() else { continue };
+        if !loaded {
+            loaded = true;
+            g.mac_reload(); // the list of this Mac's calendars, once at start
+        }
         let recording = app.try_state::<crate::meetapp::MeetState>().is_none_or(|m| m.is_busy());
         if let Some(p) = g.tick(recording, crate::callwatch::input_in_use()) {
             notify(&app, &p);
@@ -797,6 +884,28 @@ pub async fn gcal_save_ical(app: tauri::AppHandle, g: GcalState<'_>, url: String
     Ok(gc.status())
 }
 
+/// Turns reading this Mac's own calendars on or off (macOS asks for permission the first time).
+#[tauri::command]
+pub async fn gcal_mac_enable(app: tauri::AppHandle, g: GcalState<'_>, on: bool) -> Result<GcalStatus, String> {
+    let gc = g.inner().clone();
+    let gc2 = gc.clone();
+    tauri::async_runtime::spawn_blocking(move || gc2.mac_enable(on)).await.map_err(|e| e.to_string())??;
+    let _ = app.emit("data-changed", ());
+    Ok(gc.status())
+}
+
+#[tauri::command]
+pub fn gcal_mac_select(app: tauri::AppHandle, g: GcalState, ids: Vec<String>) -> GcalStatus {
+    g.mac_select(ids);
+    let _ = app.emit("data-changed", ());
+    g.status()
+}
+
+#[tauri::command]
+pub fn gcal_mac_open_settings() {
+    let _ = std::process::Command::new("open").arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars").spawn();
+}
+
 #[tauri::command]
 pub fn gcal_disconnect(app: tauri::AppHandle, g: GcalState) -> Result<GcalStatus, String> {
     g.disconnect()?;
@@ -806,6 +915,7 @@ pub fn gcal_disconnect(app: tauri::AppHandle, g: GcalState) -> Result<GcalStatus
 
 #[tauri::command]
 pub fn gcal_refresh(g: GcalState) {
+    g.mac_reload();
     g.force_refresh();
 }
 
