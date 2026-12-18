@@ -1,11 +1,10 @@
 // Notes: the table page and the note editor, which lives in the right-hand panel and can expand.
 
 import type { BookView, LinkRef, TagView, TaskView } from "./api";
-import { caretIndexAt, setTextKeepingUndo } from "./caret";
-import { removeEmbed } from "./embeds";
+import { createEditor, type NoteEditor } from "./editor";
 import { icon } from "./icons";
-import { continueList, indentLines, toggleWrap, wordCount } from "./editing";
-import { render as renderMarkdown, toggleTask } from "./markdown";
+import { wordCount } from "./editing";
+import { render as renderMarkdown } from "./markdown";
 import { closeItem, go, openItem, renameItem } from "./nav";
 import { S, reload } from "./store";
 import { ask, call, h, toast } from "./ui";
@@ -26,21 +25,14 @@ export async function createNote() {
 // ---- the editor ---------------------------------------------------------------------------------
 
 const names: { list: LinkRef[] } = { list: [] }; // note titles for [[ autocomplete
-const ac: { open: boolean; items: LinkRef[]; index: number; from: number } = { open: false, items: [], index: 0, from: 0 };
 
-type Mode = "edit" | "split" | "view";
-/** What a Markdown helper from ./editing returns: the new text and selection. */
-interface TextEdit { value: string; start: number; end: number }
 /** The editor's DOM, built once and reused for every note. */
 interface EditorParts {
   root: HTMLDivElement;
   title: HTMLInputElement;
-  body: HTMLTextAreaElement;
-  preview: HTMLDivElement;
-  panes: HTMLDivElement;
+  editor: NoteEditor;
   bookSel: HTMLSelectElement;
   tagsBox: HTMLDivElement;
-  modeBtns: HTMLButtonElement[];
   pin: HTMLButtonElement;
   trash: HTMLButtonElement;
   trashBar: HTMLDivElement;
@@ -49,57 +41,33 @@ interface EditorParts {
   expand: HTMLButtonElement;
   backlinks: HTMLDivElement;
   linkedTasks: HTMLDivElement;
-  popup: HTMLDivElement;
 }
 interface EditorState {
   built: EditorParts | null;
   id: string | null;
   dirty: boolean;
   timer: ReturnType<typeof setTimeout> | undefined;
-  mode: Mode;
   wide: boolean;
   trashed: boolean;
   pinned: boolean;
   book: string | null;
   tags: string[];
 }
-const ed: EditorState = { built: null, id: null, dirty: false, timer: undefined, mode: "edit", wide: false, trashed: false, pinned: false, book: null, tags: [] };
+const ed: EditorState = { built: null, id: null, dirty: false, timer: undefined, wide: false, trashed: false, pinned: false, book: null, tags: [] };
 
 function build(): EditorParts {
   const title = h("input", { class: "detail-title", placeholder: "Title", "aria-label": "Title", autocomplete: "off", oninput: schedule,
-    onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); body.focus(); } } });
-  const body = h("textarea", { class: "note-body", placeholder: "Write in Markdown…", "aria-label": "Note body", spellcheck: true,
-    oninput: () => { schedule(); stats(); autocomplete(); if (ed.mode !== "edit") requestAnimationFrame(renderPreview); },
-    onblur: () => setTimeout(closeAutocomplete, 150),
-    onpaste: (e) => { const files = imageFiles(e.clipboardData); if (files.length) { e.preventDefault(); addImages(files); } },
-
-    onkeydown: (e) => {
-      if (ac.open && handleAutocompleteKey(e)) return;
-      const { value, selectionStart: s, selectionEnd: en } = body;
-      const mod = e.ctrlKey || e.metaKey;
-      const apply = (r: TextEdit | null) => { if (!r) return false; setTextKeepingUndo(body, r.value, r.start, r.end); return true; };
-      if (e.key === "Enter" && !mod && !e.shiftKey && s === en && apply(continueList(value, s))) e.preventDefault();
-      else if (e.key === "Tab" && !mod) { e.preventDefault(); apply(indentLines(value, s, en, e.shiftKey)); }
-      else if (mod && e.key.toLowerCase() === "b") { e.preventDefault(); apply(toggleWrap(value, s, en, "**")); }
-      else if (mod && e.key.toLowerCase() === "i") { e.preventDefault(); apply(toggleWrap(value, s, en, "*")); }
-    } });
-  const preview = h("div", { class: "note-preview markdown", "aria-label": "Preview",
-    onchange: (e) => {
-      const box = e.target;
-      if (box instanceof HTMLInputElement && box.matches('input[type="checkbox"][data-line]')) { setTextKeepingUndo(body, toggleTask(body.value, Number(box.dataset.line)), body.selectionStart, body.selectionEnd); renderPreview(); schedule(); }
-    },
-    onclick: (e) => {
-      const t = e.target;
-      if (!(t instanceof Element)) return;
-      const rm = t.closest(".embed-remove");
-      if (rm) { e.preventDefault(); const embed = rm.closest<HTMLElement>(".embed"); if (embed) removePicture(embed); return; }
-      const a = t.closest("a");
-      if (!a) return;
-      e.preventDefault(); // never navigate the app window
-      if (a.classList.contains("wikilink")) followLink(a.dataset.target);
-      else if (a.classList.contains("hashtag")) openTag(a.dataset.tag);
-    } });
-  const panes = h("div", { class: "note-panes edit" }, body, preview);
+    onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); editor.focus(); } } });
+  const host = h("div", { class: "note-panes" });
+  const editor = createEditor(host, {
+    changed: () => { schedule(); stats(); },
+    followLink: (t) => void followLink(t),
+    openTag,
+    noteNames: () => names.list,
+    currentId: () => ed.id,
+    addImages: (files, at) => void addImages(files, at),
+    hydrate: (el) => void hydrateEmbeds(el),
+  });
   const bookSel = h("select", { class: "pill-select", "aria-label": "Folder", onchange: async () => {
     await flush();
     if (ed.id === null) return;
@@ -108,7 +76,6 @@ function build(): EditorParts {
     await reload("detail");
   } });
   const tagsBox = h("div", { class: "chips-edit" });
-  const modeBtns = (["edit", "split", "view"] as const).map((m) => h("button", { dataset: { mode: m }, onclick: () => setMode(m) }, m === "edit" ? "Edit" : m === "split" ? "Split" : "Preview"));
   const pin = h("button", { class: "icon-btn", title: "Pin as favorite", "aria-label": "Pin as favorite", "aria-pressed": "false", onclick: async () => { ed.pinned = !ed.pinned; ed.dirty = true; await flush(); paintPin(); } });
   const expand = h("button", { class: "icon-btn", title: "Expand", "aria-label": "Expand", onclick: () => setWide(!ed.wide) }, "⤢");
   const trash = h("button", { class: "icon-btn", title: "Move to trash", "aria-label": "Move to trash", onclick: trashNote }, "🗑");
@@ -119,34 +86,28 @@ function build(): EditorParts {
   const statsEl = h("span", {});
   const backlinks = h("div", { class: "backlinks", hidden: true });
   const linkedTasks = h("div", { class: "backlinks", hidden: true });
-  const popup = h("div", { class: "wl-pop", role: "listbox", hidden: true });
-  // Dropping an image anywhere on the open note adds it (the cursor position in the text is used).
+  // An image dropped on the open note outside the text (title, tags…) goes in at the cursor; over the text the editor places it.
   const root = h("div", { class: "note-editor",
-    ondragover: (e) => {
-      if (!e.dataTransfer?.types.includes("Files")) return;
-      e.preventDefault();
-      showDropCaret(e); // the text cursor follows the pointer so you can see where the image will land
-    },
+    ondragover: (e) => { if (e.dataTransfer?.types.includes("Files")) e.preventDefault(); },
     ondrop: (e) => {
       const files = imageFiles(e.dataTransfer);
-      if (!files.length || ed.trashed) return;
+      if (!files.length || ed.trashed || e.defaultPrevented) return;
       e.preventDefault();
-      addImages(files, dropIndex(e));
+      void addImages(files, null);
     } },
-    h("div", { class: "detail-top wrap" }, bookSel, h("span", { class: "spacer" }), h("div", { class: "seg-pill modes" }, modeBtns), pin, expand, trash, close),
-    trashBar, title, tagsBox, panes, popup, backlinks, linkedTasks, h("div", { class: "note-foot" }, statsEl));
-  ed.built = { root, title, body, preview, panes, bookSel, tagsBox, modeBtns, pin, trash, trashBar, purge, statsEl, expand, backlinks, linkedTasks, popup };
+    h("div", { class: "detail-top wrap" }, bookSel, h("span", { class: "spacer" }), pin, expand, trash, close),
+    trashBar, title, tagsBox, host, backlinks, linkedTasks, h("div", { class: "note-foot" }, statsEl));
+  ed.built = { root, title, editor, bookSel, tagsBox, pin, trash, trashBar, purge, statsEl, expand, backlinks, linkedTasks };
   return ed.built;
 }
 
 const parts = (): EditorParts => ed.built || build();
 
 function stats(): void {
-  const { body, statsEl } = parts();
-  const w = wordCount(body.value);
+  const { editor, statsEl } = parts();
+  const w = wordCount(editor.text());
   statsEl.textContent = `${w} word${w === 1 ? "" : "s"}`;
 }
-function renderPreview(): void { const { preview, body } = parts(); preview.innerHTML = renderMarkdown(body.value); hydrateEmbeds(preview); }
 
 // ---- pasted and dropped images --------------------------------------------------------------------
 
@@ -159,30 +120,10 @@ const toBase64 = (file: File) => new Promise<string>((resolve, reject) => {
   r.readAsDataURL(file);
 });
 
-// Saves each image into the vault (attachments folder) and inserts ![[name]] at the cursor.
-// Where in the text a drop at this pointer position goes: under the pointer when it is over the text,
-// otherwise at the text cursor.
-function dropIndex(e: DragEvent): number {
-  const { body } = parts();
-  const over = body.offsetParent !== null && e.target === body; // the editor pane is visible and under the pointer
-  return over ? caretIndexAt(body, e.clientX, e.clientY) : body.selectionStart;
-}
-let dropFrame = 0; // 0 = no frame pending
-function showDropCaret(e: DragEvent): void {
-  const { body } = parts();
-  if (e.target !== body || body.offsetParent === null || dropFrame) return;
-  const [x, y] = [e.clientX, e.clientY];
-  dropFrame = requestAnimationFrame(() => {
-    dropFrame = 0;
-    const at = caretIndexAt(body, x, y);
-    body.focus({ preventScroll: true });
-    body.setSelectionRange(at, at);
-  });
-}
-
+// Saves each image into the vault (attachments folder) and inserts ![[name]] at `at` (or at the cursor).
 async function addImages(files: File[], at: number | null = null): Promise<void> {
-  const { body } = parts();
-  let pos = at ?? body.selectionStart;
+  const { editor } = parts();
+  let pos = at;
   for (const file of files) {
     if (file.size > 20 * 1024 * 1024) { toast("That image is larger than 20 MB"); continue; }
     try {
@@ -192,10 +133,8 @@ async function addImages(files: File[], at: number | null = null): Promise<void>
       const name = /^image\.\w+$/i.test(file.name) || !file.name ? `Pasted image ${stamp}.${ext}` : file.name;
       const saved = await call("add_image", { name, data: await toBase64(file) });
       const text = `![[${saved}]]\n`;
-      // A pasted image replaces the selection; a dropped one is inserted at the drop point.
-      const end = at === null ? body.selectionEnd : pos;
-      setTextKeepingUndo(body, body.value.slice(0, pos) + text + body.value.slice(end), pos + text.length);
-      pos += text.length;
+      editor.insert(text, pos);
+      if (pos !== null) pos += text.length;
     } catch (e) { toast(String(e)); }
   }
 }
@@ -218,17 +157,6 @@ function openTag(name: string | undefined): void {
   if (!name) return;
   const tag = S.side.tags.find((t) => t.name.toLowerCase() === name.toLowerCase());
   if (tag) go({ page: "scope", kind: "tag", id: tag.id });
-}
-
-// Takes a picture out of the note text (the file itself stays in attachments). Cmd+Z brings it back.
-function removePicture(el: HTMLElement): void {
-  const { preview, body } = parts();
-  const mine = [...preview.querySelectorAll<HTMLElement>(".embed")].filter((x) => x.dataset.target === el.dataset.target && !x.closest(".embed-body"));
-  const r = removeEmbed(body.value, el.dataset.target ?? "", mine.indexOf(el));
-  if (!r) { toast("Could not find that picture in the text", true); return; }
-  setTextKeepingUndo(body, r.value, r.caret);
-  renderPreview(); schedule(); stats();
-  toast("Picture removed from the note. The file stays in attachments. Cmd+Z undoes it.");
 }
 
 const imageCache = new Map<string, string>();
@@ -274,54 +202,7 @@ async function paintLinkedTasks(id: string): Promise<void> {
     ...tasks.map((t) => h("button", { class: "backlink" + (t.status === "done" ? " is-done" : ""), onclick: async () => { await flush(); openItem("task", t.id); } }, (t.status === "done" ? "✓ " : "☐ ") + (t.title || "Untitled"))));
 }
 
-// [[ autocomplete: type [[ and a few letters, then Enter or Tab picks a note.
-function autocomplete(): void {
-  const { body, popup } = parts();
-  const caret = body.selectionStart;
-  const before = body.value.slice(0, caret);
-  const open = before.lastIndexOf("[[");
-  const typed = open === -1 ? null : before.slice(open + 2);
-  if (typed === null || /[\]\n]/.test(typed) || typed.includes("|") || typed.includes("#")) return closeAutocomplete();
-  const q = typed.toLowerCase();
-  ac.items = names.list.filter((n) => n.id !== ed.id && n.title.toLowerCase().includes(q)).slice(0, 8);
-  if (!ac.items.length) return closeAutocomplete();
-  ac.open = true; ac.index = 0; ac.from = open;
-  popup.hidden = false;
-  paintAutocomplete();
-}
-function paintAutocomplete(): void {
-  const { popup } = parts();
-  popup.replaceChildren(...ac.items.map((n, i) => h("div", { class: "wl-item" + (i === ac.index ? " on" : ""), role: "option", onmousedown: (e) => { e.preventDefault(); acceptAutocomplete(i); } }, n.title)));
-}
-function closeAutocomplete(): void { ac.open = false; if (ed.built) ed.built.popup.hidden = true; }
-function acceptAutocomplete(i: number): void {
-  const { body } = parts();
-  const item = ac.items[i];
-  if (!item) return;
-  const caret = body.selectionStart;
-  const after = body.value.slice(caret).startsWith("]]") ? 2 : 0; // do not double the closing brackets
-  const pos = ac.from + item.title.length + 4;
-  closeAutocomplete();
-  setTextKeepingUndo(body, body.value.slice(0, ac.from) + "[[" + item.title + "]]" + body.value.slice(caret + after), pos);
-}
-function handleAutocompleteKey(e: KeyboardEvent): boolean {
-  if (e.key === "ArrowDown" || e.key === "ArrowUp") { ac.index = (ac.index + (e.key === "ArrowDown" ? 1 : ac.items.length - 1)) % ac.items.length; paintAutocomplete(); }
-  else if (e.key === "Enter" || e.key === "Tab") acceptAutocomplete(ac.index);
-  else if (e.key === "Escape") closeAutocomplete();
-  else return false;
-  e.preventDefault();
-  e.stopPropagation();
-  return true;
-}
 function paintPin(): void { const { pin } = parts(); pin.setAttribute("aria-pressed", String(ed.pinned)); pin.replaceChildren(icon("star", ed.pinned ? "filled" : "")); }
-
-function setMode(m: Mode): void {
-  const p = parts();
-  ed.mode = m;
-  p.panes.className = "note-panes " + m;
-  for (const b of p.modeBtns) b.classList.toggle("on", b.dataset.mode === m);
-  if (m !== "edit") renderPreview();
-}
 
 function setWide(on: boolean): void {
   ed.wide = on;
@@ -330,13 +211,6 @@ function setWide(on: boolean): void {
   p.root.classList.toggle("wide", on);
   p.expand.replaceChildren(icon(on ? "minimize-2" : "maximize-2"));
   p.expand.title = p.expand.ariaLabel = on ? "Collapse" : "Expand";
-  setMode(on ? "split" : ed.mode === "split" ? "edit" : ed.mode);
-}
-// Cmd/Ctrl+E: Edit -> Preview (-> Split when the editor is expanded) -> Edit.
-export function cycleMode(): void {
-  if (ed.id === null) return;
-  const order: Mode[] = ed.wide ? ["edit", "split", "view"] : ["edit", "view"];
-  setMode(order[(order.indexOf(ed.mode) + 1) % order.length]);
 }
 export const collapseNote = () => { if (ed.wide) setWide(false); };
 
@@ -358,9 +232,9 @@ export async function flush(): Promise<void> {
   clearTimeout(ed.timer);
   if (!ed.dirty || ed.id === null || ed.trashed) return;
   ed.dirty = false;
-  const { title, body } = parts();
+  const { title, editor } = parts();
   try {
-    adopt(await call("update_note", { id: ed.id, title: title.value, body: body.value, pinned: ed.pinned }));
+    adopt(await call("update_note", { id: ed.id, title: title.value, body: editor.text(), pinned: ed.pinned }));
     await reload("detail");
   } catch {
     ed.dirty = true; // keep the edit; the next change retries
@@ -414,11 +288,11 @@ export async function loadNote(id: string): Promise<void> {
   Object.assign(ed, { id: n.id, dirty: false, trashed: n.trashed, pinned: n.pinned, book: n.book, tags: n.tags });
   const untitled = !n.body.trim() && /^Untitled( \d+)?$/.test(n.title); // a brand-new note: leave the title for the user
   p.title.value = untitled ? "" : n.title;
-  p.body.value = n.body;
+  p.editor.load(n.body, n.trashed);
   call("note_names").then((l) => { names.list = l; });
   paintBacklinks(n.backlinks);
   paintLinkedTasks(n.id);
-  p.title.readOnly = p.body.readOnly = n.trashed;
+  p.title.readOnly = n.trashed;
   p.root.classList.toggle("is-trashed", n.trashed);
   p.trashBar.hidden = !n.trashed;
   p.pin.hidden = p.trash.hidden = n.trashed;
@@ -426,7 +300,6 @@ export async function loadNote(id: string): Promise<void> {
   renderBookSelect();
   renderTags();
   paintPin();
-  setMode(ed.mode);
   stats();
   if (untitled && !n.trashed) requestAnimationFrame(() => p.title.focus());
 }

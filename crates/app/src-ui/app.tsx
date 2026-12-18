@@ -3,7 +3,7 @@
 import "./devmock"; // dev server only (?mock): a stand-in backend for the browser. Must come first.
 import { CalendarPage, calendarKey } from "./CalendarPage";
 import { back, canBack, canForward, closeItem, forward, go, nav, onNav, openItem } from "./nav";
-import { collapseNote, createNote, flush as flushNotes, noteDetail, cycleMode, reloadOpenNote } from "./notes";
+import { collapseNote, createNote, flush as flushNotes, noteDetail, reloadOpenNote } from "./notes";
 import { GraphPage } from "./GraphPage";
 import { ScopePage } from "./ScopePage";
 import { NotesPage } from "./NotesPage";
@@ -142,7 +142,6 @@ document.addEventListener("keydown", (e) => {
   else if (mod && e.key === "0") { e.preventDefault(); setZoom(DEFAULT_ZOOM).then((z) => toast(`Size ${Math.round(z * 100)}%`)); }
   else if (mod && !e.shiftKey && e.key.toLowerCase() === "l") { e.preventDefault(); void lockApp(); }
   else if (mod && e.key === ",") { e.preventDefault(); go({ page: "settings" }); }
-  else if (mod && e.key.toLowerCase() === "e" && nav.item?.kind === "note") { e.preventDefault(); cycleMode(); }
   else if (mod && e.key.toLowerCase() === "f" && !dialogOpen() && !paletteOpen()) {
     e.preventDefault();
     if (nav.route.page !== "notes") go({ page: "notes" });

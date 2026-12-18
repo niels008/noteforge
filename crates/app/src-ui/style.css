@@ -228,14 +228,8 @@ body.note-wide.sidebar-hidden #frame { grid-template-columns: minmax(0, 1fr); }
 .note-editor .detail-title { font-size: 28px; }
 .note-editor.wide { max-width: 1200px; width: 100%; margin: 0 auto; }
 .note-editor.wide .detail-title { font-size: 36px; }
-.note-editor:not(.wide) [data-mode="split"] { display: none; }
-.modes { font-size: 12.5px; }
 .note-panes { flex: 1; min-height: 0; display: flex; overflow: hidden; }
-.note-body { flex: 1; min-width: 0; border: none; resize: none; background: transparent; outline: none; padding: 6px 2px; font: 14px/1.7 ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: var(--text); tab-size: 2; }
-.note-preview { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 6px 2px; }
-.note-panes.edit .note-preview, .note-panes.view .note-body { display: none; }
-.note-panes.split .note-preview { border-left: 1px solid var(--line); padding-left: 24px; margin-left: 18px; }
-.note-foot { color: var(--muted); font-size: 12px; padding: 6px 2px 0; }
+.note-panes > .cm-editor { flex: 1; min-width: 0; }
 .trash-bar { display: flex; align-items: center; gap: 8px; background: color-mix(in srgb, var(--danger) 14%, var(--card)); border-radius: 14px; padding: 8px 14px; margin: 4px 0 8px; }
 .trash-bar span { flex: 1; }
 .markdown > :first-child { margin-top: 0; }
@@ -336,10 +330,6 @@ dialog input { width: 100%; border: none; border-radius: 14px; background: var(-
 .backlinks h4 .muted { margin-left: 6px; }
 .backlink { border: none; background: var(--chip); color: var(--text); border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 13px; cursor: pointer; }
 .backlink:hover { background: var(--line); }
-.wl-pop { position: absolute; left: 18px; bottom: 56px; min-width: 240px; max-width: 70%; background: var(--card); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 14px 40px rgba(0,0,0,.25); padding: 6px; z-index: 20; }
-.wl-pop[hidden] { display: none; }
-.wl-item { padding: 6px 12px; border-radius: 10px; cursor: pointer; font-size: 14px; }
-.wl-item.on, .wl-item:hover { background: var(--chip); }
 .note-editor { position: relative; }
 
 /* ---- graph ---------------------------------------------------------------------------------------- */
@@ -577,3 +567,58 @@ button.more:hover { text-decoration: underline; }
 .lock-icon { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: var(--row); }
 .lock-msg { min-height: 1.4em; color: var(--danger); font-size: 13px; }
 .lock-icon .icon { width: 32px; height: 32px; }
+
+/* ---- the note editor: one view, Markdown shown as it will look, source revealed on the line you edit ----- */
+.cm-editor { background: transparent; color: var(--text); font: 15px/1.75 var(--font); }
+.cm-editor.cm-focused { outline: none; }
+.cm-scroller { overflow-y: auto; font-family: inherit; padding: 4px 2px 40px; }
+.cm-content { padding: 0; caret-color: var(--text); }
+.cm-line { padding: 0 2px; }
+.cm-cursor { border-left: 2px solid var(--text); }
+.cm-selectionBackground, .cm-editor.cm-focused .cm-selectionBackground { background: color-mix(in srgb, var(--accent) 22%, transparent) !important; }
+.cm-h { font-weight: 650; line-height: 1.3; letter-spacing: -.015em; }
+.cm-h1 { font-size: 1.75em; padding-top: .5em !important; } .cm-h2 { font-size: 1.4em; padding-top: .4em !important; } .cm-h3 { font-size: 1.18em; padding-top: .3em !important; }
+.cm-h4, .cm-h5, .cm-h6 { font-size: 1em; }
+.cm-strong { font-weight: 650; } .cm-em { font-style: italic; } .cm-strike { text-decoration: line-through; color: var(--muted); }
+.cm-code { font: .88em ui-monospace, "SF Mono", Menlo, Consolas, monospace; background: var(--row); border: 1px solid var(--line); border-radius: 6px; padding: 1px 5px; }
+.cm-link { color: var(--accent); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent); text-underline-offset: 3px; }
+.cm-wikilink { color: var(--accent); border-bottom: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); cursor: pointer; }
+.cm-wikilink:hover { border-bottom-color: var(--accent); }
+.cm-hashtag { background: var(--chip); border-radius: 999px; padding: 1px 8px; font-size: .92em; cursor: pointer; }
+.cm-quote { border-left: 3px solid var(--line); padding-left: 14px !important; color: var(--muted); }
+.cm-bullet { display: inline-block; width: 1.1em; color: var(--muted); }
+.cm-ordered { color: var(--muted); }
+.cm-check { width: 16px; height: 16px; margin: 0 8px 0 0; vertical-align: -2px; accent-color: var(--text); cursor: pointer; }
+.cm-task-done { color: var(--muted); text-decoration: line-through; }
+.cm-rule { border: none; border-top: 1px solid var(--line); margin: .9em 0; }
+.cm-codeblock { font: 13px/1.6 ui-monospace, "SF Mono", Menlo, Consolas, monospace; background: var(--row); padding: 0 14px !important; }
+.cm-tooltip.cm-tooltip-autocomplete { background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 14px 40px rgba(0,0,0,.18); padding: 4px; overflow: hidden; }
+.cm-tooltip-autocomplete ul { font: 14px var(--font) !important; }
+.cm-tooltip-autocomplete ul li { padding: 5px 10px !important; border-radius: 8px; }
+.cm-tooltip-autocomplete ul li[aria-selected] { background: var(--chip) !important; color: var(--text) !important; }
+
+/* Rendered blocks and the (shared) Markdown styling: tables and code as Claude shows them. */
+.md-block { margin: .7em 0; cursor: text; }
+.markdown table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 14px; }
+.md-table-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+.markdown table { margin: 0; }
+.markdown th, .markdown td { border: 0; border-bottom: 1px solid var(--line); padding: 9px 14px; text-align: left; vertical-align: top; }
+.markdown th { background: var(--row); color: var(--muted); font-weight: 600; font-size: 12.5px; letter-spacing: .01em; white-space: nowrap; }
+.markdown tbody tr:last-child td { border-bottom: 0; }
+.markdown tbody tr:hover td { background: color-mix(in srgb, var(--row) 55%, transparent); }
+.markdown :not(.md-table-scroll) > table { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.md-code { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--row); }
+.md-code-head { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px 6px 14px; font: 12px ui-monospace, "SF Mono", Menlo, monospace; color: var(--muted); border-bottom: 1px solid var(--line); }
+.md-copy { border: 0; background: none; color: var(--muted); font: 600 12px var(--font); padding: 3px 8px; border-radius: 8px; cursor: pointer; }
+.md-copy:hover, .md-copy:focus-visible { background: var(--chip); color: var(--text); }
+.md-code pre { margin: 0; border: 0; border-radius: 0; background: transparent; padding: 12px 14px; font: 13px/1.6 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+.markdown code { background: var(--row); border: 1px solid var(--line); border-radius: 6px; padding: 1px 5px; }
+.markdown pre code { border: 0; padding: 0; background: none; }
+.markdown pre { border: 1px solid var(--line); border-radius: 12px; }
+.markdown blockquote { border-left: 3px solid var(--line); color: var(--muted); }
+.note-panes .cm-editor .cm-scroller, .note-panes .cm-editor .cm-content { font-family: var(--font); }
+.note-panes .cm-editor .cm-code, .note-panes .cm-editor .cm-codeblock { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+.md-block.md-code pre { border: 0; border-radius: 0; margin: 0; }
+.md-block.md-code .md-code-head { background: color-mix(in srgb, var(--row) 70%, var(--card)); }
+.note-panes .cm-editor .cm-scroller { padding-right: 12px; }
+.note-panes .cm-editor .cm-tablesrc { font: 13px/1.7 ui-monospace, "SF Mono", Menlo, Consolas, monospace; background: var(--row); padding: 0 12px; }
