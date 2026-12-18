@@ -18,16 +18,21 @@ import { Select } from "./components/ui/select";
 import { Alert } from "./components/ui/alert";
 import { AskChat } from "./components/ask-chat";
 import { addSampleMeetings } from "./samples";
+import { openAskAbout } from "./AskAbout";
+import { maskPersonal } from "./mask";
+import { groupThemes } from "./themes";
+import { Switch } from "./components/ui/switch";
 import { reload } from "./store";
 
 /** The idea as text for a Jira story or an email; copied to the clipboard on request. */
-export function ideaText(i: PoIdea): string {
+export function ideaText(i: PoIdea, mask = false): string {
   const lines = [`Feature idea: ${i.title}`, i.why && `Why: ${i.why}`, i.quote && `Evidence: "${i.quote}"${i.quote_found ? "" : " (not found word for word in the notes)"}`, `Raised in: ${i.sources.map((s) => s.title).join(", ")}`];
   if (i.similar_key) lines.push(`Possibly the same as ${i.similar_key}: ${i.similar_title}`);
-  return lines.filter(Boolean).join("\n");
+  const text = lines.filter(Boolean).join("\n");
+  return mask ? maskPersonal(text) : text;
 }
 
-function Idea({ i }: { i: PoIdea }) {
+function Idea({ i, mask }: { i: PoIdea; mask: boolean }) {
   const [made, setMade] = useState(false);
   const open = (id: string) => { go({ page: "notes" }); openItem("note", id); };
   async function makeTask() {
@@ -35,7 +40,7 @@ function Idea({ i }: { i: PoIdea }) {
     if (id) { setMade(true); toast("Task created"); }
   }
   async function copy() {
-    try { await navigator.clipboard.writeText(ideaText(i)); toast("Copied"); } catch { toast("Could not copy", true); }
+    try { await navigator.clipboard.writeText(ideaText(i, mask)); toast(mask ? "Copied, personal details masked" : "Copied"); } catch { toast("Could not copy", true); }
   }
   return (
     <Card className="flex flex-col gap-2 p-3 text-sm">
@@ -50,6 +55,7 @@ function Idea({ i }: { i: PoIdea }) {
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         From: {i.sources.map((s) => <Chip key={s.id} onClick={() => open(s.id)}>{s.title}</Chip>)}
         <span className="grow" />
+        <Button size="sm" variant="secondary" title="The local model writes a user story with acceptance criteria" onClick={() => { const s = i.sources[0]; if (s) openAskAbout(s.id, s.title, `Write a user story with acceptance criteria for this feature idea: "${i.title}". Why it matters: ${i.why} Evidence from this meeting: "${i.quote}"`); }}><Icon name="sparkles" /> Draft story</Button>
         <Button size="sm" onClick={() => void copy()}><Icon name="copy" /> Copy for Jira</Button>
         <Button size="sm" variant="secondary" disabled={made} onClick={() => void makeTask()}>{made ? "Task added" : "Make task"}</Button>
       </div>
@@ -67,12 +73,19 @@ const RECIPES = [
   "Which decisions were made this week?",
 ];
 
+const sorted = (ideas: PoIdea[], by: "meetings" | "new" | "az"): PoIdea[] =>
+  [...ideas].sort((a, b) => by === "az" ? a.title.localeCompare(b.title) : by === "new" ? Number(b.is_new) - Number(a.is_new) || b.sources.length - a.sources.length : b.sources.length - a.sources.length);
+
 export function ProductPage() {
   const [st, setSt] = useState<PoStatus | null>(null);
   const [days, setDays] = useState("30");
   const [ready, setReady] = useState<boolean | null>(null);
   const [jira, setJira] = useState<boolean | null>(null);
   const timer = useRef<number | undefined>(undefined);
+  const [sort, setSort] = useState<"meetings" | "new" | "az">("meetings");
+  const [group, setGroup] = useState(localStorage.getItem("nf.po.group") === "1");
+  const [mask, setMask] = useState(localStorage.getItem("nf.po.mask") !== "0"); // on by default
+  const flip = (key: string, v: boolean, set: (b: boolean) => void) => { set(v); localStorage.setItem(key, v ? "1" : "0"); };
 
   useEffect(() => {
     call("meet_status").then((s) => setReady(!!s.models.find((m) => m.id === s.settings.llm)?.installed)).catch(() => setReady(null));
@@ -124,7 +137,21 @@ export function ProductPage() {
             {st.ideas.length === 0 ? "No feature ideas found." : `${st.ideas.length} idea${st.ideas.length === 1 ? "" : "s"}`} from {st.notes_read.length} meeting note{st.notes_read.length === 1 ? "" : "s"}{st.jira_issues > 0 ? `, compared with ${st.jira_issues} Jira issues` : ""}.{st.saved_ms ? ` Saved run from ${new Date(st.saved_ms).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}; ideas marked New were not in the run before it.` : ""}
           </div>
         )}
-        {st?.ideas.map((i) => <Idea key={i.title} i={i} />)}
+        {st && st.ideas.length > 0 && (
+          <div className="flex flex-wrap items-center gap-4 text-sm">
+            <Select aria-label="Sort ideas" className="w-44" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
+              <option value="meetings">Most meetings first</option><option value="new">New first</option><option value="az">A to Z</option>
+            </Select>
+            <label className="flex items-center gap-2"><Switch checked={group} onCheckedChange={(b) => flip("nf.po.group", b, setGroup)} aria-label="Group by theme" />Group by theme</label>
+            <label className="flex items-center gap-2" title="Removes e-mail addresses, IBANs, phone numbers and 9-digit numbers from copied ideas"><Switch checked={mask} onCheckedChange={(b) => flip("nf.po.mask", b, setMask)} aria-label="Mask personal details when copying" />Mask personal details when copying</label>
+          </div>
+        )}
+        {st && (group ? groupThemes(sorted(st.ideas, sort)) : [{ theme: "", items: sorted(st.ideas, sort) }]).map((g) => (
+          <div key={g.theme} className="flex flex-col gap-3">
+            {g.theme && <h3 className="mt-2 text-sm font-semibold text-muted-foreground">{g.theme} <span className="font-normal">({g.items.length})</span></h3>}
+            {g.items.map((i) => <Idea key={i.title} i={i} mask={mask} />)}
+          </div>
+        ))}
       </div>
     </>
   );
