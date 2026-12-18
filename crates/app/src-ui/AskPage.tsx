@@ -9,7 +9,7 @@ const EXAMPLES = ["What did we decide in the last meeting?", "What are my open a
 export function AskPage() {
   return (
     <>
-      <PageHeader title="Ask" sub="Talk to your notes. Answered on this computer; nothing is sent anywhere and the chat is not saved." />
+      <PageHeader title="Ask" sub="Talk to your notes. Answered on this computer unless you turned on Claude in Settings; the chat is not saved." />
       <AskChat examples={EXAMPLES} placeholder="Ask about your notes…  (Enter to send, Shift+Enter for a new line)" />
     </>
   );

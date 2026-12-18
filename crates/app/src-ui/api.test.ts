@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 
 // Commands live in main.rs and in feature modules (meetapp.rs), all registered in main.rs.
 const main = readFileSync(new URL("../src/main.rs", import.meta.url), "utf8");
-const rust = main + ["meetapp", "perms", "gcal", "jira", "ask", "brief", "po", "recap", "widget", "snapshot"].map((m) => readFileSync(new URL(`../src/${m}.rs`, import.meta.url), "utf8")).join("\n");
+const rust = main + ["meetapp", "perms", "gcal", "jira", "ask", "brief", "po", "recap", "claude", "widget", "snapshot"].map((m) => readFileSync(new URL(`../src/${m}.rs`, import.meta.url), "utf8")).join("\n");
 const api = readFileSync(new URL("./api.ts", import.meta.url), "utf8");
 
 const camel = (s: string) => s.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
@@ -13,7 +13,7 @@ const camel = (s: string) => s.replace(/_([a-z])/g, (_, c: string) => c.toUpperC
 const commands = new Map<string, string[]>();
 for (const m of rust.matchAll(/#\[tauri::command\]\s*(?:pub\s+)?(?:async\s+)?fn (\w+)\(([^)]*)\)/g)) {
   const args = m[2].split(/,(?![^<]*>)/).map((a) => a.trim()).filter(Boolean)
-    .filter((a) => !/:\s*(Shared|State<[^>]*>|(?:gcal::)?GcalState(?:<[^>]*>)?|Shared(?:<[^>]*>)?|(?:crate::)?Shared(?:<[^>]*>)?|(?:jira::)?JiraState(?:<[^>]*>)?|AskShared(?:<[^>]*>)?|BriefShared(?:<[^>]*>)?|PoShared(?:<[^>]*>)?|AppHandle|tauri::AppHandle)$/.test(a))
+    .filter((a) => !/:\s*(Shared|State<[^>]*>|(?:gcal::)?GcalState(?:<[^>]*>)?|Shared(?:<[^>]*>)?|(?:crate::)?Shared(?:<[^>]*>)?|(?:jira::)?JiraState(?:<[^>]*>)?|AskShared(?:<[^>]*>)?|BriefShared(?:<[^>]*>)?|PoShared(?:<[^>]*>)?|ClaudeShared(?:<[^>]*>)?|AppHandle|tauri::AppHandle)$/.test(a))
     .map((a) => camel(a.split(":")[0].trim()));
   commands.set(m[1], args);
 }

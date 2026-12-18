@@ -52,6 +52,8 @@ const JTASKS: TaskView[] = [
   { id: "j:PAY-15", title: "PAY-15 Update the release checklist", notes: "Jira · To Do\nhttps://demo.atlassian.net/browse/PAY-15", status: "todo", priority: 0, due: null, time: null, parent: null, book: null, tags: [], readonly: true },
 ];
 let promptGone = false;
+const claude = { enabled: false, key_set: false, model: "claude-sonnet-5-5" };
+const claudeState = () => ({ ...claude, enabled: claude.enabled && claude.key_set, models: ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"] });
 const ask = { job: 0, phase: "idle", question: "", started: 0, answer: "", sources: [] as { n: number; id: string; title: string }[] };
 const briefSettings = { enabled: false, time: "08:30", weekdays_only: true, last_sent: null as string | null, recap_enabled: false, recap_time: "16:00", last_recap: null as string | null };
 const po = { phase: "idle", started: 0, job: 0, done: false };
@@ -185,11 +187,11 @@ const handlers: Handlers = {
   note_tasks_ai: () => ["Send the offer to the customer (Anna, friday)", "Book the test environment"],
   ask_start: ({ question }) => { ask.job++; ask.phase = "answering"; ask.question = question; ask.started = Date.now(); },
   ask_status: () => {
-    if (ask.phase === "idle") return { phase: "idle", answer: ask.answer, sources: ask.sources, error: null, job: ask.job };
-    const full = "We decided to go live on 1 April if the two blocking bugs are fixed [1].";
+    if (ask.phase === "idle") return { phase: "idle", answer: ask.answer, sources: ask.sources, error: null, job: ask.job, engine: claudeState().enabled ? "claude" : "local" };
+    const full = /todo|to-do|task|action/i.test(ask.question) ? "You have open tasks: pay the invoice (due Wed 16 Dec), plan the holiday and call Anna [1]." : "We decided to go live on 1 April if the two blocking bugs are fixed [1].";
     const shown = Math.min(full.length, Math.floor((Date.now() - ask.started) / 25));
-    if (shown >= full.length) { ask.phase = "idle"; ask.answer = full; ask.sources = [{ n: 1, id: notes[0]?.id ?? "x", title: notes[0]?.title ?? "Payroll migration" }]; }
-    return { phase: ask.phase, answer: ask.phase === "idle" ? full : full.slice(0, shown), sources: ask.phase === "idle" ? ask.sources : [], error: null, job: ask.job };
+    if (shown >= full.length) { ask.phase = "idle"; ask.answer = full; ask.sources = [{ n: 1, id: /todo|to-do|task|action/i.test(ask.question) ? "@tasks" : notes[0]?.id ?? "x", title: /todo|to-do|task|action/i.test(ask.question) ? "Your tasks" : notes[0]?.title ?? "Payroll migration" }]; }
+    return { phase: ask.phase, answer: ask.phase === "idle" ? full : full.slice(0, shown), sources: ask.phase === "idle" ? ask.sources : [], error: null, job: ask.job, engine: claudeState().enabled ? "claude" : "local" };
   },
   brief_status: () => {
     const open = [...tasks, ...(jira.connected ? JTASKS : [])].filter((t) => t.status !== "done" && !t.parent);
@@ -218,6 +220,10 @@ const handlers: Handlers = {
     const idea = { title: "Bulk PDF export of payslips", why: "HR admins want to download all payslips of a month at once.", quote: "customers keep asking whether they can export the payslips as a PDF in bulk", quote_found: true, sources: [{ id: notes[0]?.id ?? "x", title: notes[0]?.title ?? "Payroll migration" }], similar_key: jira.connected ? "PAY-12" : null, similar_title: jira.connected ? "Export payslips to PDF" : null, is_new: false, status: "", runs: 3 };
     return { phase: po.phase, progress: po.phase === "running" ? "Reading 1 of 2: Payroll migration" : "", ideas: po.done ? [idea, { ...idea, title: "Single sign-on with Microsoft", why: "IT wants one login.", quote: "we need SSO", quote_found: false, similar_key: null, similar_title: null, is_new: true, status: "", runs: 1 }].map((x) => ({ ...x, status: poMarks[x.title.toLowerCase()] ?? "" })) : [], notes_read: po.done ? [idea.sources[0]!] : [], jira_issues: jira.connected ? 2 : 0, error: null, job: po.job, done: po.done, saved_ms: po.done ? Date.now() - 3600_000 : null };
   },
+  claude_status: () => claudeState(),
+  claude_save_key: ({ key }) => { if (!key.startsWith("sk-ant-")) throw "that does not look like an Anthropic API key (it starts with sk-ant-)"; claude.key_set = true; return claudeState(); },
+  claude_remove_key: () => { claude.key_set = false; claude.enabled = false; return claudeState(); },
+  claude_set: ({ enabled, model }) => { if (enabled && !claude.key_set) throw "save an API key first"; claude.enabled = enabled; claude.model = model; return claudeState(); },
   jira_status: () => jiraState(),
   jira_issue: ({ url }) => {
     if (!jira.connected) throw "connect Jira in Settings to see this issue";

@@ -208,6 +208,16 @@ def weekly_recap():
     click_text("Write it now", "button"); wait(1.4); shot(2000)
 
 
+def claude_ask():
+    start("/?mock#/settings")
+    js('[...document.querySelectorAll("h2,h3,div")].find(e=>e.textContent==="Ask with Claude (optional)")?.scrollIntoView({block:"start"}); 1'); wait(.6); shot(1400)
+    type_into('[aria-label="Anthropic API key"]', "sk-ant-demo-not-a-real-key-0000000"); shot(800)
+    click_text("Save key", "button"); wait(.6); shot(1000)
+    click('[aria-label="Answer Ask with Claude"]'); wait(.6); shot(1800)
+    js('location.hash="#/ask"; 1'); wait(1.0); shot(900)
+    click_text("What are my open action items?", "button,[role=button]"); wait(2.6); shot(2600)
+
+
 # ---- screenshots for the README (docs/images) ---------------------------------------------------------
 
 def png(name: str, width: int = 1280) -> None:
@@ -247,7 +257,7 @@ def img_briefing():
 
 IMAGES = {"notes": img_notes, "board": img_board, "calendar": img_calendar, "meeting": img_meeting, "product": img_product, "briefing": img_briefing}
 
-SCENARIOS = {"sidebar-groups": sidebar_groups, "board-done": board_done, "calendar-views": calendar_views, "trash-lid": trash_lid, "trash-restore": trash_restore, "event-done": event_done, "meeting-widget": widget, "ask-bar": ask_bar, "transcript-view": transcript, "action-items": action_items, "product-ideas": product_ideas, "product-jira-story": product_jira, "weekly-recap": weekly_recap}
+SCENARIOS = {"sidebar-groups": sidebar_groups, "board-done": board_done, "calendar-views": calendar_views, "trash-lid": trash_lid, "trash-restore": trash_restore, "event-done": event_done, "meeting-widget": widget, "ask-bar": ask_bar, "transcript-view": transcript, "action-items": action_items, "product-ideas": product_ideas, "product-jira-story": product_jira, "weekly-recap": weekly_recap, "claude-ask": claude_ask}
 
 if __name__ == "__main__":
     if "--images" in sys.argv:

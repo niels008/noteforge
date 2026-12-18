@@ -33,10 +33,14 @@ export function AskChat({ noteId = null, examples, placeholder, onOpen, initial,
   const [input, setInput] = useState("");
   const [live, setLive] = useState<{ phase: string; answer: string; sources: AskSource[] } | null>(null);
   const [ready, setReady] = useState<boolean | null>(null);
+  const [cloud, setCloud] = useState(false); // Claude answers (and the passages are sent to Anthropic)
   const end = useRef<HTMLDivElement>(null);
   const busy = live !== null;
 
-  useEffect(() => { call("meet_status").then((s) => setReady(!!s.models.find((m) => m.id === s.settings.llm)?.installed)).catch(() => setReady(null)); }, []);
+  useEffect(() => {
+    call("claude_status").then((c) => setCloud(c.enabled)).catch(() => {});
+    call("meet_status").then((s) => setReady(!!s.models.find((m) => m.id === s.settings.llm)?.installed)).catch(() => setReady(null));
+  }, []);
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [turns.length, live?.answer]);
 
   async function send(text: string, base: Turn[] = turns) {
@@ -74,8 +78,8 @@ export function AskChat({ noteId = null, examples, placeholder, onOpen, initial,
           <textarea aria-label="Ask your notes" rows={2} autoFocus maxLength={2000} className="w-full resize-none border-0 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground focus-visible:!outline-0" placeholder={placeholder}
             value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(input); } }} />
           <div className="flex items-center justify-between">
-            <span className="inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs text-muted-foreground"><Icon name="lock-keyhole" className="size-3.5" />Answered on this computer</span>
-            <Button variant="default" type="submit" size="icon" className="size-9 rounded-full" aria-label="Ask" disabled={!input.trim() || ready === false}><Icon name="arrow-up" className="size-4" /></Button>
+            <span className="inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs text-muted-foreground"><Icon name="lock-keyhole" className="size-3.5" />{cloud ? "Answered by Claude: sent to Anthropic" : "Answered on this computer"}</span>
+            <Button variant="default" type="submit" size="icon" className="size-9 rounded-full" aria-label="Ask" disabled={!input.trim() || (ready === false && !cloud)}><Icon name="arrow-up" className="size-4" /></Button>
           </div>
         </form>
         <div className="flex flex-col gap-2.5">
@@ -90,7 +94,7 @@ export function AskChat({ noteId = null, examples, placeholder, onOpen, initial,
 
   return (
     <div className="flex max-w-3xl flex-col gap-3">
-      {ready === false && (
+      {ready === false && !cloud && (
         <Card className="flex flex-wrap items-center gap-3 p-4 text-sm">
           <Icon name="download" /><span className="grow">Asking needs the summary model that writes your meeting notes. Download it once, then it works offline.</span>
           <Button variant="default" onClick={() => { onOpen?.(); go({ page: "meetings" }); }}>Open Meetings &gt; Models</Button>
@@ -119,11 +123,12 @@ export function AskChat({ noteId = null, examples, placeholder, onOpen, initial,
           {live.answer ? <Answer text={live.answer} sources={live.sources} onOpen={onOpen} /> : <span className="text-muted-foreground">{live.phase === "thinking" ? "Reading… (the first question loads the model, which takes a few seconds)" : "Writing…"}</span>}
         </Card>
       )}
+      {cloud && turns.length > 0 && <div className="text-xs text-muted-foreground">Answered by Claude. Your question and the matching passages (personal details masked) were sent to Anthropic. Turn this off in Settings.</div>}
       <div ref={end} />
       <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); void send(input); }}>
         <Textarea aria-label={noteId ? "Ask about this note" : "Ask your notes"} rows={2} className="grow" maxLength={2000} placeholder={turns.length > 0 ? "Reply, or tell it what was wrong…" : placeholder} value={input} disabled={busy}
           onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(input); } }} />
-        <Button variant="default" type="submit" disabled={busy || !input.trim() || ready === false}>Ask</Button>
+        <Button variant="default" type="submit" disabled={busy || !input.trim() || (ready === false && !cloud)}>Ask</Button>
       </form>
       {turns.length > 0 && (
         <div className="flex gap-2">

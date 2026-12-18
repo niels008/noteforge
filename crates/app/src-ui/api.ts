@@ -18,6 +18,7 @@ import type { GcalStatus } from "./bindings/GcalStatus";
 import type { GraphView } from "./bindings/GraphView";
 import type { JiraCard } from "./bindings/JiraCard";
 import type { JiraStatus } from "./bindings/JiraStatus";
+import type { ClaudeStatus } from "./bindings/ClaudeStatus";
 import type { JiraCreated } from "./bindings/JiraCreated";
 import type { LinkRef } from "./bindings/LinkRef";
 import type { MeetPrompt } from "./bindings/MeetPrompt";
@@ -136,6 +137,10 @@ export interface Commands {
   po_set_status: Cmd<{ title: string; status: string }, void>;
   note_tasks: Cmd<{ id: string }, string[]>;
   note_tasks_ai: Cmd<{ id: string }, string[]>;
+  claude_status: Cmd<{}, ClaudeStatus>;
+  claude_save_key: Cmd<{ key: string }, ClaudeStatus>;
+  claude_remove_key: Cmd<{}, ClaudeStatus>;
+  claude_set: Cmd<{ enabled: boolean; model: string }, ClaudeStatus>;
   jira_status: Cmd<{}, JiraStatus>;
   jira_connect: Cmd<{ site: string; email: string; token: string }, JiraStatus>;
   jira_disconnect: Cmd<{}, JiraStatus>;

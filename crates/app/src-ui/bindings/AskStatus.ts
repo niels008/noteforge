@@ -9,4 +9,8 @@ phase: string, answer: string, sources: Array<AskSource>, error: string | null,
 /**
  * Counts up with every question, so the window can tell a new answer from the last one.
  */
-job: number, };
+job: number, 
+/**
+ * "local" or "claude": where the answer is written (and, for claude, where the passages were sent).
+ */
+engine: string, };

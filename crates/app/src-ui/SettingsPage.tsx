@@ -17,6 +17,7 @@ import { Icon } from "./components/ui/icon";
 import { PageHeader } from "./components/ui/page-header";
 import { GoogleCard } from "./GoogleSettings";
 import { JiraCard } from "./JiraSettings";
+import { ClaudeCard } from "./ClaudeSettings";
 import { SyncCard } from "./SyncSettings";
 import { PermissionRows, usePermissions } from "./PermissionRows";
 import { Card } from "./components/ui/card";
@@ -48,6 +49,8 @@ export function SettingsPage({ theme, setTheme }: { theme: () => string; setThem
       <GoogleCard />
       <H>Jira</H>
       <JiraCard />
+      <H>Ask with Claude (optional)</H>
+      <ClaudeCard />
       <H>Permissions</H>
       <PermissionsCard />
       <H>Sync between computers</H>

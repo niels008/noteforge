@@ -6,6 +6,11 @@ When a feature is added, add a scenario to `scripts/whats-new/record.py`, record
 
 ## 2026-12-18
 
+### Ask with Claude (optional)
+Settings > Ask with Claude: paste your own API key (kept in the system keychain) and turn it on for better answers on the Ask screen. Off by default. Only the question and the matching passages are sent, personal details masked, and the chat says when Claude answered. Ask now also sees your open tasks for to-do questions, and you can reply, correct it or press **Try again**. (The key shown is a made-up example.)
+
+![Ask with Claude](claude-ask.gif)
+
 ### Weekly recap
 Briefing > Weekly recap: on Fridays the local model writes a recap of the week's meetings as a note in the `Recaps` folder. Off by default; "Write it now" does it on demand.
 

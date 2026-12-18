@@ -219,6 +219,8 @@ pub struct AskStatus {
     /// Counts up with every question, so the window can tell a new answer from the last one.
     #[ts(type = "number")]
     pub job: u64,
+    /// "local" or "claude": where the answer is written (and, for claude, where the passages were sent).
+    pub engine: String,
 }
 
 #[derive(Default)]
@@ -228,6 +230,8 @@ struct Job {
     sources: Vec<AskSource>,
     error: Option<String>,
     n: u64,
+    /// "local" (the model on this computer) or "claude" (excerpts are sent to Anthropic, see claude.rs).
+    engine: &'static str,
 }
 
 pub struct AskState {
@@ -242,7 +246,7 @@ impl AskState {
 
     fn status(&self) -> AskStatus {
         let j = self.job.lock().unwrap();
-        AskStatus { phase: j.phase.to_string(), answer: j.answer.clone(), sources: j.sources.clone(), error: j.error.clone(), job: j.n }
+        AskStatus { phase: j.phase.to_string(), answer: j.answer.clone(), sources: j.sources.clone(), error: j.error.clone(), job: j.n, engine: if j.engine.is_empty() { "local".into() } else { j.engine.to_string() } }
     }
 
     /// Runs `f` with the model (started on first use, kept loaded for a few minutes so follow-up questions are quick).
@@ -327,6 +331,20 @@ pub fn tasks_source(tasks: &[crate::service::TaskView], docs: &[Doc], n: u32) ->
     (!text.is_empty()).then(|| AskSource { n, id: TASKS_ID.into(), title: "Your tasks".into(), text })
 }
 
+/// The passages the answer is written from: the best matching notes, and for questions about to-dos also the user's tasks.
+fn gather_sources(docs: &[Doc], tasks: &[crate::service::TaskView], history: &[AskTurn], question: &str, all_notes: bool, budget: usize) -> Vec<AskSource> {
+    let mut sources = retrieve(docs, &search_text(history, question), budget);
+    if all_notes && (wants_tasks(question) || history.iter().rev().take(2).any(|t| t.role == "user" && wants_tasks(&t.text))) {
+        if let Some(s) = tasks_source(tasks, docs, 1) {
+            sources.insert(0, s);
+            for (i, x) in sources.iter_mut().enumerate() {
+                x.n = i as u32 + 1;
+            }
+        }
+    }
+    sources
+}
+
 /// What to search the notes for: a short follow-up ("no, the other one") is searched together with the question before it.
 pub fn search_text(history: &[AskTurn], question: &str) -> String {
     if terms(question).len() >= 4 {
@@ -352,12 +370,13 @@ pub fn ask_start(app: tauri::AppHandle, a: AskShared, question: String, history:
     if question.is_empty() || question.chars().count() > 2000 {
         return Err("write a question of up to 2000 characters".into());
     }
+    let claude = app.state::<Arc<crate::claude::ClaudeState>>().active();
     {
         let mut j = a.job.lock().unwrap();
         if j.phase != "idle" {
             return Err("still answering the last question".into());
         }
-        *j = Job { phase: "thinking", n: j.n + 1, ..Job::default() };
+        *j = Job { phase: "thinking", n: j.n + 1, engine: if claude.is_some() { "claude" } else { "local" }, ..Job::default() };
     }
     let (app2, a2) = (app.clone(), a.inner().clone());
     tauri::async_runtime::spawn_blocking(move || {
@@ -371,6 +390,21 @@ pub fn ask_start(app: tauri::AppHandle, a: AskShared, question: String, history:
             }
             let all_notes = note.is_none();
             let tasks = if all_notes { app2.state::<Arc<Mutex<Notes>>>().lock().map(|g| g.list_tasks()).unwrap_or_default() } else { vec![] };
+            if let Some(c) = claude {
+                // Claude: the same passages, with personal details masked, answered outside this computer (see claude.rs).
+                let sources = gather_sources(&docs, &tasks, &history, &question, all_notes, MAX_CONTEXT_CHARS);
+                {
+                    let mut j = a2.job.lock().unwrap();
+                    j.sources = sources.clone();
+                    j.phase = "answering";
+                }
+                let masked: Vec<AskSource> = sources.iter().map(|s| AskSource { text: crate::claude::mask_personal(&s.text), title: crate::claude::mask_personal(&s.title), ..s.clone() }).collect();
+                let turns: Vec<AskTurn> = history.iter().map(|t| AskTurn { role: t.role.clone(), text: crate::claude::mask_personal(&t.text) }).collect();
+                let user = build_prompt(&masked, &turns, &crate::claude::mask_personal(&question));
+                let answer = crate::claude::complete(&c, SYSTEM, &user, 1500)?;
+                a2.job.lock().unwrap().answer = summary::strip_think(&answer);
+                return Ok(());
+            }
             let meet = app2.state::<MeetState>();
             let a3 = a2.clone();
             let q = question.clone();
@@ -378,13 +412,7 @@ pub fn ask_start(app: tauri::AppHandle, a: AskShared, question: String, history:
             let qwen = meet_is_qwen(&app2);
             a2.with_llm(&meet, move |llm| {
                 let budget = (llm.n_ctx as usize).saturating_sub(3500).max(2000) * 3;
-                let mut sources = retrieve(&docs, &search_text(&h, &q), budget.min(MAX_CONTEXT_CHARS));
-                if all_notes && (wants_tasks(&q) || h.iter().rev().take(2).any(|t| t.role == "user" && wants_tasks(&t.text))) {
-                    if let Some(s) = tasks_source(&tasks, &docs, sources.len() as u32 + 1) {
-                        sources.insert(0, AskSource { n: 1, ..s });
-                        for (i, x) in sources.iter_mut().enumerate().skip(1) { x.n = i as u32 + 1; }
-                    }
-                }
+                let sources = gather_sources(&docs, &tasks, &h, &q, all_notes, budget.min(MAX_CONTEXT_CHARS));
                 {
                     let mut j = a3.job.lock().unwrap();
                     j.sources = sources.clone();
