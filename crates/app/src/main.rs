@@ -385,6 +385,7 @@ struct SyncDevice {
 #[ts(export)]
 struct SyncOffer {
     code: String,
+    link: Option<String>,
     #[ts(type = "number")]
     expires_in: u64,
     addresses: Vec<String>,
@@ -415,7 +416,7 @@ fn sync_view(e: &noteforge_sync::Engine) -> SyncStatus {
         listening: st.listening,
         name: st.name,
         devices: st.devices.into_iter().map(|d| SyncDevice { id: d.id, name: d.name, address: d.address, connected: d.connected, last_sync_ms: d.last_sync_ms }).collect(),
-        offer: st.offer.map(|o| SyncOffer { code: o.code, expires_in: o.expires_in, addresses: o.addresses }),
+        offer: st.offer.map(|o| SyncOffer { code: o.code, link: o.link, expires_in: o.expires_in, addresses: o.addresses }),
         error: st.error,
     }
 }
@@ -460,6 +461,15 @@ async fn sync_pair_with(s: State<'_, SyncState>, address: String, code: String) 
     let e = sync_engine(&s)?.clone();
     let e2 = e.clone();
     tauri::async_runtime::spawn_blocking(move || e2.pair_with(&address, &code)).await.map_err(|x| x.to_string())??;
+    Ok(sync_view(&e))
+}
+
+/// Joins a device from the single connection code it shows (`NF1-…@address`).
+#[tauri::command]
+async fn sync_pair_link(s: State<'_, SyncState>, link: String) -> Result<SyncStatus, String> {
+    let e = sync_engine(&s)?.clone();
+    let e2 = e.clone();
+    tauri::async_runtime::spawn_blocking(move || e2.pair_with_link(&link)).await.map_err(|x| x.to_string())??;
     Ok(sync_view(&e))
 }
 
@@ -575,7 +585,7 @@ fn main() {
             list_tasks, create_task, update_task, delete_task, list_events, create_event, update_event, delete_event,
             create_book, rename_book, delete_book, create_tag, rename_tag, set_tag_color, delete_tag,
             vault_info, add_sample_notes, remove_sample_notes, set_vault, refresh_vault, resolve_link, links_in, tasks_for_note, note_names, graph, attachment_url, add_image,
-            lock_status, unlock, lock_app, sync_status, sync_set_enabled, sync_set_name, sync_begin_pairing, sync_cancel_pairing, sync_pair_with, sync_remove_device, mcp_status, mcp_set, mcp_new_token, secrets_list, secret_get, secret_save, secret_delete
+            lock_status, unlock, lock_app, sync_status, sync_set_enabled, sync_set_name, sync_begin_pairing, sync_cancel_pairing, sync_pair_with, sync_pair_link, sync_remove_device, mcp_status, mcp_set, mcp_new_token, secrets_list, secret_get, secret_save, secret_delete
         ])
         .run(tauri::generate_context!())
         .expect("failed to start Noteforge");

@@ -21,6 +21,22 @@ pub fn normalize(input: &str) -> Option<String> {
     (s.len() == CODE_CHARS && s.bytes().all(|b| ALPHABET.contains(&b))).then_some(s)
 }
 
+/// One string that carries everything the other computer needs: `NF1-<code>@<address>`. It contains the
+/// one-time code, so it is as secret as the code itself: valid once, for a few minutes.
+pub fn connection_string(address: &str, code: &str) -> Option<String> {
+    let norm = normalize(code)?;
+    (!address.trim().is_empty() && !address.contains(char::is_whitespace)).then(|| format!("NF1-{norm}@{}", address.trim()))
+}
+
+/// The address and canonical code inside a connection string (any case, surrounding spaces allowed).
+pub fn parse_connection_string(input: &str) -> Option<(String, String)> {
+    let t = input.trim();
+    let rest = t.get(..4).filter(|p| p.eq_ignore_ascii_case("NF1-")).map(|_| &t[4..])?;
+    let (code, address) = rest.split_once('@')?;
+    let code = normalize(code)?;
+    (!address.is_empty() && !address.contains(char::is_whitespace)).then(|| (address.to_string(), code))
+}
+
 /// The handshake secret for a (normalised) code.
 pub fn psk(code: &str) -> [u8; 32] {
     let mut h = Sha256::new();
@@ -48,6 +64,18 @@ mod tests {
         assert_eq!(normalize(&c.to_lowercase().replace('-', " ")), normalize(&c));
         assert_eq!(normalize("ABCD-EFGH"), None);
         assert_eq!(normalize("0000-0000-0000-0000"), None);
+    }
+
+    #[test]
+    fn a_connection_string_round_trips_and_rejects_nonsense() {
+        let code = new_code().unwrap();
+        let s = connection_string("192.168.1.20:47900", &code).unwrap();
+        assert!(s.starts_with("NF1-") && s.ends_with("@192.168.1.20:47900"));
+        assert_eq!(parse_connection_string(&format!("  {}  ", s.to_lowercase())), Some(("192.168.1.20:47900".to_string(), normalize(&code).unwrap())));
+        assert_eq!(parse_connection_string("[::1]:1"), None);
+        assert_eq!(parse_connection_string("NF1-SHORT@1.2.3.4:5"), None);
+        assert_eq!(parse_connection_string(&format!("NF1-{}@", normalize(&code).unwrap())), None);
+        assert!(connection_string("", &code).is_none());
     }
 
     #[test]

@@ -88,6 +88,8 @@ pub struct DeviceStatus {
 #[derive(Serialize, Clone, Debug)]
 pub struct OfferStatus {
     pub code: String,
+    /// Everything the other computer needs in one string (`NF1-code@address`), when the address is known.
+    pub link: Option<String>,
     pub expires_in: u64,
     pub addresses: Vec<String>,
 }
@@ -276,10 +278,12 @@ impl Engine {
         let listening = *self.0.listening.lock().unwrap();
         let offer = self.0.offer.lock().unwrap().as_ref().filter(|o| o.until > Instant::now()).map(|o| {
             let port = listening.unwrap_or(cfg.port);
+            let addresses: Vec<String> = local_address().map(|ip| vec![SocketAddr::new(ip, port).to_string()]).unwrap_or_default();
             OfferStatus {
                 code: o.code.clone(),
+                link: addresses.first().and_then(|a| pairing::connection_string(a, &o.code)),
                 expires_in: o.until.saturating_duration_since(Instant::now()).as_secs(),
-                addresses: local_address().map(|ip| vec![format!("{ip}:{port}")]).unwrap_or_default(),
+                addresses,
             }
         });
         Status {
@@ -310,6 +314,12 @@ impl Engine {
     pub fn cancel_pairing(&self) {
         *self.0.offer.lock().unwrap() = None;
         (self.0.on_event)(Event::Devices);
+    }
+
+    /// Joins another device from the single connection string it shows.
+    pub fn pair_with_link(&self, link: &str) -> Result<PairedDevice, String> {
+        let (address, code) = pairing::parse_connection_string(link).ok_or("that is not a Noteforge connection code: it looks like NF1-XXXX…@192.168.1.20:47900")?;
+        self.pair_with(&address, &code)
     }
 
     /// Joins another device that is showing a pairing code.
