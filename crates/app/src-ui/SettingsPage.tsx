@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { Args, McpStatus, VaultInfo } from "./api";
 import { S, reload } from "./store";
+import { motionReduced, setMotionReduced } from "./motion";
 import { DEFAULT_ZOOM, getZoom, setZoom, stepZoom } from "./zoom";
 import { addExamples, hasExamples, removeExamples } from "./examples";
 import { call, toast } from "./ui";
@@ -40,6 +41,7 @@ export function SettingsPage({ theme, setTheme }: { theme: () => string; setThem
         ))}
       </div>
       <SizeCard />
+      <MotionCard />
       <H>Your vault</H>
       <VaultCard />
       <H>Google Calendar</H>
@@ -77,6 +79,15 @@ function SizeCard() {
       <b className="w-12 text-center">{pct}%</b>
       <Button aria-label="Larger" onClick={() => void to(stepZoom(getZoom(), 1))}>+</Button>
       <Button onClick={() => void to(DEFAULT_ZOOM)}>Reset</Button>
+    </SettingRow>
+  );
+}
+
+function MotionCard() {
+  const [reduced, setReduced] = useState(motionReduced());
+  return (
+    <SettingRow icon="sparkles" title="Reduce animations" text="Turns off the small animations of menus, dialogs and page changes. By default Noteforge follows your system's Reduce motion setting.">
+      <Switch aria-label="Reduce animations" checked={reduced} onCheckedChange={(v) => { setMotionReduced(v); setReduced(v); }} />
     </SettingRow>
   );
 }

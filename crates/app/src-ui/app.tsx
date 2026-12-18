@@ -38,8 +38,10 @@ import { TaskPickerHost } from "./TasksFromNote";
 import { createSlot, reactPage, unmountReact } from "./react-bridge";
 
 import "./tailwind.css";
+import { applyMotion } from "./motion";
 import { DEFAULT_ZOOM, getZoom, savedZoom, setZoom, stepZoom } from "./zoom";
 setZoom(savedZoom(localStorage)).catch(() => {});
+applyMotion();
 
 // The top bar buttons are written in index.html; give them their Lucide icons.
 for (const [id, name] of [["tb-side", "panel-left"], ["tb-back", "chevron-left"], ["tb-fwd", "chevron-right"], ["tb-new", "plus"], ["tb-page", "panel-middle"], ["tb-rail", "panel-right"], ["settings", "settings"]]) {

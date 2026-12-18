@@ -761,3 +761,47 @@ button.lozenge:focus-visible { outline: 2px solid var(--ring-ui); outline-offset
 /* Pickers that have no value yet show only while the row is hovered or the picker is in use. */
 .reveal { opacity: 0; }
 .item:hover .reveal, .reveal:focus-visible, .reveal[data-state="open"] { opacity: 1; }
+
+/* ---- motion ------------------------------------------------------------------------------------------
+   Small, quick animations that explain what changed: panels and menus grow from where they were opened, pages fade in,
+   rows react to the pointer. All of them stop with the system's Reduce motion setting or Settings > Reduce animations. */
+:root { --ease: cubic-bezier(.2, .7, .2, 1); --t-fast: 120ms; --t-med: 180ms; }
+
+@keyframes nf-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes nf-fade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes nf-rise-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes nf-pop-in { from { opacity: 0; transform: scale(.96) translateY(-4px); } to { opacity: 1; transform: none; } }
+@keyframes nf-pop-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(.97); } }
+@keyframes nf-dialog-in { from { opacity: 0; transform: translate(-50%, calc(-50% + 8px)) scale(.97); } to { opacity: 1; transform: translate(-50%, -50%); } }
+@keyframes nf-dialog-out { from { opacity: 1; transform: translate(-50%, -50%); } to { opacity: 0; transform: translate(-50%, calc(-50% + 4px)) scale(.98); } }
+@keyframes nf-slide-in { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
+
+/* Menus, pickers and tooltips (Radix sets data-state on them) */
+[data-radix-menu-content][data-state="open"], [role="dialog"][data-state="open"].pop, [data-radix-popper-content-wrapper] > [data-state="open"] { animation: nf-pop-in var(--t-fast) var(--ease); transform-origin: var(--radix-popper-transform-origin, top left); }
+[data-radix-menu-content][data-state="closed"], [data-radix-popper-content-wrapper] > [data-state="closed"] { animation: nf-pop-out 90ms ease-in forwards; }
+/* Dialogs and their backdrop */
+[role="dialog"][data-state="open"][class*="-translate-x-1/2"] { animation: nf-dialog-in var(--t-med) var(--ease); }
+[role="dialog"][data-state="closed"][class*="-translate-x-1/2"] { animation: nf-dialog-out 120ms ease-in forwards; }
+[data-radix-dialog-overlay][data-state="open"], .fixed.inset-0[data-state="open"] { animation: nf-fade-in var(--t-med) ease-out; }
+[data-radix-dialog-overlay][data-state="closed"], .fixed.inset-0[data-state="closed"] { animation: nf-fade-out 120ms ease-in forwards; }
+dialog[open] { animation: nf-rise-in var(--t-med) var(--ease); }
+dialog[open]::backdrop { animation: nf-fade-in var(--t-med) ease-out; }
+.quick-create { animation: nf-pop-in var(--t-fast) var(--ease); }
+
+/* A page or side panel that is shown fades in, so a change of page is noticed */
+#page > *, #rail > * { animation: nf-fade-in var(--t-med) ease-out; }
+
+/* Rows, cards and buttons answer the pointer */
+.nav-row, .item, .chip, .lozenge, .prio, .task-card, .nav-acts button, .tag-chip { transition: background-color var(--t-fast) ease, color var(--t-fast) ease, border-color var(--t-fast) ease, box-shadow var(--t-fast) ease, transform var(--t-fast) var(--ease), opacity var(--t-fast) ease; }
+.item:active, .task-card:active { transform: scale(.995); }
+.task-card:hover { transform: translateY(-1px); box-shadow: 0 4px 12px oklch(0 0 0 / .18); }
+.nav-row:active { transform: scale(.985); }
+
+.item.is-done .title { transition: color var(--t-med) ease, opacity var(--t-med) ease; }
+
+/* The keyboard focus ring slides in rather than jumping */
+:focus-visible { transition: outline-offset var(--t-fast) ease; }
+
+/* Animations off: the system asks for less motion, or the user switched them off in Settings */
+:root[data-motion="reduced"] *, :root[data-motion="reduced"] *::before, :root[data-motion="reduced"] *::after, :root[data-motion="reduced"] ::backdrop { animation-duration: .001ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; transition-delay: 0s !important; scroll-behavior: auto !important; }
+:root[data-motion="reduced"] .task-card:hover, :root[data-motion="reduced"] .item:active, :root[data-motion="reduced"] .task-card:active { transform: none; }
