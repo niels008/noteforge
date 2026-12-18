@@ -271,7 +271,8 @@ export class TableWidget extends WidgetType {
     addRow.addEventListener("click", () => { const m = readModel(wrap); commit(insertRow(m, m.rows.length), { row: m.rows.length, col: 0 }); });
     const addCol = button("tbl-addcol", "Add a column", "plus");
     addCol.addEventListener("click", () => { const m = readModel(wrap); commit(insertColumn(m, columns(m)), { row: 0, col: columns(m) }); });
-    wrap.append(addRow);
-    inner.append(addCol);
+    inner.append(addRow, addCol); // inside the grid's own box: as wide / as tall as the table, never wider or clipped
+    const sizeBars = (): void => { addCol.style.height = `${table.offsetHeight}px`; };
+    wrap.addEventListener("tbl-layout", sizeBars);
   }
 }

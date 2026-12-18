@@ -718,7 +718,7 @@ button.lozenge:focus-visible { outline: 2px solid var(--ring-ui); outline-offset
 
 /* The table editor: grid of cells, blue active cell, grips and "+" bars (as in Notion). */
 .tbl { position: relative; margin: .8em 0; cursor: default; }
-.tbl-scroll { overflow-x: auto; padding: 6px 28px 0 6px; margin: -6px 0 0 -6px; }
+.tbl-scroll { overflow-x: auto; padding: 6px 34px 4px 6px; margin: -6px 0 0 -6px; }
 .tbl-inner { position: relative; width: 100%; }
 .tbl-table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 14px; border: 1px solid color-mix(in srgb, var(--text) 24%, transparent); border-radius: 12px; overflow: hidden; }
 .tbl-table td { position: relative; padding: 0; border: 0; border-right: 1px solid color-mix(in srgb, var(--text) 24%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--text) 24%, transparent); vertical-align: top; }
@@ -733,11 +733,12 @@ button.lozenge:focus-visible { outline: 2px solid var(--ring-ui); outline-offset
 .tbl-grip:hover { opacity: 1; background: var(--text); }
 .tbl-grip-col { width: 24px; height: 7px; }
 .tbl-grip-row { width: 7px; height: 24px; }
-.tbl-addrow { display: grid; place-items: center; width: 100%; height: 26px; margin-top: 6px; padding: 0; border: 1px solid var(--line, rgba(128,128,128,.35)); border-radius: 10px; background: transparent; color: var(--muted); cursor: pointer; opacity: 0; transition: opacity .12s; }
-.tbl:hover .tbl-addrow, .tbl:focus-within .tbl-addrow { opacity: 1; }
+.tbl-addrow { display: grid; place-items: center; width: 100%; height: 28px; margin-top: 6px; padding: 0; border: 1px solid color-mix(in srgb, var(--text) 24%, transparent); border-radius: 10px; background: transparent; color: var(--muted); cursor: pointer; opacity: .6; transition: opacity .12s, background .12s; }
+.tbl:hover .tbl-addrow, .tbl:focus-within .tbl-addrow, .tbl-addrow:focus-visible { opacity: 1; }
 .tbl-addrow:hover, .tbl-addcol:hover { background: var(--row); color: var(--text); }
-.tbl-addcol { position: absolute; top: 0; bottom: 0; right: -22px; display: grid; place-items: center; width: 18px; padding: 0; border: 1px solid var(--line, rgba(128,128,128,.35)); border-radius: 10px; background: transparent; color: var(--muted); cursor: pointer; opacity: 0; transition: opacity .12s; }
-.tbl:hover .tbl-addcol, .tbl:focus-within .tbl-addcol { opacity: 1; }
+.tbl-addcol { position: absolute; top: 0; left: calc(100% + 6px); display: grid; place-items: center; width: 22px; min-height: 28px; padding: 0; border: 1px solid color-mix(in srgb, var(--text) 24%, transparent); border-radius: 10px; background: transparent; color: var(--muted); cursor: pointer; opacity: .6; transition: opacity .12s, background .12s; }
+.tbl:hover .tbl-addcol, .tbl:focus-within .tbl-addcol, .tbl-addcol:focus-visible { opacity: 1; }
+.tbl-addrow:focus-visible, .tbl-addcol:focus-visible { outline: 2px solid #3b82f6; outline-offset: 1px; }
 .tbl-addrow svg, .tbl-addcol svg { width: 14px; height: 14px; }
 .cm-blockmenu-item.danger { color: #ef6a6a; }
 .cm-blockmenu-item:disabled { opacity: .4; cursor: default; }
