@@ -19,6 +19,7 @@ import { Empty } from "./components/ui/empty";
 import { Field } from "./components/ui/field";
 import { Icon } from "./components/ui/icon";
 import { Input, Textarea } from "./components/ui/input";
+import { Combobox } from "./components/ui/combobox";
 import { Select } from "./components/ui/select";
 
 const TITLE = "h-auto rounded-none shadow-none w-full border-0 bg-transparent px-0 py-1.5 text-2xl font-bold tracking-tight outline-none placeholder:text-muted-foreground focus-visible:outline-0";
@@ -170,14 +171,7 @@ function TaskForm({ t }: { t: TaskView }) {
 }
 
 function LinkInput({ names, onAdd }: { names: LinkRef[]; onAdd: (typed: string) => void }) {
-  const [v, setV] = useState("");
-  return (
-    <>
-      <Input className="h-7 w-36 rounded-full border-dashed px-3 py-0 text-xs" placeholder="+ link a note" aria-label="Link a note" list="note-options-react" autoComplete="off" value={v}
-        onChange={(e) => setV(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && v.trim()) { e.preventDefault(); onAdd(v); setV(""); } }} />
-      <datalist id="note-options-react">{names.slice(0, 200).map((n) => <option key={n.title} value={n.title} />)}</datalist>
-    </>
-  );
+  return <Combobox label="Link a note" placeholder="Search your notes…" options={names.slice(0, 200).map((n) => n.title)} onPick={onAdd} createText={(t) => `Link “${t}”`} />;
 }
 
 // ---- event detail ---------------------------------------------------------------------------------
