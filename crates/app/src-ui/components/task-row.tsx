@@ -13,6 +13,11 @@ import { Icon } from "./ui/icon";
 export interface RowOpts { showDate?: boolean; compact?: boolean }
 
 const STATUS_TEXT: Record<TaskStatus, string> = { todo: "to do", doing: "in progress", waiting: "waiting", done: "done" };
+/** The words shown on a task: its status, and its priority when it has one. */
+export const STATUS_LABEL: Record<TaskStatus, string> = { todo: "To do", doing: "In progress", waiting: "Waiting", done: "Done" };
+export const PRIORITY_LABEL = ["", "Low", "Medium", "High"] as const;
+const PRIORITY_VARIANT = ["default", "default", "amber", "red"] as const;
+
 const PRIORITY_TEXT = ["", "low priority", "medium priority", "high priority"];
 
 /** Resolves ids to the tags that still exist. */
@@ -36,7 +41,8 @@ export function TaskRow({ t, showDate = false, compact = false }: { t: TaskView 
   const late = t.status !== "done" && isOverdue(t.due, t.time);
   const book = t.book ? S.bookById.get(t.book) : null;
   const subDone = subs.filter((s) => s.status === "done").length;
-  const hasMeta = Boolean((showDate && t.due) || t.time || t.tags.length || book || left || subs.length);
+  const status = t.status in STATUS_LABEL ? STATUS_LABEL[t.status as TaskStatus] : t.status;
+  const hasMeta = true; // every task shows its status, so there is always a line under the title
   return (
     <div className={`item task${t.status === "done" ? " is-done" : ""}${compact ? " compact" : ""}`} tabIndex={0} draggable data-id={t.id}
       onClick={() => openItem("task", t.id)}
@@ -47,6 +53,8 @@ export function TaskRow({ t, showDate = false, compact = false }: { t: TaskView 
         <div className="title">{t.title || "Untitled"}</div>
         {hasMeta && (
           <div className="meta">
+            <Badge variant={t.status === "doing" ? "amber" : "default"}>{status}</Badge>
+            {t.priority > 0 && <Badge variant={PRIORITY_VARIANT[t.priority] ?? "default"}>{PRIORITY_LABEL[t.priority] ?? ""} priority</Badge>}
             {showDate && t.due && <span className="muted">{shortDate(t.due)}</span>}
             {t.time && <span className={late ? "time late" : "time"}>{timeLabel(t.time)}</span>}
             {tagsOf(t.tags).slice(0, 3).map((tg) => <TagBadge key={tg.id} tag={tg} />)}

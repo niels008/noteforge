@@ -29,9 +29,9 @@ function TaskRows({ rows }: { rows: BriefTask[] }) {
         <li key={t.id}>
           <RowButton onClick={() => openItem("task", t.id)}>
             <span className="grow truncate">{t.title}</span>
-            {t.priority >= 3 && <Badge variant="red">high</Badge>}
+            {t.priority > 0 && <Badge variant={t.priority >= 3 ? "red" : t.priority === 2 ? "amber" : "default"}>{["", "Low", "Medium", "High"][t.priority]} priority</Badge>}
             {t.source === "jira" && <Badge>Jira</Badge>}
-            <span className="shrink-0 text-xs text-muted-foreground">{t.status}{when(t.due)}</span>
+            <span className="shrink-0 text-xs text-muted-foreground">{({ todo: "To do", doing: "In progress", waiting: "Waiting", done: "Done" } as Record<string, string>)[t.status] ?? t.status}{when(t.due)}</span>
           </RowButton>
         </li>
       ))}
