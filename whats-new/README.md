@@ -1,0 +1,74 @@
+# What's new
+
+Short GIFs of what was added, newest first. They are recorded from the app's **preview with made-up sample data** (never real notes, people or customers) by `scripts/whats-new/record.py`. Effects that last under a second (the trash lid, the confetti, the card gliding to Done) are recorded in slow motion so you can see them.
+
+When a feature is added, add a scenario to `scripts/whats-new/record.py`, record it, and put it at the top of this list with its date.
+
+## 2026-12-18
+
+### Weekly recap
+Briefing > Weekly recap: on Fridays the local model writes a recap of the week's meetings as a note in the `Recaps` folder. Off by default; "Write it now" does it on demand.
+
+![Weekly recap](weekly-recap.gif)
+
+### Create a Jira story from a Product idea
+Opt-in per project (Settings > Jira). Every story is confirmed first, with personal details masked.
+
+![Create a Jira story from an idea](product-jira-story.gif)
+
+### Product ideas: decide, group, trend, draft
+Decisions (Planned / Done / Rejected) are remembered, ideas can be grouped by theme, show how many runs they came up in, and have **Draft story** and **Show in transcript**. Copying masks personal details. Sample meetings let you try it.
+
+![Product ideas](product-ideas.gif)
+
+### Action items become tasks in one click
+A meeting note with an "Action items" section shows a bar with **Make tasks**.
+
+![Action items](action-items.gif)
+
+### Transcript view
+Chat bubbles per speaker, minute timestamps, search and copy, and rename the speakers.
+
+![Transcript view](transcript-view.gif)
+
+### Ask anything about a note
+A bar at the bottom of every note, answered only from that note by the model on your computer.
+
+![Ask bar](ask-bar.gif)
+
+### Tick events off as done
+A checkbox on every event (with a little confetti).
+
+![Events can be done](event-done.gif)
+
+### Restore notes from the trash
+Restore, or delete forever, straight from the Trash tab.
+
+![Restore from the trash](trash-restore.gif)
+
+### The trash can opens its lid
+A note flies into the bin and the lid swings open (slow motion).
+
+![Trash lid](trash-lid.gif)
+
+### A narrower Board
+Cards move between columns; moving one to Done glides and celebrates (slow motion).
+
+![Board](board-done.gif)
+
+## Earlier
+
+### Floating meeting widget
+A small always-on-top window when a call starts: record, take notes, snapshot, stop and save.
+
+![Meeting widget](meeting-widget.gif)
+
+### Calendar views like Google Calendar
+Day, Week, Month, 4 days and Work week (keys d, w, m, 4, 5).
+
+![Calendar views](calendar-views.gif)
+
+### Grouped, collapsible sidebar
+Plan, Knowledge and Work groups fold and unfold with an animation.
+
+![Sidebar groups](sidebar-groups.gif)

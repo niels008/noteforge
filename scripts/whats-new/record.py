@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+"""Records short GIFs of Noteforge's *preview* (made-up mock data, never real notes) into whats-new/.
+
+Needs: the preview running (`cd crates/app && npx vite --port 1420 --strictPort`), Orca's browser CLI, and Pillow.
+  NF_PAGE=<orca browser page id> python3 scripts/whats-new/record.py [scenario ...]
+Without names it records every scenario. Each scenario is a function below; add one when you add a feature.
+"""
+from __future__ import annotations
+import json, os, subprocess, sys, time
+from PIL import Image
+
+ORCA = os.environ.get("ORCA", "/Applications/Orca.app/Contents/Resources/bin/orca")
+PAGE = os.environ["NF_PAGE"]
+BASE = "http://localhost:1420"
+OUT = os.path.join(os.path.dirname(__file__), "..", "..", "whats-new")
+WIDTH = int(os.environ.get("NF_W", "880"))
+frames: list[tuple[Image.Image, int]] = []
+
+
+def orca(*a: str) -> str:
+    return subprocess.run([ORCA, *a], capture_output=True, text=True).stdout
+
+
+def js(expr: str) -> str:
+    return orca("eval", "--page", PAGE, "--expression", expr)
+
+
+def click(sel: str) -> None:
+    orca("click", "--page", PAGE, "--selector", sel)
+
+
+def click_text(text: str, sel: str = "button,[role=button],[role=menuitem],[role=tab],a,div,span") -> None:
+    js(f'(()=>{{const e=[...document.querySelectorAll({json.dumps(sel)})].filter(x=>x.textContent.trim()=={json.dumps(text)}).pop(); e&&e.click(); return !!e}})()')
+
+
+def key(k: str) -> None:
+    js(f'document.dispatchEvent(new KeyboardEvent("keydown",{{key:{json.dumps(k)},bubbles:true}})); 1')
+
+
+def wait(s: float) -> None:
+    time.sleep(s)
+
+
+def start(path: str, w: float = 2.0) -> None:
+    """Loads a page of the preview with a fresh mock backend and starts a new recording."""
+    frames.clear()
+    # a hash-only change stays on the same document, so it is reloaded to reset the mock backend; another page is a fresh load anyway
+    js(f'(()=>{{const u={json.dumps(BASE + path)}; const same=new URL(u).pathname===location.pathname; location.href=u; if(same) location.reload(); return 1}})()')
+    wait(.8)
+    for _ in range(40):  # until the new page has drawn (the sidebar, or the widget)
+        if "true" in js('document.readyState==="complete" && !!(document.querySelector(".nav-row")||document.querySelector("#widget-root *"))'):
+            break
+        wait(.25)
+    wait(max(w - 1, 0))
+
+
+def slowmo(rate: float = 0.12, ms: int = 5000) -> None:
+    """Slows every running animation, so a 0.4 s effect can be photographed. Only for recording; say so in the caption."""
+    js(f'(()=>{{const t=setInterval(()=>document.getAnimations().forEach(a=>{{a.playbackRate={rate}}}),15); setTimeout(()=>clearInterval(t),{ms}); return 1}})()')
+
+
+def type_into(sel: str, text: str) -> None:
+    """Types into a React input (sets the value the way the browser does, then fires `input`)."""
+    js(f'(()=>{{const e=document.querySelector({json.dumps(sel)}); const set=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e),"value").set; set.call(e,{json.dumps(text)}); e.dispatchEvent(new Event("input",{{bubbles:true}})); e.dispatchEvent(new Event("change",{{bubbles:true}})); return 1}})()')
+
+
+def pick(sel: str, value: str) -> None:
+    type_into(sel, value)
+
+
+def run(code: str) -> None:
+    """Runs an async snippet in the page; `S` (store) and `call` (backend) are available."""
+    js(f'(async()=>{{const {{S,reload}}=await import("/store.ts"); const {{call}}=await import("/ui.ts"); {code}; return 1}})()')
+
+
+def shot(hold: int = 700, crop: tuple[int, int, int, int] | None = None) -> None:
+    r = json.loads(orca("screenshot", "--page", PAGE, "--json"))
+    img = Image.open(r["result"]["path"]).convert("RGB")
+    width = WIDTH
+    if crop:
+        img = img.crop(crop)
+        width = min(WIDTH, (crop[2] - crop[0]) * 2)  # a small window stays small
+    img = img.resize((width, round(img.height * width / img.width)), Image.LANCZOS)
+    frames.append((img, hold))
+
+
+def save(name: str) -> str:
+    if not frames:
+        raise SystemExit("no frames")
+    frames[-1] = (frames[-1][0], max(frames[-1][1], 1800))  # rest on the last frame
+    pal = [im.quantize(colors=96, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE) for im, _ in frames]
+    path = os.path.join(OUT, f"{name}.gif")
+    pal[0].save(path, save_all=True, append_images=pal[1:], duration=[d for _, d in frames], loop=0, optimize=True, disposal=1)
+    print(f"{name}.gif  {len(frames)} frames  {os.path.getsize(path) // 1024} KB")
+    return path
+
+
+# ---- scenarios ---------------------------------------------------------------------------------------
+
+def sidebar_groups():
+    start("/?mock#/notes")
+    shot(900)
+    click_text("Plan", ".nav-group-head,button,[role=button],div,span"); wait(.5); shot(700)
+    click_text("Knowledge", ".nav-group-head,button,[role=button],div,span"); wait(.5); shot(700)
+    click_text("Plan", ".nav-group-head,button,[role=button],div,span"); wait(.5); shot(900)
+
+
+def board_done():
+    start("/?mock#/tasks")
+    shot(1100)
+    run('const {saveTask}=await import("/tasks.ts"); const t=S.tasks.find(x=>x.title==="Call Anna"); await saveTask(t,{status:"done"})')
+    slowmo(.15, 4000)
+    for _ in range(5):
+        shot(500)
+
+
+def calendar_views():
+    start("/?mock#/calendar")
+    shot(900)
+    for k in ("w", "m", "4", "5", "d"):
+        key(k); wait(.6); shot(900)
+
+
+def trash_lid():
+    start("/?mock#/notes")
+    run('const {openItem}=await import("/nav.ts"); const n=S.notes.find(x=>x.title==="Reading list"); openItem("note", n.id)')
+    wait(1.2); shot(900)
+    slowmo(.12, 7000)  # first, so the flight is slowed from its very first frame
+    js('document.querySelector(\'.note-editor .icon-btn[aria-label="Move to trash"]\').click(); 1')
+    for _ in range(6):
+        shot(450)
+
+
+def trash_restore():
+    start("/?mock#/notes")
+    click_text("Trash", "[role=tab]"); wait(.6); shot(1000)
+    click_text("Restore", "button"); wait(.8); shot(1500)
+
+
+def event_done():
+    start("/?mock#/events")
+    shot(900)
+    click(".item.event .ev-check button"); wait(.2)
+    slowmo(.2, 3000)
+    shot(500); shot(500); shot(1200)
+
+
+def widget():
+    start("/widget.html?mock&prompt", 2.2)
+    js('document.body.style.width="340px"; 1')  # the real window is 340 px wide
+    wait(.3); shot(1500, crop=(0, 0, 340, 170))
+    click_text("Record", "button"); wait(1.5); shot(1500, crop=(0, 0, 340, 230))
+    wait(2.5); shot(1500, crop=(0, 0, 340, 230))
+
+
+def ask_bar():
+    start("/?mock#/notes")
+    run('const {openItem}=await import("/nav.ts"); const n=S.notes.find(x=>x.title==="Meeting notes"); openItem("note", n.id)')
+    wait(1.4); shot(1200)
+    click_text("Write follow up email", "button,[role=button],span"); wait(.5)
+    click_text("Write a follow-up email", "button,[role=button],span"); wait(2.5); shot(1800)
+
+
+def _sample_note(extra=""):
+    return ('const {addSampleMeetings}=await import("/samples.ts"); await addSampleMeetings(); await reload(); ' + extra)
+
+
+def transcript():
+    start("/?mock#/notes")
+    run(_sample_note('const {openItem}=await import("/nav.ts"); const n=S.notes.find(x=>x.title.includes("Harbor")); openItem("note", n.id)'))
+    wait(1.6); shot(1200)
+    click_text("Transcript", ".note-editor .pill-btn"); wait(.8); shot(1500)
+    click('[aria-label="Search the transcript"][aria-pressed]'); wait(.3)
+    type_into('input[aria-label="Search the transcript"]', "Excel"); wait(.6); shot(1800)
+
+
+def action_items():
+    start("/?mock#/notes")
+    run('const {openItem}=await import("/nav.ts"); const n=await call("create_note",{book:null,tag:null,status:null}); await call("update_note",{id:n.id,title:"Weekly sync",body:"> Recorded sample\\n\\n## Summary\\nWe agreed the next steps.\\n\\n## Action items\\n- [ ] Send the offer to the customer (Anna, Friday)\\n- [ ] Fix the two export bugs\\n\\n## Transcript\\n\\n**00:05** Me: Let us plan.\\n",pinned:false}); await reload(); openItem("note", n.id)')
+    wait(1.6); shot(1500)
+    click_text("Make tasks", ".note-editor button"); wait(1); shot(1800)
+
+
+def product_ideas():
+    start("/?mock#/product")
+    shot(900)
+    click_text("Add sample meetings", "button"); wait(1.2); shot(1100)
+    click_text("Find ideas", "button"); wait(2.6); js('document.querySelector("#page")?.scrollTo(0, 99999); 1'); wait(.4); shot(1600)
+    js('(()=>{const s=document.querySelector("select[aria-label=Decision]"); return 1})()')
+    pick('select[aria-label="Decision"]', "planned"); wait(.8); shot(1500)
+    click('[aria-label="Group by theme"]'); wait(.6); shot(1500)
+
+
+def product_jira():
+    start("/?mock#/notes")
+    # the mock backend resets on every reload, so connect it and move on without reloading
+    run('await call("jira_connect",{site:"example.atlassian.net",email:"me@example.com",token:"demo-token-0000"}); await call("jira_set_create_project",{key:"PAY"})')
+    js('location.hash="#/product"; 1'); wait(1.5)
+    click_text("Find ideas", "button"); wait(2.6); js('document.querySelector("#page")?.scrollTo(0, 99999); 1'); wait(.4); shot(1400)
+    click_text("Create story in PAY", "button"); wait(.8); shot(2200)
+    click_text("Create story", "[role=dialog] button,dialog button"); wait(.8); shot(1800)
+
+
+def weekly_recap():
+    start("/?mock#/brief")
+    js('document.querySelector("[aria-label=\"Write a weekly recap\"]")?.scrollIntoView({block:"center"}); 1'); wait(.5); shot(1200)
+    click('[aria-label="Write a weekly recap"]'); wait(.5); shot(1200)
+    click_text("Write it now", "button"); wait(1.4); shot(2000)
+
+
+SCENARIOS = {"sidebar-groups": sidebar_groups, "board-done": board_done, "calendar-views": calendar_views, "trash-lid": trash_lid, "trash-restore": trash_restore, "event-done": event_done, "meeting-widget": widget, "ask-bar": ask_bar, "transcript-view": transcript, "action-items": action_items, "product-ideas": product_ideas, "product-jira-story": product_jira, "weekly-recap": weekly_recap}
+
+if __name__ == "__main__":
+    for n in (sys.argv[1:] or SCENARIOS):
+        SCENARIOS[n]()
+        save(n)

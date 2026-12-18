@@ -128,9 +128,9 @@ function Widget() {
       {recording && (
         <>
           <Textarea className="min-h-20 resize-none text-sm" placeholder="Jot down notes…" aria-label="Your notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
-          <div className="flex justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex gap-1">
-              <Button size="sm" variant="ghost" onClick={() => openApp(null)}>Open Noteforge</Button>
+              <Button size="sm" variant="ghost" title="Open Noteforge" aria-label="Open Noteforge" onClick={() => openApp(null)}>Open</Button>
               <Button size="sm" variant="ghost" disabled={busy} title="Add a picture of your screen to the notes" onClick={() => void snapshot()}><Icon name="image" className="size-3.5" />Snapshot</Button>
             </div>
             <Button size="sm" variant="destructive" disabled={busy || phase === "starting"} onClick={() => void stop()}><Icon name="x" className="size-3.5" />Stop and save</Button>
