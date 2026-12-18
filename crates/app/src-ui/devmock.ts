@@ -52,8 +52,8 @@ const JTASKS: TaskView[] = [
   { id: "j:PAY-15", title: "PAY-15 Update the release checklist", notes: "Jira · To Do\nhttps://demo.atlassian.net/browse/PAY-15", status: "todo", priority: 0, due: null, time: null, parent: null, book: null, tags: [], readonly: true },
 ];
 let promptGone = false;
-const claude = { enabled: false, key_set: false, model: "claude-sonnet-5-5" };
-const claudeState = () => ({ ...claude, enabled: claude.enabled && claude.key_set, models: ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"] });
+const claude = { enabled: false, key_set: false, model: "claude-sonnet-5-5", engine: "cli" };
+const claudeState = () => ({ ...claude, cli_path: "/Users/demo/.local/bin/claude", enabled: claude.enabled && (claude.engine === "cli" || claude.key_set), models: ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"] });
 const ask = { job: 0, phase: "idle", question: "", started: 0, answer: "", sources: [] as { n: number; id: string; title: string }[] };
 const briefSettings = { enabled: false, time: "08:30", weekdays_only: true, last_sent: null as string | null, recap_enabled: false, recap_time: "16:00", last_recap: null as string | null };
 const po = { phase: "idle", started: 0, job: 0, done: false };
@@ -223,7 +223,8 @@ const handlers: Handlers = {
   claude_status: () => claudeState(),
   claude_save_key: ({ key }) => { if (!key.startsWith("sk-ant-")) throw "that does not look like an Anthropic API key (it starts with sk-ant-)"; claude.key_set = true; return claudeState(); },
   claude_remove_key: () => { claude.key_set = false; claude.enabled = false; return claudeState(); },
-  claude_set: ({ enabled, model }) => { if (enabled && !claude.key_set) throw "save an API key first"; claude.enabled = enabled; claude.model = model; return claudeState(); },
+  claude_set: ({ enabled, model, engine }) => { if (enabled && engine === "api" && !claude.key_set) throw "save an API key first"; claude.enabled = enabled; claude.model = model; claude.engine = engine; return claudeState(); },
+  claude_test: () => claudeState(),
   jira_status: () => jiraState(),
   jira_issue: ({ url }) => {
     if (!jira.connected) throw "connect Jira in Settings to see this issue";

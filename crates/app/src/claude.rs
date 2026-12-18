@@ -7,11 +7,18 @@
 //! - The API key lives only in the system's secure store (Keychain, Credential Manager, Secret Service), like the Jira
 //!   token. It is never written to a file, never returned to the window and never part of an error message.
 //! - Traffic is https only, to api.anthropic.com, without redirects.
+//! There are two ways to connect, chosen in Settings:
+//! - **Claude account (via Claude Code)**: Noteforge starts the `claude` program that is already installed and signed in on this
+//!   computer (`claude -p`) in an empty temporary folder with no tools, no MCP servers, no skills and no saved session, and reads its
+//!   answer. Noteforge never sees a password, token or key; the sign-in belongs to Claude Code. Usage counts against that account.
+//! - **API key**: your own Anthropic key, kept in the system keychain (see above).
 //! Nothing else uses this: the briefing, recap, Product search and meeting summaries stay on the local model.
 
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use tauri::State;
@@ -26,11 +33,18 @@ pub const MODELS: [&str; 3] = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-h
 struct Prefs {
     enabled: bool,
     model: String,
+    /// "cli" (the signed-in Claude Code on this computer) or "api" (your own key).
+    #[serde(default = "default_engine")]
+    engine: String,
+}
+
+fn default_engine() -> String {
+    "api".into()
 }
 
 impl Default for Prefs {
     fn default() -> Self {
-        Prefs { enabled: false, model: MODELS[0].into() }
+        Prefs { enabled: false, model: MODELS[0].into(), engine: "cli".into() }
     }
 }
 
@@ -42,6 +56,10 @@ pub struct ClaudeStatus {
     pub key_set: bool,
     pub model: String,
     pub models: Vec<String>,
+    /// "cli" (Claude account via Claude Code) or "api" (own key).
+    pub engine: String,
+    /// Where Claude Code was found on this computer, if it was.
+    pub cli_path: Option<String>,
 }
 
 pub struct ClaudeState {
@@ -61,8 +79,11 @@ pub type ClaudeShared<'a> = State<'a, Arc<ClaudeState>>;
 
 /// What the Ask screen needs to call Claude.
 pub struct Active {
+    /// The API key; empty when Claude Code answers.
     pub key: String,
     pub model: String,
+    /// Set when Claude Code answers (the program to start).
+    pub cli: Option<PathBuf>,
 }
 
 impl ClaudeState {
@@ -85,22 +106,30 @@ impl ClaudeState {
 
     pub fn status(&self) -> ClaudeStatus {
         let mut i = self.inner.lock().unwrap();
-        // the key is only looked up when it matters: showing the setting does not touch the keychain unless it is on
-        if i.prefs.enabled {
+        let cli = find_claude();
+        let key_set = if i.loaded { i.key.is_some() } else { self.store.get().ok().flatten().is_some_and(|k| !k.is_empty()) };
+        // the keychain is only read when the key matters: showing the setting does not touch it unless the key is in use
+        if i.prefs.enabled && i.prefs.engine == "api" {
             self.load(&mut i);
         }
-        let key_set = if i.loaded { i.key.is_some() } else { self.store.get().ok().flatten().is_some_and(|k| !k.is_empty()) };
-        ClaudeStatus { enabled: i.prefs.enabled && key_set, key_set, model: i.prefs.model.clone(), models: MODELS.iter().map(|m| m.to_string()).collect() }
+        let ready = if i.prefs.engine == "cli" { cli.is_some() } else { key_set };
+        ClaudeStatus {
+            enabled: i.prefs.enabled && ready, key_set, model: i.prefs.model.clone(), models: MODELS.iter().map(|m| m.to_string()).collect(),
+            engine: i.prefs.engine.clone(), cli_path: cli.map(|p| p.to_string_lossy().to_string()),
+        }
     }
 
-    /// The key and model when Ask should use Claude, otherwise None.
+    /// The key or program and model when Ask should use Claude, otherwise None.
     pub fn active(&self) -> Option<Active> {
         let mut i = self.inner.lock().unwrap();
         if !i.prefs.enabled {
             return None;
         }
+        if i.prefs.engine == "cli" {
+            return Some(Active { key: String::new(), model: i.prefs.model.clone(), cli: Some(find_claude()?) });
+        }
         self.load(&mut i);
-        Some(Active { key: i.key.clone()?, model: i.prefs.model.clone() })
+        Some(Active { key: i.key.clone()?, model: i.prefs.model.clone(), cli: None })
     }
 
     fn save_prefs(&self, p: &Prefs) -> Result<(), String> {
@@ -108,21 +137,34 @@ impl ClaudeState {
         std::fs::write(self.dir.join("claude.json"), text).map_err(|_| "could not save the setting".to_string())
     }
 
-    pub fn set(&self, enabled: bool, model: &str) -> Result<(), String> {
+    pub fn set(&self, enabled: bool, model: &str, engine: &str) -> Result<(), String> {
         if !MODELS.contains(&model) {
             return Err("unknown model".into());
         }
+        if !["cli", "api"].contains(&engine) {
+            return Err("unknown way to connect".into());
+        }
         let mut i = self.inner.lock().unwrap();
-        if enabled {
+        if enabled && engine == "api" {
             self.load(&mut i);
             if i.key.is_none() {
                 return Err("save an API key first".into());
             }
         }
-        let p = Prefs { enabled, model: model.into() };
+        if enabled && engine == "cli" && find_claude().is_none() {
+            return Err("Claude Code was not found on this computer: install it and sign in once by running `claude` in a terminal".into());
+        }
+        let p = Prefs { enabled, model: model.into(), engine: engine.into() };
         self.save_prefs(&p)?;
         i.prefs = p;
         Ok(())
+    }
+
+    /// Asks Claude Code for one word, to show that it is installed and signed in.
+    pub fn test_cli(&self) -> Result<(), String> {
+        let path = find_claude().ok_or("Claude Code was not found on this computer")?;
+        let model = self.inner.lock().unwrap().prefs.model.clone();
+        complete(&Active { key: String::new(), model, cli: Some(path) }, "Reply with the single word: ok", "ping", 8).map(|_| ())
     }
 
     /// Checks the key with a tiny request, then keeps it in the secure store. A wrong key is never saved.
@@ -132,7 +174,7 @@ impl ClaudeState {
             return Err("that does not look like an Anthropic API key (it starts with sk-ant-)".into());
         }
         let model = self.inner.lock().unwrap().prefs.model.clone();
-        complete(&Active { key: key.into(), model }, "Reply with the single word: ok", "ping", 8)?;
+        complete(&Active { key: key.into(), model, cli: None }, "Reply with the single word: ok", "ping", 8)?;
         self.store.set(key)?;
         let mut i = self.inner.lock().unwrap();
         i.key = Some(key.to_string());
@@ -180,6 +222,9 @@ pub fn http_error(status: u16, body: &str) -> String {
 
 /// Sends one question to Claude and returns the text of the answer. Blocking: call it off the UI thread.
 pub fn complete(a: &Active, system: &str, user: &str, max_tokens: u32) -> Result<String, String> {
+    if let Some(cli) = &a.cli {
+        return complete_cli(cli, &a.model, system, user, Duration::from_secs(180));
+    }
     let body = serde_json::json!({
         "model": a.model, "max_tokens": max_tokens, "system": system,
         "messages": [{ "role": "user", "content": user }],
@@ -199,6 +244,93 @@ pub fn complete(a: &Active, system: &str, user: &str, max_tokens: u32) -> Result
     let v: serde_json::Value = serde_json::from_str(&text).map_err(|_| "Anthropic sent something unexpected".to_string())?;
     let out: String = v.get("content").and_then(|c| c.as_array()).map(|parts| parts.iter().filter_map(|p| p.get("text").and_then(|t| t.as_str())).collect::<Vec<_>>().join("")).unwrap_or_default();
     Ok(out)
+}
+
+
+// ---- Claude Code as the engine ---------------------------------------------------------------------------------------------------
+
+/// Where the `claude` program is: the usual install places, then the folders in PATH (an app started from the Dock has a short PATH).
+pub fn find_claude() -> Option<PathBuf> {
+    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+    let mut dirs: Vec<PathBuf> = vec![home.join(".local/bin"), home.join(".claude/local"), home.join(".npm-global/bin"), home.join(".bun/bin"), PathBuf::from("/opt/homebrew/bin"), PathBuf::from("/usr/local/bin")];
+    if let Some(p) = std::env::var_os("PATH") {
+        dirs.extend(std::env::split_paths(&p));
+    }
+    find_in(&dirs)
+}
+
+fn find_in(dirs: &[PathBuf]) -> Option<PathBuf> {
+    let names: &[&str] = if cfg!(windows) { &["claude.exe", "claude.cmd"] } else { &["claude"] };
+    dirs.iter().flat_map(|d| names.iter().map(move |n| d.join(n))).find(|p| p.is_file())
+}
+
+/// A readable message for a failed run. It never includes the question or the notes.
+fn cli_error(detail: &str) -> String {
+    let d = detail.to_lowercase();
+    if d.contains("not logged in") || d.contains("/login") || d.contains("log in") || d.contains("authentication") || d.contains("401") {
+        "Claude Code is not signed in: open a terminal, run `claude`, and sign in with /login".into()
+    } else if d.contains("usage limit") || d.contains("rate limit") || d.contains("limit reached") || d.contains("429") {
+        "your Claude usage limit is reached for now; try again later".into()
+    } else if d.contains("model") && (d.contains("not found") || d.contains("not available") || d.contains("invalid")) {
+        "that model is not available for your Claude account; choose another in Settings".into()
+    } else {
+        "Claude Code could not answer; run `claude` in a terminal to see why".into()
+    }
+}
+
+/// Reads what `claude -p --output-format json` printed: the answer, or the reason it failed.
+fn parse_cli_output(stdout: &str) -> Result<String, String> {
+    let v: serde_json::Value = serde_json::from_str(stdout.trim()).map_err(|_| "Claude Code sent something unexpected".to_string())?;
+    let result = v.get("result").and_then(|r| r.as_str()).unwrap_or("");
+    if v.get("is_error").and_then(|e| e.as_bool()).unwrap_or(false) {
+        return Err(cli_error(result));
+    }
+    Ok(result.to_string())
+}
+
+/// Runs Claude Code once: in an empty temporary folder, with no tools, MCP servers, skills, settings or saved session, so it can only
+/// answer the text it is given. The text goes in on standard input (not on the command line, where other programs could read it).
+fn complete_cli(path: &Path, model: &str, system: &str, user: &str, limit: Duration) -> Result<String, String> {
+    let dir = std::env::temp_dir().join(format!("noteforge-claude-{}-{}", std::process::id(), Instant::now().elapsed().as_nanos() ^ rand_tag()));
+    std::fs::create_dir_all(&dir).map_err(|_| "could not prepare a temporary folder".to_string())?;
+    let result = (|| {
+        let mut child = Command::new(path)
+            .current_dir(&dir)
+            .args(["-p", "--output-format", "json", "--tools", "", "--no-session-persistence", "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands", "--model", model, "--system-prompt", system])
+            .env_remove("CLAUDECODE")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|_| "could not start Claude Code".to_string())?;
+        let mut stdin = child.stdin.take().ok_or("could not talk to Claude Code")?;
+        let input = user.to_string();
+        let writer = std::thread::spawn(move || { let _ = stdin.write_all(input.as_bytes()); }); // dropped at the end: closes the input
+        let (mut out, mut err) = (child.stdout.take().ok_or("no output")?, child.stderr.take().ok_or("no output")?);
+        let rd_out = std::thread::spawn(move || { let mut s = String::new(); let _ = out.read_to_string(&mut s); s });
+        let rd_err = std::thread::spawn(move || { let mut s = String::new(); let _ = err.read_to_string(&mut s); s });
+        let started = Instant::now();
+        let status = loop {
+            match child.try_wait() {
+                Ok(Some(s)) => break s,
+                Ok(None) if started.elapsed() > limit => { let _ = child.kill(); let _ = child.wait(); return Err("Claude Code took too long to answer".to_string()); }
+                Ok(None) => std::thread::sleep(Duration::from_millis(40)),
+                Err(_) => return Err("lost contact with Claude Code".to_string()),
+            }
+        };
+        let _ = writer.join();
+        let (stdout, stderr) = (rd_out.join().unwrap_or_default(), rd_err.join().unwrap_or_default());
+        if !status.success() {
+            return Err(cli_error(&format!("{stdout} {stderr}")));
+        }
+        parse_cli_output(&stdout)
+    })();
+    let _ = std::fs::remove_dir_all(&dir);
+    result
+}
+
+fn rand_tag() -> u128 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)
 }
 
 // ---- taking personal details out before anything is sent ------------------------------------------------------
@@ -336,9 +468,18 @@ pub fn claude_remove_key(c: ClaudeShared) -> Result<ClaudeStatus, String> {
 }
 
 #[tauri::command]
-pub fn claude_set(c: ClaudeShared, enabled: bool, model: String) -> Result<ClaudeStatus, String> {
-    c.set(enabled, &model)?;
+pub fn claude_set(c: ClaudeShared, enabled: bool, model: String, engine: String) -> Result<ClaudeStatus, String> {
+    c.set(enabled, &model, &engine)?;
     Ok(c.status())
+}
+
+/// Checks that Claude Code is installed and signed in by asking it for one word.
+#[tauri::command]
+pub async fn claude_test(c: ClaudeShared<'_>) -> Result<ClaudeStatus, String> {
+    let cc = c.inner().clone();
+    let cc2 = cc.clone();
+    tauri::async_runtime::spawn_blocking(move || cc2.test_cli()).await.map_err(|e| e.to_string())??;
+    Ok(cc.status())
 }
 
 #[cfg(test)]
@@ -374,12 +515,12 @@ mod tests {
         let c = state("off", None);
         let s = c.status();
         assert!(!s.enabled && !s.key_set && c.active().is_none());
-        assert!(c.set(true, MODELS[0]).is_err(), "needs a key first");
+        assert!(c.set(true, MODELS[0], "api").is_err(), "needs a key first");
         assert!(c.save_key("not-a-key").is_err());
-        assert!(c.set(false, "gpt-4").is_err(), "unknown model");
+        assert!(c.set(false, "gpt-4", "api").is_err(), "unknown model");
         let c = state("on", Some("sk-ant-api03-abcdefghijklmnopqrstuvwxyz"));
         assert!(c.status().key_set && !c.status().enabled && c.active().is_none(), "a stored key alone does not turn it on");
-        c.set(true, "claude-haiku-5-5").unwrap();
+        c.set(true, "claude-haiku-5-5", "api").unwrap();
         let a = c.active().unwrap();
         assert_eq!((a.model.as_str(), a.key.starts_with("sk-ant-")), ("claude-haiku-5-5", true));
         assert!(!serde_json::to_string(&c.status()).unwrap().contains("sk-ant"), "the status never holds the key");
@@ -395,5 +536,67 @@ mod tests {
         }
         assert_eq!(http_error(400, "{\"error\":{\"message\":\"max_tokens too big\"}}"), "Anthropic: max_tokens too big");
         assert!(valid_key_shape("sk-ant-api03-abcdefghijklmnopqrstuvwxyz") && !valid_key_shape("sk-ant-api03-ab cd") && !valid_key_shape("sk-proj-abcdefghijklmnopqrstuvwxyz"));
+    }
+
+    #[test]
+    fn claude_code_output_is_read_and_failures_are_explained_without_the_question() {
+        assert_eq!(parse_cli_output("{\"result\":\"Hello\",\"is_error\":false}").unwrap(), "Hello");
+        assert!(parse_cli_output("{\"result\":\"Not logged in · Please run /login\",\"is_error\":true}").unwrap_err().contains("not signed in"));
+        assert!(parse_cli_output("not json").is_err());
+        assert!(cli_error("Claude usage limit reached").contains("usage limit"));
+        assert!(cli_error("something odd with my secret notes").find("secret").is_none());
+    }
+
+    #[cfg(unix)]
+    fn fake_claude(dir: &Path, script: &str) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let p = dir.join("claude");
+        std::fs::write(&p, format!("#!/bin/sh\n{script}\n")).unwrap();
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        p
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn claude_code_is_started_locked_down_with_the_text_on_stdin() {
+        let dir = std::env::temp_dir().join(format!("nf-fakeclaude-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // writes what it was given (arguments, folder, input) next to itself and answers with the input's length
+        let p = fake_claude(&dir, &format!("echo \"$@\" > {d}/args; pwd > {d}/cwd; cat > {d}/stdin; printf '{{\"result\":\"got %s\",\"is_error\":false}}' \"$(wc -c < {d}/stdin | tr -d ' ')\"", d = dir.display()));
+        assert_eq!(find_in(&[dir.clone()]), Some(p.clone()));
+        let out = complete_cli(&p, "claude-haiku-5-5", "SYS PROMPT", "private question text", Duration::from_secs(20)).unwrap();
+        assert_eq!(out, "got 21");
+        let args = std::fs::read_to_string(dir.join("args")).unwrap();
+        for must in ["-p", "--output-format json", "--no-session-persistence", "--strict-mcp-config", "--disable-slash-commands", "--setting-sources", "--model claude-haiku-5-5", "--tools"] {
+            assert!(args.contains(must), "{must} in {args}");
+        }
+        assert!(!args.contains("private question text"), "the question is not on the command line");
+        assert_eq!(std::fs::read_to_string(dir.join("stdin")).unwrap(), "private question text");
+        let cwd = std::fs::read_to_string(dir.join("cwd")).unwrap();
+        assert!(cwd.contains("noteforge-claude-") && !cwd.contains("nf-fakeclaude"), "runs in its own empty folder: {cwd}");
+        assert!(!Path::new(cwd.trim()).exists(), "and removes it afterwards");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_failing_or_stuck_claude_code_gives_a_clear_error() {
+        let dir = std::env::temp_dir().join(format!("nf-fakeclaude2-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let bad = fake_claude(&dir, "cat >/dev/null; echo 'Not logged in' >&2; exit 1");
+        assert!(complete_cli(&bad, "claude-sonnet-5-5", "s", "q", Duration::from_secs(20)).unwrap_err().contains("not signed in"));
+        let slow = fake_claude(&dir, "sleep 30");
+        assert!(complete_cli(&slow, "claude-sonnet-5-5", "s", "q", Duration::from_millis(300)).unwrap_err().contains("too long"));
+        assert!(complete_cli(&dir.join("missing"), "m", "s", "q", Duration::from_secs(1)).is_err());
+    }
+
+    #[test]
+    fn the_two_ways_to_connect_are_chosen_in_settings() {
+        let c = state("engine", Some("sk-ant-api03-abcdefghijklmnopqrstuvwxyz"));
+        assert!(c.set(false, MODELS[0], "carrier-pigeon").is_err());
+        c.set(true, MODELS[0], "api").unwrap();
+        assert!(c.active().unwrap().cli.is_none());
+        assert_eq!(c.status().engine, "api");
     }
 }

@@ -141,7 +141,8 @@ export interface Commands {
   claude_status: Cmd<{}, ClaudeStatus>;
   claude_save_key: Cmd<{ key: string }, ClaudeStatus>;
   claude_remove_key: Cmd<{}, ClaudeStatus>;
-  claude_set: Cmd<{ enabled: boolean; model: string }, ClaudeStatus>;
+  claude_set: Cmd<{ enabled: boolean; model: string; engine: string }, ClaudeStatus>;
+  claude_test: Cmd<{}, ClaudeStatus>;
   jira_status: Cmd<{}, JiraStatus>;
   jira_connect: Cmd<{ site: string; email: string; token: string }, JiraStatus>;
   jira_disconnect: Cmd<{}, JiraStatus>;

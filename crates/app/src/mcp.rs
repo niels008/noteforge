@@ -207,6 +207,7 @@ fn rpc_err(id: &Value, code: i64, message: &str) -> Value {
 }
 
 /// Handles one JSON-RPC message. Notifications (no `id`) produce no response.
+#[cfg(test)]
 pub fn handle(notes: &mut Notes, policy: &Policy, request: &Value) -> Outcome {
     handle_with(notes, policy, &Ext::default(), request)
 }

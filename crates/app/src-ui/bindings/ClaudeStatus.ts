@@ -4,4 +4,12 @@ export type ClaudeStatus = {
 /**
  * Ask answers with Claude (needs a key).
  */
-enabled: boolean, key_set: boolean, model: string, models: Array<string>, };
+enabled: boolean, key_set: boolean, model: string, models: Array<string>, 
+/**
+ * "cli" (Claude account via Claude Code) or "api" (own key).
+ */
+engine: string, 
+/**
+ * Where Claude Code was found on this computer, if it was.
+ */
+cli_path: string | null, };
