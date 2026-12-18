@@ -101,6 +101,7 @@ export interface Commands {
   gcal_status: Cmd<{}, GcalStatus>;
   gcal_save_client: Cmd<{ clientId: string; clientSecret: string }, GcalStatus>;
   gcal_connect: Cmd<{}, GcalStatus>;
+  gcal_save_ical: Cmd<{ url: string }, GcalStatus>;
   gcal_disconnect: Cmd<{}, GcalStatus>;
   gcal_refresh: Cmd<{}, GcalStatus>;
   gcal_set_prompts: Cmd<{ onEvent: boolean; onMic: boolean }, GcalStatus>;

@@ -101,11 +101,14 @@ pub struct GcalStatus {
     pub prompt_mic: bool,
     /// Detecting another app using the microphone works on this system.
     pub mic_supported: bool,
+    /// Connected with the secret iCal address (no Google sign-in).
+    pub ical: bool,
 }
 
 #[derive(Default)]
 struct Inner {
     creds: Option<Creds>,
+    ical: Option<String>,
     access: Option<(String, Instant)>,
     events: Vec<GEvent>,
     synced: Option<Instant>,
@@ -121,9 +124,22 @@ struct Inner {
     snoozed_until: Option<Instant>,
 }
 
+/// A store that keeps nothing (used where no secret address is needed, such as in tests).
+struct NoStore;
+impl KeyStore for NoStore {
+    fn get(&self) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+    fn set(&self, _: &str) -> Result<(), String> {
+        Ok(())
+    }
+}
+
 pub struct Gcal {
     dir: PathBuf,
     store: Box<dyn KeyStore>,
+    /// The secret iCal address (it works like a password, so it lives in the keychain like the OAuth values).
+    ical_store: Box<dyn KeyStore>,
     inner: Mutex<Inner>,
 }
 
@@ -213,6 +229,20 @@ pub fn meet_link(text: &str) -> Option<String> {
     (!code.is_empty() && code.len() <= 40 && code.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')).then(|| format!("https://meet.google.com/{code}"))
 }
 
+/// Downloads the secret iCal address and reads the events from two weeks ago to three months ahead.
+fn fetch_ical(url: &str) -> Result<Vec<GEvent>, String> {
+    // No redirects: the address is a secret and must only go to Google.
+    let a: ureq::Agent = ureq::Agent::config_builder().https_only(true).max_redirects(0).http_status_as_error(false).timeout_global(Some(Duration::from_secs(30))).build().into();
+    let mut r = a.get(url).call().map_err(|_| "cannot reach Google".to_string())?;
+    let status = r.status().as_u16();
+    if status != 200 {
+        return Err(if status == 404 || status == 403 || (300..400).contains(&status) { "Google did not accept that address. Copy the secret address again (it may have been reset)".into() } else { format!("Google answered with HTTP {status}") });
+    }
+    let body = r.body_mut().with_config().limit(20 * 1024 * 1024).read_to_string().map_err(|_| "the calendar file is too large or unreadable".to_string())?;
+    let now = chrono::Utc::now();
+    crate::ical::parse_ics(&body, now - chrono::Duration::days(14), now + chrono::Duration::days(90))
+}
+
 // ---- Google's API --------------------------------------------------------------------------------------
 
 #[derive(Deserialize)]
@@ -285,7 +315,7 @@ fn parse_events(json: &str) -> Result<(Vec<GEvent>, Option<String>, Option<Strin
 }
 
 /// One Google event becomes one entry per day it covers (the app's events are single-day).
-fn expand(id: &str, title: &str, meet: Option<&str>, start: Option<&serde_json::Value>, end: Option<&serde_json::Value>) -> Vec<GEvent> {
+pub(crate) fn expand(id: &str, title: &str, meet: Option<&str>, start: Option<&serde_json::Value>, end: Option<&serde_json::Value>) -> Vec<GEvent> {
     let (Some(start), Some(end)) = (start, end) else { return vec![] };
     if let (Some(s), Some(e)) = (start.get("dateTime").and_then(|v| v.as_str()), end.get("dateTime").and_then(|v| v.as_str())) {
         let (Ok(s), Ok(e)) = (DateTime::parse_from_rfc3339(s), DateTime::parse_from_rfc3339(e)) else { return vec![] };
@@ -309,14 +339,19 @@ fn expand(id: &str, title: &str, meet: Option<&str>, start: Option<&serde_json::
 
 impl Gcal {
     pub fn open(dir: &Path) -> Gcal {
-        Gcal::with_store(dir, Box::new(OsKeyStore::with_account("google-oauth")))
+        Gcal::with_stores(dir, Box::new(OsKeyStore::with_account("google-oauth")), Box::new(OsKeyStore::with_account("google-ical")))
     }
 
     pub fn with_store(dir: &Path, store: Box<dyn KeyStore>) -> Gcal {
+        Gcal::with_stores(dir, store, Box::new(NoStore))
+    }
+
+    pub fn with_stores(dir: &Path, store: Box<dyn KeyStore>, ical_store: Box<dyn KeyStore>) -> Gcal {
         let mut inner = Inner::default();
         inner.prefs = std::fs::read(dir.join("gcal.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         inner.creds = store.get().ok().flatten().and_then(|s| serde_json::from_str::<Creds>(&s).ok()).filter(|c| !c.client_id.is_empty());
-        Gcal { dir: dir.to_path_buf(), store, inner: Mutex::new(inner) }
+        inner.ical = ical_store.get().ok().flatten().filter(|u| crate::ical::valid_address(u).is_ok());
+        Gcal { dir: dir.to_path_buf(), store, ical_store, inner: Mutex::new(inner) }
     }
 
     fn save_prefs(&self, i: &Inner) {
@@ -336,7 +371,8 @@ impl Gcal {
         let i = self.inner.lock().unwrap();
         GcalStatus {
             configured: i.creds.as_ref().is_some_and(|c| !c.client_secret.is_empty()),
-            connected: i.creds.as_ref().is_some_and(|c| !c.refresh_token.is_empty()),
+            connected: i.ical.is_some() || i.creds.as_ref().is_some_and(|c| !c.refresh_token.is_empty()),
+            ical: i.ical.is_some(),
             connecting: i.connecting,
             synced_ms: i.synced_ms,
             events: i.events.len() as u32,
@@ -426,7 +462,23 @@ impl Gcal {
     }
 
     /// Signs out: asks Google to revoke the token, and forgets the token (the client id and secret stay saved).
+    /// Checks the secret address by reading it, then keeps it in the keychain.
+    pub fn save_ical(&self, url: &str) -> Result<(), String> {
+        let url = crate::ical::valid_address(url)?;
+        fetch_ical(&url)?;
+        self.ical_store.set(&url)?;
+        let mut i = self.inner.lock().unwrap();
+        i.ical = Some(url);
+        i.error = None;
+        i.refresh_now = true;
+        Ok(())
+    }
+
     pub fn disconnect(&self) -> Result<(), String> {
+        if self.inner.lock().unwrap().ical.is_some() {
+            self.ical_store.set("")?;
+            self.inner.lock().unwrap().ical = None;
+        }
         let creds = self.inner.lock().unwrap().creds.clone();
         if let Some(c) = creds.filter(|c| !c.refresh_token.is_empty()) {
             let _ = agent().post(REVOKE_URL).send_form([("token", c.refresh_token.as_str())]); // best effort
@@ -466,6 +518,17 @@ impl Gcal {
 
     /// Loads the events from two weeks ago to three months ahead.
     pub fn refresh(&self) -> Result<usize, String> {
+        let ical = self.inner.lock().unwrap().ical.clone();
+        if let Some(url) = ical {
+            let all = fetch_ical(&url)?;
+            let n = all.len();
+            let mut i = self.inner.lock().unwrap();
+            i.events = all;
+            i.synced = Some(Instant::now());
+            i.synced_ms = now_ms();
+            i.error = None;
+            return Ok(n);
+        }
         let token = self.access_token()?;
         let now = chrono::Utc::now();
         let min = (now - chrono::Duration::days(14)).to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
@@ -559,7 +622,7 @@ impl Gcal {
     pub fn tick(&self, recording: bool, mic_in_use: Option<bool>) -> Option<MeetPrompt> {
         let due = {
             let i = self.inner.lock().unwrap();
-            i.creds.as_ref().is_some_and(|c| !c.refresh_token.is_empty()) && (i.refresh_now || i.synced.is_none_or(|t| t.elapsed() > REFRESH_EVERY))
+            (i.ical.is_some() || i.creds.as_ref().is_some_and(|c| !c.refresh_token.is_empty())) && (i.refresh_now || i.synced.is_none_or(|t| t.elapsed() > REFRESH_EVERY))
         };
         if due {
             self.inner.lock().unwrap().refresh_now = false;
@@ -720,6 +783,16 @@ pub async fn gcal_connect(app: tauri::AppHandle, g: GcalState<'_>) -> Result<Gca
     let gc2 = gc.clone();
     tauri::async_runtime::spawn_blocking(move || gc2.connect()).await.map_err(|e| e.to_string())??;
     let _ = gc.refresh();
+    let _ = app.emit("data-changed", ());
+    Ok(gc.status())
+}
+
+/// Connects with the secret iCal address instead of a Google sign-in.
+#[tauri::command]
+pub async fn gcal_save_ical(app: tauri::AppHandle, g: GcalState<'_>, url: String) -> Result<GcalStatus, String> {
+    let gc = g.inner().clone();
+    let gc2 = gc.clone();
+    tauri::async_runtime::spawn_blocking(move || gc2.save_ical(&url)).await.map_err(|e| e.to_string())??;
     let _ = app.emit("data-changed", ());
     Ok(gc.status())
 }

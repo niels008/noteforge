@@ -52,7 +52,7 @@ const JTASKS: TaskView[] = [
   { id: "j:PAY-15", title: "PAY-15 Update the release checklist", notes: "Jira · To Do\nhttps://demo.atlassian.net/browse/PAY-15", status: "todo", priority: 0, due: null, time: null, parent: null, book: null, tags: [], readonly: true },
 ];
 let promptGone = false;
-const gcal = { configured: false, connected: false, connecting: false, prompt_event: true, prompt_mic: true };
+const gcal = { configured: false, ical: false, connected: false, connecting: false, prompt_event: true, prompt_mic: true };
 const gcalState = (): Result<"gcal_status"> => ({ ...gcal, synced_ms: gcal.connected ? Date.now() : 0, events: gcal.connected ? 1 : 0, error: null, mic_supported: true });
 const GEVENT: EventView = { id: "g:demo", title: "Sprint planning (Google)", notes: "Google Meet: https://meet.google.com/abc-defg-hij", date: today, start: "14:00", end: "15:00", book: null, tags: [], readonly: true };
 let locked = location.search.includes("locked");
@@ -183,8 +183,9 @@ const handlers: Handlers = {
   jira_open: () => {},
   gcal_status: () => gcalState(),
   gcal_save_client: () => { gcal.configured = true; return gcalState(); },
+  gcal_save_ical: ({ url }) => { if (!url.includes("/private-")) throw new Error("use the Secret address in iCal format (it contains /private- and ends in .ics), not the public address"); gcal.ical = true; gcal.connected = true; return gcalState(); },
   gcal_connect: () => { gcal.connected = true; return gcalState(); },
-  gcal_disconnect: () => { gcal.connected = false; gcal.configured = false; return gcalState(); },
+  gcal_disconnect: () => { gcal.connected = false; gcal.configured = false; gcal.ical = false; return gcalState(); },
   gcal_refresh: () => gcalState(),
   gcal_set_prompts: ({ onEvent, onMic }) => { gcal.prompt_event = onEvent; gcal.prompt_mic = onMic; return gcalState(); },
   meet_prompt: () => (location.search.includes("prompt") && !promptGone ? { kind: "event", title: "Sprint planning (Google)", event_id: "g:demo", meet_url: "https://meet.google.com/abc-defg-hij" } : null),

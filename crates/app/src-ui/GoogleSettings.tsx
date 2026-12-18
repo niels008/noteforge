@@ -15,6 +15,7 @@ export function GoogleCard() {
   const [st, setSt] = useState<GcalStatus | null>(null);
   const [id, setId] = useState("");
   const [secret, setSecret] = useState("");
+  const [addr, setAddr] = useState("");
   const [busy, setBusy] = useState(false);
   const refresh = useCallback(() => call("gcal_status").then(setSt).catch(() => {}), []);
   useEffect(() => { void refresh(); const t = setInterval(() => void refresh(), 2000); return () => clearInterval(t); }, [refresh]);
@@ -26,9 +27,25 @@ export function GoogleCard() {
   if (!st) return <div className="text-sm text-muted-foreground">Checking…</div>;
   const save = () => run(async () => { const s = await call("gcal_save_client", { clientId: id.trim(), clientSecret: secret.trim() }); setId(""); setSecret(""); return s; });
 
+  const saveAddr = () => run(async () => { const s = await call("gcal_save_ical", { url: addr.trim() }); setAddr(""); return s; });
+
   return (
     <div className="flex flex-col gap-2">
-      {!st.configured && (
+      {!st.connected && (
+        <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
+          <b>Easiest: paste your secret calendar address</b>
+          <div className="text-sm text-muted-foreground">No Google Cloud needed. It is read-only. Treat it like a password: it is saved in your system keychain and never in a file, and you can reset it in Google Calendar.</div>
+          <ol className="ml-5 list-decimal text-sm text-muted-foreground">
+            <li>Open Google Calendar in your browser, and click the gear, then <b>Settings</b>.</li>
+            <li>Under <b>Settings for my calendars</b>, choose your calendar, then <b>Integrate calendar</b>.</li>
+            <li>Copy <b>Secret address in iCal format</b> (not the public address) and paste it here.</li>
+          </ol>
+          <Input aria-label="Secret address in iCal format" type="password" placeholder="https://calendar.google.com/calendar/ical/…/private-…/basic.ics" autoComplete="off" spellCheck={false} value={addr} onChange={(e) => setAddr(e.target.value)} />
+          <div><Button variant="default" disabled={busy || !addr.trim()} onClick={() => void saveAddr()}>{busy ? "Checking…" : "Connect"}</Button></div>
+          <div className="text-sm text-muted-foreground">Can't find it? Your administrator may have switched it off for work accounts. Then use the Google sign-in below, or ask IT.</div>
+        </div>
+      )}
+      {!st.configured && !st.connected && (
         <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
           <div className="text-sm text-muted-foreground">Noteforge has no Google account of its own. Create a free OAuth client in your own Google Cloud project, then paste its two values here. They are saved in your system keychain, never in a file.</div>
           <Input aria-label="Google OAuth client ID" placeholder="Client ID" autoComplete="off" spellCheck={false} value={id} onChange={(e) => setId(e.target.value)} />
@@ -47,7 +64,12 @@ export function GoogleCard() {
           </details>
         </div>
       )}
-      {st.configured && (
+      {st.ical && (
+        <SettingRow icon="calendar" title="Connected with your secret address" text={`${st.events} upcoming events shown in the calendar. Read-only, refreshed every 5 minutes.`}>
+          <Button disabled={busy} onClick={() => void run(() => call("gcal_refresh"))}>Refresh</Button><Button disabled={busy} onClick={() => void run(() => call("gcal_disconnect"))}>Disconnect</Button>
+        </SettingRow>
+      )}
+      {st.configured && !st.ical && (
         <SettingRow icon="calendar" title={st.connected ? "Connected to Google Calendar" : st.connecting ? "Waiting for you to finish in the browser…" : "Not connected"}
           text={st.connected ? `${st.events} upcoming events shown in the calendar. Read-only: Noteforge never changes your Google Calendar.` : "Opens your browser to sign in. Noteforge only asks to read events."}>
           {st.connected

@@ -8,4 +8,8 @@ configured: boolean, connected: boolean, connecting: boolean, synced_ms: number,
 /**
  * Detecting another app using the microphone works on this system.
  */
-mic_supported: boolean, };
+mic_supported: boolean, 
+/**
+ * Connected with the secret iCal address (no Google sign-in).
+ */
+ical: boolean, };
