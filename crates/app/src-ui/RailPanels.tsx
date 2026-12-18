@@ -18,6 +18,7 @@ import { Empty } from "./components/ui/empty";
 import { Field } from "./components/ui/field";
 import { Icon } from "./components/ui/icon";
 import { Input } from "./components/ui/input";
+import { LinkedNote } from "./components/linked-note";
 import { RichText } from "./components/rich-text";
 import { Combobox } from "./components/ui/combobox";
 import { Progress } from "./components/ui/progress";
@@ -143,6 +144,8 @@ function TaskForm({ t }: { t: TaskView }) {
           ))}
           <LinkInput names={names} onAdd={addNoteLink} />
         </div>
+        {/* Each linked note that exists is shown here and can be edited in place. */}
+        {links.filter((l) => l.id).map((l) => <LinkedNote key={l.id} id={l.id as string} names={names} />)}
       </Section>
 
       <Section title="Details">
