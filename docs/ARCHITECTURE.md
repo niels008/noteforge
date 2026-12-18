@@ -23,8 +23,8 @@ flowchart TB
   end
 
   subgraph Libs["Library crates"]
-    Core["noteforge-core: Replica, Markdown, merge logic"]
-    Store["noteforge-store: SQLite persistence"]
+    Core["noteforge-core: document model, version vectors, replica, conflict resolution (no I/O)"]
+    Store["noteforge-store: SQLite for tasks, events, folders, tags"]
     Sync["noteforge-sync: encrypted device-to-device sync"]
     Meet["noteforge-meet: mic + system audio capture, note format"]
   end
@@ -35,7 +35,9 @@ flowchart TB
   end
 
   CLI["noteforge-cli (crates/cli)"]
-  DB[("SQLite database on disk")]
+  DB[("notes.db (SQLite)")]
+  Vault[("Vault folder: notes as .md files")]
+  Assist["AI assistants (MCP, 127.0.0.1, token)"]
   Ext["Google Calendar / iCal / Jira (optional, read only)"]
   Peer["Other device (optional sync)"]
 
@@ -48,8 +50,11 @@ flowchart TB
   Cmds --> Integ
   Cmds --> SecretsMod
   Cmds --> Mcp
-  Cmds --> Core
-  Core --> Store --> DB
+  Cmds --> Svc["service.rs: the one place notes, tasks, events are read and written"]
+  Svc --> Vault
+  Svc --> Store --> DB
+  Svc --> Core
+  Mcp <--> Assist
   Cmds --> Sync <--> Peer
   Meetapp --> Meet
   Meet -- "spawns, JSON over stdio" --> ASR
@@ -63,13 +68,15 @@ flowchart TB
 
 | Crate | Responsibility |
 |---|---|
-| `core` | Storage-agnostic heart: notes, tasks, folders, tags, links, search and merge logic. No I/O. |
-| `store` | SQLite persistence of a `Replica` from `core`. |
-| `sync` | Authenticated, encrypted device-to-device sync. |
+| `core` | Document model, version vectors, hybrid logical clock, binary codec, replica with conflict resolution. No I/O. |
+| `store` | SQLite persistence for planner data (tasks, events, folders, tags) and the change feed. |
+| `sync` | Device-to-device sync: Noise handshakes and pairing, framing, file plan/diff, LAN discovery. |
 | `meet` | Records the microphone (and system audio), writes the meeting note format, runs the engines as separate programs so an engine crash cannot take the app down. |
 | `asr`, `llm` | Helper binaries for local speech recognition and the local language model. |
 | `app` | The Tauri app: commands, windows, integrations, UI (`src-ui`). |
-| `cli` | Command line access to the same core. |
+| `cli` | Demo binary for the sync engine. |
+
+See the README for where data lives and every network connection.
 
 Dependencies: `store`, `sync`, `cli` and `app` depend on `core`; `app` also depends on `meet`, `store` and `sync`. `asr` and `llm` are standalone.
 
@@ -115,8 +122,9 @@ Nothing is sent to an external service; the model runs on the user's machine.
 
 ## Security and privacy notes
 
-- Secrets (passwords, API keys) live in an encrypted vault (`vault.rs`, `secrets.rs`), not in notes or the repository. The app can be locked (`applock.rs`).
-- Jira, Google Calendar and iCal access is read only; credentials are kept in the OS keychain / vault, never in plain text.
-- Sync traffic is authenticated and encrypted end to end; data at rest is on the user's disk.
+- Secrets live in `secrets.vault` (AES-256-GCM, key only in the OS keychain), not in notes or the repository. The app can be locked (`applock.rs`).
+- Notes are plain `.md` files in the vault folder and are not encrypted by Noteforge: use full-disk encryption.
+- Jira, Google Calendar and iCal access is read only; credentials are in the OS keychain, never in files.
+- Sync uses Noise-encrypted connections with pinned keys, only while sync is on.
 - Windows and capabilities are scoped: the `default` capability applies only to the `main` and `widget` windows.
 - The `api.test.ts` test keeps the Rust `#[tauri::command]` list and `api.ts` in sync.
