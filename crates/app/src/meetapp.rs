@@ -25,11 +25,14 @@ pub struct MeetSettings {
     pub keep_audio: bool,
     pub asr: String,
     pub llm: String,
+    /// Names and terms the speech engine and the summary should spell correctly (one per line or comma separated).
+    #[serde(default)]
+    pub vocabulary: String,
 }
 
 impl Default for MeetSettings {
     fn default() -> Self {
-        MeetSettings { language: "auto".into(), keep_audio: false, asr: models::recommended_asr().id.into(), llm: models::recommended_llm(models::system_ram_gb()).id.into() }
+        MeetSettings { language: "auto".into(), keep_audio: false, asr: models::recommended_asr().id.into(), llm: models::recommended_llm(models::system_ram_gb()).id.into(), vocabulary: String::new() }
     }
 }
 
@@ -106,6 +109,8 @@ pub struct MeetState {
     elapsed_ms: Mutex<u64>,
     /// The calendar event this meeting was started from (its title), if any.
     linked: Mutex<Option<String>>,
+    /// The names and terms for the recording in progress: yours, plus the calendar event's title and people.
+    terms: Mutex<Vec<String>>,
     ram_gb: u64,
 }
 
@@ -125,6 +130,7 @@ impl MeetState {
             cancel: Arc::new(AtomicBool::new(false)),
             elapsed_ms: Mutex::new(0),
             linked: Mutex::new(None),
+            terms: Mutex::new(Vec::new()),
             ram_gb: models::system_ram_gb(),
         }
     }
@@ -289,7 +295,13 @@ pub async fn meet_start(app: tauri::AppHandle, s: State<'_, MeetState>, started_
     if let Some(g) = app.try_state::<std::sync::Arc<crate::gcal::Gcal>>() {
         g.clear_prompt(); // starting a meeting answers the question "Record this meeting?"
     }
-    *s.linked.lock().unwrap() = event_id.and_then(|id| app.try_state::<std::sync::Arc<crate::gcal::Gcal>>().and_then(|g| g.event(&id))).map(|e| e.title);
+    let event = event_id.and_then(|id| app.try_state::<std::sync::Arc<crate::gcal::Gcal>>().and_then(|g| g.event(&id)));
+    {
+        let own = noteforge_meet::vocab::parse(&s.settings.lock().unwrap().vocabulary);
+        let extra: Vec<String> = event.iter().flat_map(|e| std::iter::once(e.title.clone()).chain(e.people.iter().cloned())).collect();
+        *s.terms.lock().unwrap() = noteforge_meet::vocab::merge(&own, &extra);
+    }
+    *s.linked.lock().unwrap() = event.map(|e| e.title);
     s.lines.lock().unwrap().clear();
     *s.level.lock().unwrap() = 0.0;
     s.summary.lock().unwrap().clear();
@@ -297,6 +309,7 @@ pub async fn meet_start(app: tauri::AppHandle, s: State<'_, MeetState>, started_
     changed(&app);
 
     let settings = s.settings.lock().unwrap().clone();
+    let terms = s.terms.lock().unwrap().clone();
     let dir = s.dir.clone();
     let model = models::find(&settings.asr).ok_or("unknown speech model")?;
     let model_path = models::path(&s.models_dir(), model);
@@ -324,7 +337,7 @@ pub async fn meet_start(app: tauri::AppHandle, s: State<'_, MeetState>, started_
                 changed(&app2);
             }
         });
-        let meeting = Meeting::start_mic(Box::new(asr), Config { language: settings.language.clone(), audio_path: audio.clone() }, events).map_err(|e| mic_hint(&e))?;
+        let meeting = Meeting::start_mic(Box::new(asr), Config { language: settings.language.clone(), audio_path: audio.clone(), vocabulary: terms.clone() }, events).map_err(|e| mic_hint(&e))?;
         Ok(Active { meeting, started: std::time::Instant::now(), started_label, audio })
     })
     .await
@@ -366,6 +379,7 @@ pub async fn meet_stop(app: tauri::AppHandle, s: State<'_, MeetState>, title: St
         let st = app2.state::<MeetState>();
         let transcript = active.meeting.finish()?;
         let settings = st.settings.lock().unwrap().clone();
+        let terms = st.terms.lock().unwrap().clone();
         let llm_model = models::find(&settings.llm).ok_or("unknown summary model")?;
         let mut summary_text = None;
         if !transcript.lines.is_empty() && models::is_installed(&st.models_dir(), llm_model) {
@@ -375,7 +389,7 @@ pub async fn meet_stop(app: tauri::AppHandle, s: State<'_, MeetState>, title: St
             let attempt = (|| -> Result<String, String> {
                 let mut llm = Llm::start(&models::path(&st.models_dir(), llm_model))?;
                 let app3 = app2.clone();
-                summary::summarize(&mut llm, &transcript, &notes, llm_model.id.starts_with("qwen3"), &mut |t| {
+                summary::summarize(&mut llm, &transcript, &notes, &terms, llm_model.id.starts_with("qwen3"), &mut |t| {
                     app3.state::<MeetState>().summary.lock().unwrap().push_str(t);
                     changed(&app3);
                 })
@@ -386,7 +400,7 @@ pub async fn meet_stop(app: tauri::AppHandle, s: State<'_, MeetState>, title: St
             }
         }
         let audio_name = audio.as_ref().and_then(|p| p.file_name()).and_then(|n| n.to_str()).map(|n| format!("{n} (in the meeting-audio folder of the app data)"));
-        let calendar = linked.as_ref().map(|t| format!("{t} (Google Calendar)"));
+        let calendar = linked.clone();
         let body = summary::note_markdown(&label, &transcript, summary_text.as_deref(), &notes, audio_name.as_deref(), calendar.as_deref());
         let title = if !title.trim().is_empty() { title.trim().to_string() } else if let Some(t) = &linked { t.clone() } else { format!("Meeting {label}") };
         let notes_state = app2.state::<Arc<Mutex<Notes>>>();

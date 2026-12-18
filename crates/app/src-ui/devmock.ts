@@ -62,7 +62,7 @@ const sync = { enabled: false, name: "My Mac", offer: false, devices: [] as { id
 const perms = { microphone: "undetermined", onboarded: !location.search.includes("onboard"), platform: "macos" };
 
 // ---- meetings (simulated: no microphone or models in the browser) ----
-const meet = { phase: "idle", startedAt: 0, installed: new Set<string>(["whisper-small-q5_1"]), settings: { language: "auto", keep_audio: false, asr: "whisper-small-q5_1", llm: "gemma-4-e4b" }, download: null as { id: string; done: number; total: number; error: string | null } | null, lines: [] as { start_ms: number; text: string }[] };
+const meet = { phase: "idle", startedAt: 0, installed: new Set<string>(["whisper-small-q5_1"]), settings: { language: "auto", keep_audio: false, vocabulary: "", asr: "whisper-small-q5_1", llm: "gemma-4-e4b" }, download: null as { id: string; done: number; total: number; error: string | null } | null, lines: [] as { start_ms: number; text: string }[] };
 const MEET_MODELS = [
   { id: "whisper-small-q5_1", name: "Whisper small", kind: "speech", bytes: 190_085_487, license: "MIT" },
   { id: "whisper-base-q5_1", name: "Whisper base (faster, less accurate)", kind: "speech", bytes: 59_707_625, license: "MIT" },

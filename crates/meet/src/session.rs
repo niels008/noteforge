@@ -51,6 +51,8 @@ pub struct Config {
     pub language: String,
     /// Where to keep the audio; `None` means the audio is never written anywhere.
     pub audio_path: Option<PathBuf>,
+    /// Names and terms to help the speech engine (see `vocab`).
+    pub vocabulary: Vec<String>,
 }
 
 pub struct Meeting {
@@ -76,6 +78,7 @@ impl Meeting {
             let mut handle = |chunk: crate::chunker::Chunk, lines: &mut Vec<Line>, langs: &mut HashMap<String, usize>, errors: &mut usize| {
                 let prompt: String = lines.iter().rev().take(3).map(|l| l.text.as_str()).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join(" ");
                 let prompt: String = prompt.chars().rev().take(200).collect::<Vec<_>>().into_iter().rev().collect();
+                let prompt = crate::vocab::asr_prompt(&cfg.vocabulary, &prompt);
                 match asr.transcribe(&chunk.samples, &cfg.language, &prompt) {
                     Ok(p) if !p.text.is_empty() => {
                         *langs.entry(p.language).or_default() += 1;
@@ -173,7 +176,7 @@ mod tests {
         (0..secs * RATE as usize).map(|i| (i as f32 * 0.1).sin() * 0.3).collect()
     }
     fn cfg() -> Config {
-        Config { language: "auto".into(), audio_path: None }
+        Config { language: "auto".into(), audio_path: None, vocabulary: vec![] }
     }
 
     #[test]
@@ -190,6 +193,26 @@ mod tests {
         assert_eq!(t.language, "nl");
         assert_eq!(t.duration_ms, 35_000);
         assert_eq!(*seen.lock().unwrap(), t.lines);
+    }
+
+    struct Spy(Arc<Mutex<Vec<String>>>);
+    impl Transcribe for Spy {
+        fn transcribe(&mut self, _: &[f32], _: &str, p: &str) -> Result<Piece, String> {
+            self.0.lock().unwrap().push(p.to_string());
+            Ok(Piece { text: "hello there".into(), language: "en".into() })
+        }
+    }
+
+    #[test]
+    fn the_vocabulary_reaches_the_speech_engine_with_the_previous_words() {
+        let seen: Arc<Mutex<Vec<String>>> = Arc::default();
+        let m = Meeting::new(Box::new(Spy(seen.clone())), Config { vocabulary: vec!["Youforce".into()], ..cfg() }, Arc::new(|_| {}));
+        m.feed(&tone(30));
+        m.feed(&tone(5));
+        m.finish().unwrap();
+        let p = seen.lock().unwrap().clone();
+        assert_eq!(p[0], "Names and terms: Youforce.");
+        assert_eq!(p[1], "Names and terms: Youforce. hello there");
     }
 
     #[test]
@@ -214,7 +237,7 @@ mod tests {
     #[test]
     fn audio_is_only_written_when_asked() {
         let p = std::env::temp_dir().join(format!("nf-session-{}.wav", std::process::id()));
-        let m = Meeting::new(Box::new(Fake(0)), Config { language: "nl".into(), audio_path: Some(p.clone()) }, Arc::new(|_| {}));
+        let m = Meeting::new(Box::new(Fake(0)), Config { language: "nl".into(), audio_path: Some(p.clone()), vocabulary: vec![] }, Arc::new(|_| {}));
         m.feed(&tone(2));
         m.finish().unwrap();
         assert_eq!(std::fs::metadata(&p).unwrap().len(), 44 + 2 * RATE as u64 * 2);

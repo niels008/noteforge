@@ -103,7 +103,7 @@ pub fn part_budget(n_ctx: u32) -> usize {
     (n_ctx as usize).saturating_sub(3500).max(2000) * 3
 }
 
-pub fn summarize(llm: &mut Llm, transcript: &Transcript, notes: &str, no_think: bool, on_token: &mut dyn FnMut(&str)) -> Result<String, String> {
+pub fn summarize(llm: &mut Llm, transcript: &Transcript, notes: &str, vocabulary: &[String], no_think: bool, on_token: &mut dyn FnMut(&str)) -> Result<String, String> {
     let text = transcript_text(&transcript.lines);
     if text.trim().is_empty() {
         return Err("there is nothing to summarize".into());
@@ -123,7 +123,8 @@ pub fn summarize(llm: &mut Llm, transcript: &Transcript, notes: &str, no_think: 
         }
         format!("Notes per part of the meeting:\n\n{}", partial.join("\n\n"))
     };
-    let user = format!("{}\n\nMeeting transcript:\n{material}{notes_part}{tail}", format_prompt(&transcript.language));
+    let vocab_part = crate::vocab::summary_hint(vocabulary).map(|h| format!("\n\n{h}")).unwrap_or_default();
+    let user = format!("{}{vocab_part}\n\nMeeting transcript:\n{material}{notes_part}{tail}", format_prompt(&transcript.language));
     let mut buf = String::new();
     let mut shown = 0usize;
     let r = llm.complete(SYSTEM, &user, 1500, &mut |t| {

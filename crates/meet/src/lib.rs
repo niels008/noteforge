@@ -11,3 +11,4 @@ pub mod models;
 pub mod session;
 pub mod summary;
 pub mod wav;
+pub mod vocab;

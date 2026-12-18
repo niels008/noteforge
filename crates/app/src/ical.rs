@@ -33,6 +33,7 @@ struct Raw {
     cancelled: bool,
     meet: Option<String>,
     declined_by: Vec<String>,
+    people: Vec<String>,
 }
 
 /// Lines with the continuation lines (starting with a space or tab) joined back on.
@@ -133,6 +134,11 @@ fn parse_raw(text: &str, me: &mut Option<String>) -> Vec<Raw> {
             ("STATUS", Some(r)) => r.cancelled = value.eq_ignore_ascii_case("CANCELLED"),
             ("X-GOOGLE-CONFERENCE", Some(r)) => r.meet = r.meet.take().or_else(|| meet_link(value.trim())),
             ("LOCATION" | "DESCRIPTION", Some(r)) if r.meet.is_none() => r.meet = find_meet(&value),
+            ("ATTENDEE", Some(r)) if param(&params, "CN").is_some() && param(&params, "PARTSTAT").is_none_or(|p| !p.eq_ignore_ascii_case("DECLINED")) => {
+                if let Some(cn) = param(&params, "CN") {
+                    r.people.push(unescape(cn));
+                }
+            }
             ("ATTENDEE", Some(r)) if param(&params, "PARTSTAT").is_some_and(|p| p.eq_ignore_ascii_case("DECLINED")) => {
                 r.declined_by.push(value.trim().to_ascii_lowercase().trim_start_matches("mailto:").to_string());
             }
@@ -158,8 +164,9 @@ fn end_or_default(start: When, end: Option<When>) -> When {
     }
 }
 
-fn push(out: &mut Vec<GEvent>, id: &str, title: &str, meet: Option<&str>, s: When, e: When) {
-    out.extend(expand(id, title, meet, Some(&json_of(s)), Some(&json_of(e))));
+fn push(out: &mut Vec<GEvent>, r: &Raw, id: &str, title: &str, s: When, e: When) {
+    let people = crate::gcal::people_of(r.people.iter().map(|p| p.as_str()));
+    out.extend(expand(id, title, r.meet.as_deref(), Some(&json_of(s)), Some(&json_of(e))).into_iter().map(|x| GEvent { people: people.clone(), ..x }));
 }
 
 /// All events in the file that fall between `min` and `max`.
@@ -192,7 +199,7 @@ pub fn parse_ics(text: &str, min: DateTime<Utc>, max: DateTime<Utc>) -> Result<V
             None => {
                 let (s, e) = (instant(start), instant(end));
                 if e >= min && s <= max {
-                    push(&mut out, &r.uid, title, r.meet.as_deref(), start, end);
+                    push(&mut out, r, &r.uid, title, start, end);
                 }
             }
             Some(rule) => {
@@ -219,7 +226,7 @@ pub fn parse_ics(text: &str, min: DateTime<Utc>, max: DateTime<Utc>) -> Result<V
                         When::Day(_) => (When::Day(d.date_naive()), When::Day(d.date_naive() + chrono::Duration::days(length.num_days().max(1)))),
                     };
                     if instant(e) >= min {
-                        push(&mut out, &format!("{}@{}", r.uid, key), title, r.meet.as_deref(), s, e);
+                        push(&mut out, r, &format!("{}@{}", r.uid, key), title, s, e);
                     }
                 }
             }
@@ -270,6 +277,12 @@ mod tests {
         assert_eq!(e[0].title, "Sprint planning, part 1");
         assert_eq!(e[0].meet.as_deref(), Some("https://meet.google.com/abc-defg-hij"));
         assert_eq!(e[0].end_ms - e[0].start_ms, 3_600_000);
+    }
+
+    #[test]
+    fn attendee_names_are_kept_as_spelling_hints_but_not_addresses_or_decliners() {
+        let ics = cal("BEGIN:VEVENT\r\nUID:p1\r\nDTSTART:20261221T100000Z\r\nDTEND:20261221T110000Z\r\nSUMMARY:x\r\nATTENDEE;CN=Anna de Vries;PARTSTAT=ACCEPTED:mailto:anna@work.nl\r\nATTENDEE;CN=bob@work.nl:mailto:bob@work.nl\r\nATTENDEE;CN=Carla;PARTSTAT=DECLINED:mailto:c@work.nl\r\nEND:VEVENT\r\n");
+        assert_eq!(parse(&ics)[0].people, ["Anna de Vries"]);
     }
 
     #[test]

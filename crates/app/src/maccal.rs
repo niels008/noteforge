@@ -102,16 +102,17 @@ mod imp {
                 .and_then(|u| meet_link(&u.to_string()))
                 .or_else(|| ev.location().and_then(|l| meet_link(&l.to_string())))
                 .or_else(|| ev.notes().and_then(|n| meet_link(&n.to_string())));
+            let people = crate::gcal::people_of(ev.attendees().into_iter().flat_map(|a| a.iter().collect::<Vec<_>>()).filter(|p| !p.isCurrentUser()).filter_map(|p| p.name()).map(|n| n.to_string()).collect::<Vec<_>>().iter().map(|s| s.as_str()));
             let id = format!("mac:{ident}:{}", s as i64);
             if ev.isAllDay() {
                 let day = |t: f64| Local.timestamp_opt(t as i64, 0).single().map(|d| d.date_naive());
                 let (Some(d0), Some(d1)) = (day(s), day(e - 1.0)) else { return vec![] };
                 let start = serde_json::json!({ "date": d0.format("%Y-%m-%d").to_string() });
                 let end = serde_json::json!({ "date": d1.succ_opt().unwrap_or(d1).format("%Y-%m-%d").to_string() });
-                expand(&id, &title, meet.as_deref(), Some(&start), Some(&end))
+                expand(&id, &title, meet.as_deref(), Some(&start), Some(&end)).into_iter().map(|e| GEvent { people: people.clone(), ..e }).collect()
             } else {
                 let (start, end) = (serde_json::json!({ "dateTime": rfc3339(s) }), serde_json::json!({ "dateTime": rfc3339(e.max(s)) }));
-                expand(&id, &title, meet.as_deref(), Some(&start), Some(&end))
+                expand(&id, &title, meet.as_deref(), Some(&start), Some(&end)).into_iter().map(|e| GEvent { people: people.clone(), ..e }).collect()
             }
         }
     }

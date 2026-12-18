@@ -8,4 +8,8 @@ language: string,
 /**
  * Keep the recording as a WAV file next to the note. Off by default: audio is personal data.
  */
-keep_audio: boolean, asr: string, llm: string, };
+keep_audio: boolean, asr: string, llm: string, 
+/**
+ * Names and terms the speech engine and the summary should spell correctly (one per line or comma separated).
+ */
+vocabulary: string, };

@@ -20,6 +20,19 @@ const clock = (ms: number) => { const s = Math.floor(ms / 1000); return `${Strin
 const LANGUAGES: [string, string][] = [["auto", "Detect automatically"], ["nl", "Dutch"], ["en", "English"], ["de", "German"], ["fr", "French"], ["es", "Spanish"], ["it", "Italian"], ["pt", "Portuguese"], ["pl", "Polish"], ["tr", "Turkish"]];
 const nowLabel = () => new Date().toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
+// Names and terms the speech engine tends to mishear. Saved when you leave the field.
+function VocabularyField({ value, disabled, onSave }: { value: string; disabled: boolean; onSave: (v: string) => void }) {
+  const [v, setV] = useState(value);
+  useEffect(() => setV(value), [value]);
+  return (
+    <label className="flex flex-col gap-1 text-sm">
+      <span><b>Names and terms</b> to spell correctly (one per line or separated by commas)</span>
+      <Textarea aria-label="Names and terms" rows={3} maxLength={4000} disabled={disabled} spellCheck={false} placeholder="Youforce, Anna de Vries, payroll-run" value={v} onChange={(e) => setV(e.target.value)} onBlur={() => { if (v !== value) onSave(v); }} />
+      <span className="text-muted-foreground">Used as a hint for the speech engine and the summary. Names of the people on a linked calendar event and its title are added automatically for that meeting.</span>
+    </label>
+  );
+}
+
 function ModelRow({ m, st, busy, onGet, onRemove }: { m: MeetModel; st: MeetStatus; busy: boolean; onGet: () => void; onRemove: () => void }) {
   const dl = st.download?.id === m.id ? st.download : null;
   const pct = dl && dl.total ? Math.min(100, Math.round((dl.done / dl.total) * 100)) : 0;
@@ -155,6 +168,7 @@ export function MeetingsPage() {
               {st.models.filter((m) => m.kind === "summary").map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
             </Select>
           </label>
+          <VocabularyField value={st.settings.vocabulary} disabled={!idle || busy} onSave={(v) => void setSettings({ vocabulary: v })} />
           <div className="flex items-center gap-3 text-sm">
             <Switch aria-label="Keep the audio" checked={st.settings.keep_audio} disabled={!idle || busy} onCheckedChange={(on) => void setSettings({ keep_audio: on })} />
             <span><b>Keep the audio</b> as a file on this computer. Off by default: a recording is personal data, so keep it only if you need it, and delete it when you don't.</span>
