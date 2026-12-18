@@ -5,8 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import type { AskSource } from "../bindings/AskSource";
 import type { AskTurn } from "../bindings/AskTurn";
 import type { AskFocus } from "../bindings/AskFocus";
-import { parseReply, draftTitle } from "../proposals";
-import { applyDraft } from "../notes";
+import { parseReply, draftTitle, withFallbackDraft } from "../proposals";
+import { applyDraft, restoreBody } from "../notes";
 import { reload } from "../store";
 import { ask as confirmAsk, call, toast } from "../ui";
 import { go, openItem } from "../nav";
@@ -15,7 +15,7 @@ import { Card } from "./ui/card";
 import { Icon } from "./ui/icon";
 import { Textarea } from "./ui/input";
 
-interface Turn extends AskTurn { sources?: AskSource[]; error?: string; /** What was open when this was asked (assistant only): drafts apply to that note. */ focus?: AskFocus | null }
+interface Turn extends AskTurn { sources?: AskSource[]; error?: string; /** The question this answers (assistant only). */ q?: string; /** What was open when this was asked (assistant only): drafts apply to that note. */ focus?: AskFocus | null }
 
 /** The answer with [1] [2] turned into buttons that open the note. */
 function Answer({ text, sources, onOpen }: { text: string; sources: AskSource[]; onOpen?: () => void }) {
@@ -61,7 +61,7 @@ function useAskChat(noteId: string | null, initial?: string, getFocus?: () => As
         await new Promise((r) => setTimeout(r, 350));
         const s = await call("ask_status");
         if (s.phase !== "idle") { setLive({ phase: s.phase, answer: s.answer, sources: s.sources }); continue; }
-        setTurns((t) => [...t, s.error ? { role: "assistant", text: "", error: s.error } : { role: "assistant", text: s.answer.trim() || "I could not write an answer.", sources: s.sources, focus }]);
+        setTurns((t) => [...t, s.error ? { role: "assistant", text: "", error: s.error } : { role: "assistant", text: s.answer.trim() || "I could not write an answer.", sources: s.sources, focus, q }]);
         break;
       }
     } catch (e) {
@@ -163,8 +163,9 @@ function Avatar({ cloud }: { cloud: boolean }) {
 }
 
 /** What the assistant may suggest from a reply: text for the open note and tasks. Nothing happens until a button is pressed. */
-function Proposals({ text, focus, sources, onOpen }: { text: string; focus?: AskFocus | null; sources: AskSource[]; onOpen: (id: string) => void }) {
-  const r = parseReply(text);
+function Proposals({ text, question, focus, sources, onOpen, onRefine }: { text: string; question: string; focus?: AskFocus | null; sources: AskSource[]; onOpen: (id: string) => void; onRefine: (q: string) => void }) {
+  const r = withFallbackDraft(parseReply(text), question);
+  const [undo, setUndo] = useState<Record<string, { id: string; before: string } | "done">>({});
   const noteId = focus?.id ?? null;
   const [done, setDone] = useState<string[]>([]);
   const mark = (k: string) => setDone((d) => [...d, k]);
@@ -185,10 +186,14 @@ function Proposals({ text, focus, sources, onOpen }: { text: string; focus?: Ask
         <Card key={i} className="flex flex-col gap-2 p-3">
           <div className="max-h-72 overflow-y-auto whitespace-pre-wrap text-sm leading-relaxed">{d}</div>
           <div className="flex flex-wrap gap-1.5">
-            {noteId && <Button size="sm" disabled={done.includes("end:" + i)} onClick={() => void run("end:" + i, () => applyDraft("append", d, noteId), "Added to the note")}><Icon name="plus" className="size-3.5" />Add to note</Button>}
-            {noteId && <Button size="sm" disabled={done.includes("rep:" + i)} onClick={() => void (async () => { if (await confirmAsk({ title: "Replace the whole note?", text: "The note's text is replaced by this draft. You can still undo in the note with Cmd/Ctrl+Z only until you leave it.", ok: "Replace", danger: true })) await run("rep:" + i, () => applyDraft("replace", d, noteId), "Note replaced"); })()}>Replace note</Button>}
+            {noteId && <Button size="sm" disabled={done.includes("end:" + i)} onClick={() => void run("end:" + i, async () => { const b = await applyDraft("append", d, noteId); setUndo((u) => ({ ...u, [i]: b })); }, "Added to the note")}><Icon name="plus" className="size-3.5" />Add to note</Button>}
+            {noteId && <Button size="sm" disabled={done.includes("rep:" + i)} onClick={() => void (async () => { if (await confirmAsk({ title: "Replace the whole note?", text: "The note's text is replaced by this draft. You can still undo in the note with Cmd/Ctrl+Z only until you leave it.", ok: "Replace", danger: true })) await run("rep:" + i, async () => { const b = await applyDraft("replace", d, noteId); setUndo((u) => ({ ...u, [i]: b })); }, "Note replaced"); })()}>Replace note</Button>}
             <Button size="sm" disabled={done.includes("new:" + d)} onClick={() => void newNote(d)}><Icon name="file-text" className="size-3.5" />New note</Button>
             <Button size="sm" onClick={() => void navigator.clipboard.writeText(d).then(() => toast("Copied"))}><Icon name="copy" className="size-3.5" />Copy</Button>
+            {typeof undo[i] === "object" && <Button size="sm" variant="ghost" onClick={() => { const u = undo[i] as { id: string; before: string }; void restoreBody(u.id, u.before).then(() => { setUndo((x) => ({ ...x, [i]: "done" })); setDone((dn) => dn.filter((k) => !k.endsWith(":" + i))); toast("Undone"); }).catch((e) => toast(String(e), true)); }}><Icon name="undo-2" className="size-3.5" />Undo</Button>}
+          </div>
+          <div className="flex flex-wrap gap-1 text-xs text-muted-foreground">Change it:
+            {["Make that shorter", "Make that more formal", "Translate that to Dutch"].map((q) => <Chip key={q} onClick={() => onRefine(q)}>{q.replace("Make that ", "").replace("Translate that to Dutch", "In Dutch")}</Chip>)}
           </div>
         </Card>
       ))}
@@ -253,7 +258,7 @@ export function AgentChat({ examples: _examples, compact = false, getFocus, star
             <Avatar cloud={cloud} />
             <div className="flex min-w-0 grow flex-col gap-2">
               <div className="text-sm font-medium">{name}</div>
-              {t.error ? <div role="alert" className="text-destructive">{t.error}</div> : assistant ? <Proposals text={t.text} focus={t.focus} sources={t.sources ?? []} onOpen={(id) => { onOpen?.(id); go({ page: "notes" }); openItem("note", id); }} /> : <div className="text-[15px] leading-relaxed"><Answer text={t.text} sources={t.sources ?? []} /></div>}
+              {t.error ? <div role="alert" className="text-destructive">{t.error}</div> : assistant ? <Proposals text={t.text} question={t.q ?? ""} focus={t.focus} sources={t.sources ?? []} onRefine={(q) => void send(q)} onOpen={(id) => { onOpen?.(id); go({ page: "notes" }); openItem("note", id); }} /> : <div className="text-[15px] leading-relaxed"><Answer text={t.text} sources={t.sources ?? []} /></div>}
               {!t.error && t.sources && t.sources.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground"><Icon name="book-open" className="size-3.5" />Sources
                   {t.sources.map((s) => <Chip key={s.n} onClick={() => open(s.id)}>{s.n} · {s.title}</Chip>)}
@@ -274,7 +279,8 @@ export function AgentChat({ examples: _examples, compact = false, getFocus, star
               <div className="text-sm font-medium">{name}</div>
               {live.sources.length > 0 && <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground"><Icon name="book-open" className="size-3.5" />Reading {live.sources.map((s) => <Chip key={s.n} onClick={() => open(s.id)}>{s.title}</Chip>)}</div>}
               {live.answer
-                ? <div className="text-[15px] leading-relaxed"><Answer text={assistant ? parseReply(live.answer).prose || "Writing…" : live.answer} sources={live.sources} /></div>
+                ? <div className="text-[15px] leading-relaxed"><Answer text={assistant ? parseReply(live.answer).prose || "Writing…" : live.answer} sources={live.sources} />
+                    {assistant && parseReply(live.answer).drafts.map((d, i) => <Card key={i} className="mt-2 max-h-48 overflow-y-auto whitespace-pre-wrap p-3 text-sm opacity-80">{d}</Card>)}</div>
                 : <span className="flex items-center gap-2 text-sm text-muted-foreground"><span className="size-2 animate-pulse rounded-full bg-primary" />{live.phase === "thinking" ? (cloud ? "Searching your notes…" : "Searching your notes… (the first question loads the model, which takes a moment)") : "Writing…"}</span>}
             </div>
           </div>

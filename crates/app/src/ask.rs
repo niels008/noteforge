@@ -215,7 +215,7 @@ pub fn build_prompt(sources: &[AskSource], history: &[AskTurn], question: &str) 
         s.push_str("The conversation so far:\n");
         for t in recent {
             let who = if t.role == "user" { "User" } else { "Assistant" };
-            s.push_str(&format!("{who}: {}\n", t.text.chars().take(800).collect::<String>()));
+            s.push_str(&format!("{who}: {}\n", t.text.chars().take(3000).collect::<String>()));
         }
         s.push('\n');
     }

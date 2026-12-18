@@ -407,13 +407,23 @@ export function noteContext(): { id: string; title: string; text: string } | nul
 }
 
 /** Adds the assistant's draft to the end of the open note, or replaces the note's text with it. The caller asks first for a replace. */
-export async function applyDraft(mode: "append" | "replace", draft: string, expectId: string | null = null): Promise<void> {
+export async function applyDraft(mode: "append" | "replace", draft: string, expectId: string | null = null): Promise<{ id: string; before: string }> {
   if (ed.id === null) throw "open a note first";
   if (expectId !== null && ed.id !== expectId) throw "this draft was written for another note: open that note first";
   await flush();
   const id = ed.id;
   const n = await call("get_note", { id });
   const body = mode === "append" ? n.body.replace(/\s+$/, "") + (n.body.trim() ? "\n\n" : "") + draft + "\n" : draft + "\n";
+  await call("update_note", { id, title: n.title, body, pinned: n.pinned });
+  await reload();
+  await reloadOpenNote();
+  return { id, before: n.body };
+}
+
+/** Puts a note's text back as it was before the assistant changed it. */
+export async function restoreBody(id: string, body: string): Promise<void> {
+  await flush();
+  const n = await call("get_note", { id });
   await call("update_note", { id, title: n.title, body, pinned: n.pinned });
   await reload();
   await reloadOpenNote();

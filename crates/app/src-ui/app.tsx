@@ -192,6 +192,7 @@ document.addEventListener("keydown", (e) => {
   }
   else if (mod && e.key === "[") { e.preventDefault(); back(); }
   else if (mod && e.key === "]") { e.preventDefault(); forward(); }
+  else if (e.key === "Escape" && !dialogOpen() && !paletteOpen() && !$("assistant").hidden) toggleAssistant(false);
   else if (e.key === "Escape" && !dialogOpen() && !paletteOpen() && nav.item) closeItem();
   else if (nav.route.page === "calendar" && !dialogOpen() && !paletteOpen() && !(e.target instanceof HTMLElement && (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable))) {
     if (calendarKey(e)) e.preventDefault(); // Google Calendar keys: d w m 3 t j k c

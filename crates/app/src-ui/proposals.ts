@@ -21,3 +21,11 @@ export function draftTitle(draft: string, fallback: string): string {
   const first = draft.split("\n").map((l) => l.replace(/^[#>\-*\s]+/, "").replace(/[*_`[\]]/g, "").trim()).find(Boolean) ?? "";
   return (first || fallback).slice(0, 80);
 }
+
+const WRITE_REQUEST = /\b(rewrite|rewording|draft|write|compose|summari[sz]e|outline|e-?mail|translate|shorten|schrijf|herschrijf|samenvat|vertaal|concept)/i;
+
+/** Small models often forget the ```draft fence. When the question asked for text and the reply is just text, offer the whole reply as the draft. */
+export function withFallbackDraft(r: Reply, question: string): Reply {
+  if (r.drafts.length > 0 || r.tasks.length > 0 || !WRITE_REQUEST.test(question) || r.prose.length < 40) return r;
+  return { ...r, drafts: [r.prose], prose: "" };
+}

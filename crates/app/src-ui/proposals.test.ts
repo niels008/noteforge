@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { draftTitle, parseReply } from "./proposals";
+import { draftTitle, parseReply, withFallbackDraft } from "./proposals";
 
 describe("parseReply", () => {
   it("separates the sentence, the draft and the task lines", () => {
@@ -30,5 +30,20 @@ describe("draftTitle", () => {
     expect(draftTitle("# **Launch** plan\n\ntext", "x")).toBe("Launch plan");
     expect(draftTitle("\n\n", "Fallback")).toBe("Fallback");
     expect(draftTitle("- [[Link]] first", "x")).toBe("Link first");
+  });
+});
+
+describe("withFallbackDraft", () => {
+  const long = "Hi Anna, thanks for the call today. I will send the quote on Friday and book the room.";
+  it("offers a plain reply to a writing request as the draft", () => {
+    const r = withFallbackDraft(parseReply(long), "Draft a follow-up email");
+    expect(r.drafts).toEqual([long]);
+    expect(r.prose).toBe("");
+  });
+  it("leaves questions, short replies and replies that already have a draft or tasks alone", () => {
+    expect(withFallbackDraft(parseReply(long), "What did we decide?").drafts).toEqual([]);
+    expect(withFallbackDraft(parseReply("Sure."), "Draft an email").drafts).toEqual([]);
+    expect(withFallbackDraft(parseReply("Ok\n```draft\nx\n```"), "Draft an email").drafts).toEqual(["x"]);
+    expect(withFallbackDraft(parseReply(long + "\nTASK: Send"), "Draft an email").drafts).toEqual([]);
   });
 });
