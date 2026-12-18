@@ -452,6 +452,11 @@ pub async fn meet_regenerate(app: tauri::AppHandle, s: State<'_, MeetState>, id:
             changed(&app3);
         })?;
         let body = summary::replace_summary(&note.body, &text).ok_or("this note has no place for a summary")?;
+        // safety: the transcript and your notes must come out exactly as they went in, or nothing is saved
+        match summary::parse_note(&body, &settings.language) {
+            Some(after) if after.transcript.lines == parsed.transcript.lines && after.notes == parsed.notes => {}
+            _ => return Err("the note was not changed, because the transcript would not have stayed exactly the same".into()),
+        }
         let mut guard = notes_state.lock().map_err(|_| "internal state is unavailable".to_string())?;
         let new_id = guard.update(&id, &note.title, &body, note.pinned)?;
         guard.get(&new_id)
