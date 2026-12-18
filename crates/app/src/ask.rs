@@ -246,7 +246,7 @@ impl AskState {
     }
 
     /// Runs `f` with the model (started on first use, kept loaded for a few minutes so follow-up questions are quick).
-    fn with_llm<T>(&self, meet: &MeetState, f: impl FnOnce(&mut Llm) -> Result<T, String>) -> Result<T, String> {
+    pub(crate) fn with_llm<T>(&self, meet: &MeetState, f: impl FnOnce(&mut Llm) -> Result<T, String>) -> Result<T, String> {
         if meet.is_busy() {
             return Err("wait until the current meeting or summary is finished".into());
         }
@@ -351,7 +351,7 @@ pub fn ask_start(app: tauri::AppHandle, a: AskShared, question: String, history:
     Ok(())
 }
 
-fn meet_is_qwen(app: &tauri::AppHandle) -> bool {
+pub(crate) fn meet_is_qwen(app: &tauri::AppHandle) -> bool {
     app.state::<MeetState>().llm_path().map(|(_, q)| q).unwrap_or(false)
 }
 

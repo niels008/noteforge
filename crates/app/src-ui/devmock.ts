@@ -53,6 +53,8 @@ const JTASKS: TaskView[] = [
 ];
 let promptGone = false;
 const ask = { job: 0, phase: "idle", question: "", started: 0, answer: "", sources: [] as { n: number; id: string; title: string }[] };
+const briefSettings = { enabled: false, time: "08:30", weekdays_only: true, last_sent: null as string | null };
+const po = { phase: "idle", started: 0, job: 0, done: false };
 const macCals = [{ id: "c1", title: "niels@work", account: "Google (work)" }, { id: "c2", title: "Birthdays", account: "iCloud" }];
 const gcal = { macOn: false, macSel: ["c1", "c2"], configured: false, ical: false, connected: false, connecting: false, prompt_event: true, prompt_mic: true };
 const gcalState = (): Result<"gcal_status"> => ({ ...gcal, synced_ms: gcal.connected ? Date.now() : 0, events: gcal.connected ? 1 : 0, error: null, mic_supported: true, mac_supported: true, mac_on: gcal.macOn, mac_access: gcal.macOn ? "granted" : "undetermined", mac_calendars: gcal.macOn ? macCals.map((c) => ({ ...c, selected: gcal.macSel.includes(c.id) })) : [] });
@@ -186,6 +188,30 @@ const handlers: Handlers = {
     const shown = Math.min(full.length, Math.floor((Date.now() - ask.started) / 25));
     if (shown >= full.length) { ask.phase = "idle"; ask.answer = full; ask.sources = [{ n: 1, id: notes[0]?.id ?? "x", title: notes[0]?.title ?? "Payroll migration" }]; }
     return { phase: ask.phase, answer: ask.phase === "idle" ? full : full.slice(0, shown), sources: ask.phase === "idle" ? ask.sources : [], error: null, job: ask.job };
+  },
+  brief_status: () => {
+    const open = [...tasks, ...(jira.connected ? JTASKS : [])].filter((t) => t.status !== "done" && !t.parent);
+    const row = (t: TaskView) => ({ id: t.id, title: t.title, due: t.due, source: t.readonly ? "jira" : "local", priority: t.priority, status: t.status });
+    return {
+      settings: briefSettings, jira_connected: jira.connected, calendar_connected: gcal.connected,
+      brief: {
+        date: today,
+        overdue: open.filter((t) => t.due && t.due < today).map(row), today: open.filter((t) => t.due === today).map(row),
+        soon: open.filter((t) => t.due && t.due > today).map(row), undated: open.filter((t) => !t.due).map(row),
+        events_today: events.filter((e) => e.date === today).map((e) => ({ id: e.id, title: e.title, start: e.start })),
+        from_notes: [{ note_id: notes[0]?.id ?? "x", note_title: notes[0]?.title ?? "Payroll migration", text: "Send the offer to the customer (Anna, Friday)" }],
+        open_local: open.filter((t) => !t.readonly).length, open_jira: open.filter((t) => t.readonly).length,
+      },
+    };
+  },
+  brief_set_settings: ({ enabled, time, weekdaysOnly }) => { Object.assign(briefSettings, { enabled, time, weekdays_only: weekdaysOnly }); return { ...briefSettings }; },
+  brief_test: () => {},
+  po_start: () => { po.phase = "running"; po.started = Date.now(); po.job++; },
+  po_cancel: () => { po.phase = "idle"; },
+  po_status: () => {
+    if (po.phase === "running" && Date.now() - po.started > 1500) { po.phase = "idle"; po.done = true; }
+    const idea = { title: "Bulk PDF export of payslips", why: "HR admins want to download all payslips of a month at once.", quote: "customers keep asking whether they can export the payslips as a PDF in bulk", quote_found: true, sources: [{ id: notes[0]?.id ?? "x", title: notes[0]?.title ?? "Payroll migration" }], similar_key: jira.connected ? "PAY-12" : null, similar_title: jira.connected ? "Export payslips to PDF" : null };
+    return { phase: po.phase, progress: po.phase === "running" ? "Reading 1 of 2: Payroll migration" : "", ideas: po.done ? [idea, { ...idea, title: "Single sign-on with Microsoft", why: "IT wants one login.", quote: "we need SSO", quote_found: false, similar_key: null, similar_title: null }] : [], notes_read: po.done ? [idea.sources[0]!] : [], jira_issues: jira.connected ? 2 : 0, error: null, job: po.job, done: po.done };
   },
   jira_status: () => jiraState(),
   jira_connect: ({ site, email }) => { jira.connected = true; jira.site = "https://" + site.replace(/^https:\/\//, ""); jira.email = email; return jiraState(); },

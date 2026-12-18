@@ -104,7 +104,7 @@ Key modules in `crates/app/src`: `main.rs` (command registration, window, lifecy
 notes, tasks and events are read and written, shared by the UI and the MCP server), `vault.rs` (safe path handling
 for the notes folder), `index.rs` (search index), `secrets.rs`, `applock.rs`, `mcp_server.rs`/`mcp.rs`, `syncapp.rs`,
 `gcal.rs`/`maccal.rs`/`ical.rs`/`jira.rs` (read-only integrations), `callwatch.rs` (microphone-in-use detection),
-`meetapp.rs` (recording sessions, settings, models), `ask.rs` (question answering over notes), `perms.rs`.
+`meetapp.rs` (recording sessions, settings, models), `ask.rs` (question answering over notes), `brief.rs` (daily briefing and reminder), `po.rs` (product ideas from meetings), `perms.rs`.
 
 ### Where data lives
 
@@ -120,7 +120,8 @@ for the notes folder), `index.rs` (search index), `secrets.rs`, `applock.rs`, `m
 | Meeting audio | Not kept; optional WAV in `meeting-audio/` if switched on | Off by default |
 | Models | App data, pinned by URL and SHA-256 | Verified before use |
 | Ask chat | Memory only | Not saved |
-| Settings, sync peers, onboarding state | Small JSON files in app data | Contain no secrets |
+| Settings, sync peers, onboarding state, reminder settings (`brief.json`) | Small JSON files in app data | Contain no secrets |
+| Briefing and product ideas | Memory only | Not saved |
 
 ### Data flows and network connections
 
@@ -180,6 +181,7 @@ defaults are closed and every external connection is opt-in.
 **On-device AI and meetings**
 - Recording, transcription, summaries and Ask run locally in separate helper processes; nothing is sent
   anywhere. Audio is not kept unless switched on. Recording the far side of a call is off by default.
+- The briefing reminder shows counts only, no task titles, so nothing private appears on a locked screen.
 - Prompt-injection awareness: notes, transcripts and calendar text are treated as data; the model only answers
   or proposes tasks, and the user reviews and ticks every task before it is created.
 
@@ -294,6 +296,12 @@ Settings > Google Calendar shows your Google events in the calendar (read-only) 
 - **Where things are kept:** the client ID, secret and refresh token live only in the system keychain. Events are held in memory (title, time, Meet link; no attendees or descriptions) and are never written to disk or synced. Disconnecting revokes the token and clears everything.
 - **Prompts:** a small "Record this meeting?" card appears when (a) a calendar event with a Meet link starts, and/or (b) another app starts using the microphone (macOS only; only the on/off state of the microphone is read). "Not now" snoozes for 10 minutes. Both can be turned off.
 - Google events cannot be edited or deleted from Noteforge. A recording started from an event names the note after it.
+
+## Briefing and Product
+
+**Briefing** (sidebar) answers "what still needs doing?" from every place Noteforge knows about: your own tasks, Jira issues, today's events (Mac calendars, iCal or Google) and the unchecked to-dos in meeting notes from the last 14 days that are not tasks yet ("Make task" turns one into a task that links back to the note). It is grouped as overdue, due today, events today, from recent meetings, the next 7 days and no date; Refresh asks Jira and the calendar for fresh data first. An optional **daily reminder** (off by default; time and weekdays-only are set on the page) shows one notification with counts only, never task titles, once a day while the app runs (after wake-up if the computer was asleep). Nothing is sent anywhere; settings are in `brief.json` in the app data folder.
+
+**Product** (sidebar) is for a product owner. The local language model reads recent meeting notes (summary and transcript, up to 8 notes from the last 7 to 90 days) and lists feature ideas that people asked for or complained about, each with a quote as evidence. Quotes are checked against the note text and flagged when they are not word for word in it, the same idea in several meetings is merged ("3 meetings"), and ideas that look like an issue on your Jira list are marked "Maybe already PAY-12" so you do not add them twice (connect Jira and set its search to the whole project to compare with the whole backlog). Each idea can be copied as text for a Jira story or turned into a task. Jira is only read, never written. It needs the summary model (Meetings > Models), runs on this computer, keeps results in memory only, and the ideas are suggestions: check the quotes before acting. Code: `crates/app/src/brief.rs`, `po.rs`.
 
 ## Jira
 
