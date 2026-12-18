@@ -1,2 +1,5 @@
-/** Join class names, skipping empty ones. */
-export const cn = (...parts: (string | false | null | undefined)[]): string => parts.filter(Boolean).join(" ");
+import { clsx, type ClassValue } from "clsx";
+import { twMerge } from "tailwind-merge";
+
+/** Join class names; later Tailwind classes win over earlier conflicting ones (shadcn's `cn`). */
+export const cn = (...inputs: ClassValue[]): string => twMerge(clsx(inputs));

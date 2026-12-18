@@ -390,25 +390,26 @@ button.more:hover { text-decoration: underline; }
    The colours below are that library's theme values (light and dark), mapped onto this app's variables. */
 :root[data-theme="ui"], :root[data-theme="ui-dark"] {
   --radius: 0.375rem; --r-card: 0.5rem; --r-row: 0.375rem;
-  --ring-ui: oklch(0.708 0 0);
+  --ring-ui: oklch(0.709 0.01 56.259); /* shadcn Stone */
 }
 :root, :root[data-theme="ui"] {
-  --frame: oklch(0.985 0 0); --frame-text: oklch(0.145 0 0); --frame-muted: oklch(0.5 0 0); --frame-hover: oklch(0.96 0 0); --frame-active: oklch(0.93 0 0);
-  --card: oklch(1 0 0); --text: oklch(0.145 0 0); --muted: oklch(0.5 0 0); --row: oklch(0.97 0 0); --line: oklch(0.922 0 0); --chip: oklch(0.97 0 0); --input: oklch(0.97 0 0);
-  --accent: oklch(0.205 0 0); --danger: oklch(0.577 0.245 27.325);
-  --event-bg: oklch(0.94 0 0); --event-text: oklch(0.205 0 0); --task-bg: oklch(0.97 0 0);
+  /* shadcn/ui "Stone" base colour: warm greys (hue ~50-100). Names on the right are shadcn's tokens. */
+  --frame: oklch(0.985 0.001 106.423); --frame-text: oklch(0.147 0.004 49.25); --frame-muted: oklch(0.53 0.013 58.071); --frame-hover: oklch(0.97 0.001 106.424); --frame-active: oklch(0.923 0.003 48.717); /* sidebar, foreground, muted-foreground (L 0.553 -> 0.53 so it keeps WCAG AA 4.5:1 on grey rows), accent, border */
+  --card: oklch(1 0 0); --text: oklch(0.147 0.004 49.25); --muted: oklch(0.53 0.013 58.071); --row: oklch(0.97 0.001 106.424); --line: oklch(0.923 0.003 48.717); --chip: oklch(0.97 0.001 106.424); --input: oklch(0.97 0.001 106.424);
+  --accent: oklch(0.216 0.006 56.043); --danger: oklch(0.577 0.245 27.325); /* primary, destructive */
+  --event-bg: oklch(0.94 0.003 49.25); --event-text: oklch(0.216 0.006 56.043); --task-bg: oklch(0.97 0.001 106.424);
   --pr-0: #85827c; --pr-1: #2563eb; --pr-2: #b45309; --pr-3: #dc2626; /* task ring colours: at least 3:1 on white */
-  --border-input: oklch(0.62 0 0); --on-accent: oklch(0.985 0 0); --on-danger: oklch(0.985 0 0); /* text on a filled accent / danger background */
+  --border-input: oklch(0.62 0.012 56.259); --on-accent: oklch(0.985 0.001 106.423); --on-danger: oklch(0.985 0.001 106.423); /* text on a filled accent / danger background */
 }
 :root[data-theme="ui-dark"] {
-  /* soft charcoal with a hint of blue: lighter than black, easy on the eyes, text not pure white */
+  /* shadcn/ui "Stone" dark. (Replaces the earlier softer blue-tinted charcoal; see git history to restore it.) */
   color-scheme: dark;
-  --frame: oklch(0.225 0.012 265); --frame-text: oklch(0.93 0.008 265); --frame-muted: oklch(0.74 0.012 265); --frame-hover: oklch(0.285 0.014 265); --frame-active: oklch(0.32 0.016 265);
-  --card: oklch(0.265 0.013 265); --text: oklch(0.93 0.008 265); --muted: oklch(0.74 0.012 265); --row: oklch(0.305 0.015 265); --line: oklch(1 0 0 / 11%); --chip: oklch(0.32 0.016 265); --input: oklch(1 0 0 / 7%);
-  --accent: oklch(0.82 0.06 265); --danger: oklch(0.72 0.17 22);
-  --event-bg: oklch(0.38 0.03 265); --event-text: oklch(0.95 0.008 265); --task-bg: oklch(0.305 0.015 265);
+  --frame: oklch(0.147 0.004 49.25); --frame-text: oklch(0.985 0.001 106.423); --frame-muted: oklch(0.709 0.01 56.259); --frame-hover: oklch(0.216 0.006 56.043); --frame-active: oklch(0.268 0.007 34.298); /* background, foreground, muted-foreground, card, accent */
+  --card: oklch(0.216 0.006 56.043); --text: oklch(0.985 0.001 106.423); --muted: oklch(0.709 0.01 56.259); --row: oklch(0.268 0.007 34.298); --line: oklch(1 0 0 / 10%); --chip: oklch(0.268 0.007 34.298); --input: oklch(1 0 0 / 15%);
+  --accent: oklch(0.923 0.003 48.717); --danger: oklch(0.704 0.191 22.216); /* primary, destructive */
+  --event-bg: oklch(0.33 0.008 49.25); --event-text: oklch(0.985 0.001 106.423); --task-bg: oklch(0.268 0.007 34.298);
   --pr-0: #b9b6b0; --pr-1: #6aa8f7; --pr-2: #f0a62b; --pr-3: #f58a8a;
-  --border-input: oklch(0.62 0.015 265); --on-accent: oklch(0.2 0.012 265); --on-danger: oklch(0.17 0.01 265);
+  --border-input: oklch(0.62 0.012 56.259); --on-accent: oklch(0.216 0.006 56.043); --on-danger: oklch(0.147 0.004 49.25);
 }
 :root[data-theme="ui-dark"] .chip.red { background: oklch(0.3 0.08 27); color: oklch(0.8 0.12 25); }
 :root[data-theme="ui-dark"] .chip.amber { background: oklch(0.32 0.06 80); color: oklch(0.85 0.11 85); }

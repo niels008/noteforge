@@ -2,11 +2,12 @@
 // as a list you tick, then they become tasks that link back to the note.
 
 import { useEffect, useState } from "react";
-import { call, toast } from "./ui";
+import { call, setDialogOpen, toast } from "./ui";
 import { S, reload } from "./store";
 import { addLink } from "./tasklinks";
 import { createTaskFromText } from "./tasks";
 import { Button } from "./components/ui/button";
+import { Dialog, DialogContent, DialogFooter, DialogTitle } from "./components/ui/dialog";
 import { Input } from "./components/ui/input";
 
 interface Cand { text: string; on: boolean; existing: boolean }
@@ -30,12 +31,7 @@ export function TaskPickerHost() {
     };
     return () => { open = null; };
   }, []);
-  useEffect(() => {
-    if (!note) return;
-    const k = (e: KeyboardEvent) => { if (e.key === "Escape") setNote(null); };
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
-  }, [note]);
+  useEffect(() => { setDialogOpen(!!note); return () => setDialogOpen(false); }, [note]);
   if (!note) return null;
 
   async function findMore() {
@@ -59,9 +55,9 @@ export function TaskPickerHost() {
   }
   const count = cands.filter((c) => c.on && c.text.trim()).length;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30" onMouseDown={(e) => { if (e.target === e.currentTarget) setNote(null); }}>
-      <div role="dialog" aria-modal="true" aria-labelledby="tp-title" className="flex max-h-[80vh] w-[34rem] max-w-[92vw] flex-col gap-3 rounded-xl border border-border bg-background p-4 shadow-lg">
-        <b id="tp-title">Tasks from “{note.title}”</b>
+    <Dialog open onOpenChange={(o) => { if (!o) setNote(null); }}>
+      <DialogContent className="w-[34rem]" closeLabel="Close">
+        <DialogTitle>Tasks from “{note.title}”</DialogTitle>
         <div className="min-h-0 grow overflow-y-auto">
           {cands.length === 0 && <div className="text-sm text-muted-foreground">{busy ? "Looking…" : asked ? "No more tasks found." : "No to-dos are written in this note. You can ask the local model to look for tasks in the text."}</div>}
           {cands.map((c, i) => (
@@ -73,12 +69,12 @@ export function TaskPickerHost() {
           ))}
         </div>
         <div className="text-xs text-muted-foreground">Dates like “friday 16:00”, “#tag” and “!high” in a line are understood. Each task links back to this note.</div>
-        <div className="flex flex-wrap justify-end gap-2">
+        <DialogFooter>
           <Button disabled={busy || asked} title="Uses the model on this computer; the first time takes a few seconds" onClick={() => void findMore()}>Find more with AI</Button>
           <Button onClick={() => setNote(null)}>Cancel</Button>
           <Button variant="default" disabled={busy || count === 0} onClick={() => void add()}>{count > 0 ? `Add ${count} task${count === 1 ? "" : "s"}` : "Add"}</Button>
-        </div>
-      </div>
-    </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
