@@ -401,13 +401,14 @@ button.more:hover { text-decoration: underline; }
   --border-input: oklch(0.62 0 0); --on-accent: oklch(0.985 0 0); --on-danger: oklch(0.985 0 0); /* text on a filled accent / danger background */
 }
 :root[data-theme="ui-dark"] {
+  /* soft charcoal with a hint of blue: lighter than black, easy on the eyes, text not pure white */
   color-scheme: dark;
-  --frame: oklch(0.145 0 0); --frame-text: oklch(0.985 0 0); --frame-muted: oklch(0.708 0 0); --frame-hover: oklch(0.269 0 0); --frame-active: oklch(0.269 0 0);
-  --card: oklch(0.205 0 0); --text: oklch(0.985 0 0); --muted: oklch(0.708 0 0); --row: oklch(0.269 0 0); --line: oklch(1 0 0 / 10%); --chip: oklch(0.269 0 0); --input: oklch(1 0 0 / 8%);
-  --accent: oklch(0.87 0 0); --danger: oklch(0.704 0.191 22.216);
-  --event-bg: oklch(0.371 0 0); --event-text: oklch(0.985 0 0); --task-bg: oklch(0.269 0 0);
-  --pr-0: #b9b6b0; --pr-1: #60a5fa; --pr-2: #f0a62b; --pr-3: #f87171;
-  --border-input: oklch(0.58 0 0); --on-accent: oklch(0.205 0 0); --on-danger: oklch(0.145 0 0);
+  --frame: oklch(0.225 0.012 265); --frame-text: oklch(0.93 0.008 265); --frame-muted: oklch(0.74 0.012 265); --frame-hover: oklch(0.285 0.014 265); --frame-active: oklch(0.32 0.016 265);
+  --card: oklch(0.265 0.013 265); --text: oklch(0.93 0.008 265); --muted: oklch(0.74 0.012 265); --row: oklch(0.305 0.015 265); --line: oklch(1 0 0 / 11%); --chip: oklch(0.32 0.016 265); --input: oklch(1 0 0 / 7%);
+  --accent: oklch(0.82 0.06 265); --danger: oklch(0.72 0.17 22);
+  --event-bg: oklch(0.38 0.03 265); --event-text: oklch(0.95 0.008 265); --task-bg: oklch(0.305 0.015 265);
+  --pr-0: #b9b6b0; --pr-1: #6aa8f7; --pr-2: #f0a62b; --pr-3: #f58a8a;
+  --border-input: oklch(0.62 0.015 265); --on-accent: oklch(0.2 0.012 265); --on-danger: oklch(0.17 0.01 265);
 }
 :root[data-theme="ui-dark"] .chip.red { background: oklch(0.3 0.08 27); color: oklch(0.8 0.12 25); }
 :root[data-theme="ui-dark"] .chip.amber { background: oklch(0.32 0.06 80); color: oklch(0.85 0.11 85); }
@@ -451,7 +452,7 @@ button.more:hover { text-decoration: underline; }
 :root[data-theme^="ui"] .swatch { border-radius: var(--radius); }
 :root[data-theme^="ui"] .vault-row input, :root[data-theme^="ui"] .secret-field input, :root[data-theme^="ui"] .secret-field select, :root[data-theme^="ui"] .secret-field textarea { border-radius: var(--radius); background: var(--card); border: 1px solid var(--line); }
 .sw-ui { background: oklch(0.985 0 0); border: 1px solid oklch(0.922 0 0); } .sw-ui i:first-child { background: oklch(0.93 0 0); } .sw-ui i:last-child { background: #fff; border: 1px solid oklch(0.922 0 0); }
-.sw-ui-dark { background: oklch(0.145 0 0); border: 1px solid oklch(1 0 0 / 10%); } .sw-ui-dark i:first-child { background: oklch(0.269 0 0); } .sw-ui-dark i:last-child { background: oklch(0.205 0 0); }
+.sw-ui-dark { background: oklch(0.225 0.012 265); border: 1px solid oklch(1 0 0 / 10%); } .sw-ui-dark i:first-child { background: oklch(0.305 0.015 265); } .sw-ui-dark i:last-child { background: oklch(0.265 0.013 265); }
 
 /* ---- Lucide icons (all themes) ---------------------------------------------------------------------- */
 .icon { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; vertical-align: -0.125em; pointer-events: none; }

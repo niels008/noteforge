@@ -2885,7 +2885,7 @@ dependencies = [
 
 [[package]]
 name = "noteforge-app"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "aes-gcm 0.10.3",
  "base64 0.22.1",
@@ -2916,7 +2916,7 @@ dependencies = [
 
 [[package]]
 name = "noteforge-asr"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2925,18 +2925,18 @@ dependencies = [
 
 [[package]]
 name = "noteforge-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "noteforge-core",
 ]
 
 [[package]]
 name = "noteforge-core"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "noteforge-llm"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "llama-cpp-2",
  "serde",
@@ -2945,7 +2945,7 @@ dependencies = [
 
 [[package]]
 name = "noteforge-meet"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "block2",
  "cpal",
@@ -2961,7 +2961,7 @@ dependencies = [
 
 [[package]]
 name = "noteforge-store"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "noteforge-core",
  "rusqlite",
@@ -2969,7 +2969,7 @@ dependencies = [
 
 [[package]]
 name = "noteforge-sync"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "getrandom 0.3.4",

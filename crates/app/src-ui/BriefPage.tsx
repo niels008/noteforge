@@ -26,7 +26,7 @@ function TaskRows({ rows }: { rows: BriefTask[] }) {
     <ul className="m-0 flex list-none flex-col p-0">
       {rows.map((t) => (
         <li key={t.id}>
-          <button className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted" onClick={() => openItem("task", t.id)}>
+          <button className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm !border-0 !bg-transparent !shadow-none hover:!bg-muted" onClick={() => openItem("task", t.id)}>
             <span className="grow truncate">{t.title}</span>
             {t.priority >= 3 && <Badge variant="red">high</Badge>}
             {t.source === "jira" && <Badge>Jira</Badge>}
@@ -111,7 +111,7 @@ export function BriefPage() {
         <Section title="Events today" count={b.events_today.length}>
           <ul className="m-0 flex list-none flex-col p-0">
             {b.events_today.map((e) => (
-              <li key={e.id}><button className="flex w-full gap-3 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted" onClick={() => openItem("event", e.id)}><span className="w-12 shrink-0 text-muted-foreground">{e.start ?? "all day"}</span>{e.title}</button></li>
+              <li key={e.id}><button className="flex w-full gap-3 rounded-md px-2 py-1.5 text-left text-sm !border-0 !bg-transparent !shadow-none hover:!bg-muted" onClick={() => openItem("event", e.id)}><span className="w-12 shrink-0 text-muted-foreground">{e.start ?? "all day"}</span>{e.title}</button></li>
             ))}
           </ul>
         </Section>
