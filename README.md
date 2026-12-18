@@ -4,6 +4,8 @@ A local-first, offline-capable Markdown note app and planner in Rust (Tauri 2). 
 hardest to get right, the document model and device-to-device sync with deterministic conflict handling, and now
 includes the desktop app, an assistant (MCP) server, meeting notes, calendars, Jira and on-device AI.
 
+See **[What's new](whats-new/README.md)** for short GIFs of the latest features.
+
 ```
 cargo test --workspace      # core, store and app tests
 cargo run -p noteforge-cli  # laptop and phone edit one note offline, then sync
