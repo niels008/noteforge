@@ -5,3 +5,4 @@ node_modules/
 /crates/app/dist
 .DS_Store
 .claude/auto-commit.log
+/crates/app/helpers

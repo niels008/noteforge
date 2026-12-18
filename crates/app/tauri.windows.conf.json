@@ -1,0 +1,8 @@
+{
+  "bundle": {
+    "resources": {
+      "helpers/noteforge-asr.exe": "helpers/noteforge-asr.exe",
+      "helpers/noteforge-llm.exe": "helpers/noteforge-llm.exe"
+    }
+  }
+}

@@ -13,12 +13,19 @@ pub struct Helper {
     out: BufReader<ChildStdout>,
 }
 
-/// Where a helper lives: next to the app's own executable (or in `NOTEFORGE_HELPER_DIR`, for development and tests).
+/// Where a helper lives: next to the app's own executable (macOS bundle, development builds), in a `helpers`
+/// folder of the app's resources (Windows, Linux), or in `NOTEFORGE_HELPER_DIR` (development and tests).
 pub fn helper_path(name: &str) -> PathBuf {
-    let exe = std::env::current_exe().unwrap_or_default();
-    let dir = std::env::var_os("NOTEFORGE_HELPER_DIR").map(PathBuf::from).unwrap_or_else(|| exe.parent().map(Path::to_path_buf).unwrap_or_default());
     let file = if cfg!(windows) { format!("{name}.exe") } else { name.to_string() };
-    dir.join(file)
+    if let Some(dir) = std::env::var_os("NOTEFORGE_HELPER_DIR") {
+        return PathBuf::from(dir).join(file);
+    }
+    let exe = std::env::current_exe().unwrap_or_default();
+    let dir = exe.parent().map(Path::to_path_buf).unwrap_or_default();
+    [dir.join(&file), dir.join("helpers").join(&file), dir.join("../lib/Noteforge/helpers").join(&file), dir.join("../Resources/helpers").join(&file)]
+        .into_iter()
+        .find(|p| p.exists())
+        .unwrap_or_else(|| dir.join(&file))
 }
 
 /// Parses one protocol line; anything without the `NF:` prefix is not ours.

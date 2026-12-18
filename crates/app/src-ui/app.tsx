@@ -28,6 +28,7 @@ if (/Mac/i.test(navigator.platform)) document.body.classList.add("mac");
 
 import { SecretsPage } from "./SecretsPage";
 import { SettingsPage } from "./SettingsPage";
+import { MeetingsPage } from "./MeetingsPage";
 import { createSlot, reactPage, unmountReact } from "./react-bridge";
 
 import "./tailwind.css";
@@ -71,7 +72,7 @@ function renderSidebar() {
 type Mountable = Node | false | null | undefined | readonly Mountable[];
 const flatNodes = (m: Mountable): Node[] => (Array.isArray(m) ? m.flatMap(flatNodes) : m instanceof Node ? [m] : []);
 
-const REACT_PAGES = new Set<Page>(["today", "upcoming", "events", "tasks", "secrets", "settings", "notes", "scope", "graph", "calendar"]);
+const REACT_PAGES = new Set<Page>(["today", "upcoming", "events", "tasks", "secrets", "settings", "notes", "meetings", "scope", "graph", "calendar"]);
 
 function renderPage() {
   const r = nav.route;
@@ -80,6 +81,7 @@ function renderPage() {
     case "upcoming": nodes = reactPage("upcoming", <AgendaPage title="Upcoming" sub="Next 30 days" />); break;
     case "calendar": nodes = reactPage("calendar", <CalendarPage />); break;
     case "notes": nodes = reactPage("notes", <NotesPage />); break;
+    case "meetings": nodes = reactPage("meetings", <MeetingsPage />); break;
     case "graph": nodes = reactPage("graph", <GraphPage />); break;
     case "secrets": nodes = reactPage("secrets", <SecretsPage />); break;
     case "tasks": nodes = reactPage("tasks", <TasksPage />); break;
@@ -172,7 +174,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) flush
 setInterval(() => { if (unlocked && !document.hidden && ["calendar", "today"].includes(nav.route.page)) reload("page"); }, 60000);
 
 // Deep links: "#/calendar" opens that page, also while the app is running.
-const PAGES: readonly Page[] = ["today", "upcoming", "calendar", "notes", "graph", "secrets", "tasks", "events", "settings"];
+const PAGES: readonly Page[] = ["today", "upcoming", "calendar", "notes", "meetings", "graph", "secrets", "tasks", "events", "settings"];
 const pageFromHash = (): Page | null => { const m = /^#\/(\w+)/.exec(location.hash); return PAGES.find((p) => p === m?.[1]) ?? null; };
 // "#/open/task/<id>" (also event, note) opens that item in the side panel.
 const ITEM_KINDS: readonly ItemKind[] = ["task", "event", "note"];

@@ -1,0 +1,10 @@
+{
+  "bundle": {
+    "macOS": {
+      "files": {
+        "MacOS/noteforge-asr": "helpers/noteforge-asr",
+        "MacOS/noteforge-llm": "helpers/noteforge-llm"
+      }
+    }
+  }
+}

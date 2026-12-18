@@ -38,6 +38,19 @@ pub const CATALOG: &[Model] = &[
     Model { id: "qwen3-1.7b", kind: Kind::Llm, name: "Qwen3 1.7B (smallest)", license: "Apache-2.0", url: "https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q8_0.gguf", sha256: "061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a", bytes: 1_830_000_000, min_ram_gb: 0 },
 ];
 
+/// This computer's memory in GB, to pick a summary model it can run; 8 when it cannot be read.
+pub fn system_ram_gb() -> u64 {
+    #[cfg(target_os = "macos")]
+    let bytes = std::process::Command::new("sysctl").args(["-n", "hw.memsize"]).output().ok().and_then(|o| String::from_utf8(o.stdout).ok()).and_then(|s| s.trim().parse::<u64>().ok());
+    #[cfg(target_os = "linux")]
+    let bytes = std::fs::read_to_string("/proc/meminfo").ok().and_then(|s| s.lines().find(|l| l.starts_with("MemTotal:")).and_then(|l| l.split_whitespace().nth(1)?.parse::<u64>().ok())).map(|kb| kb * 1024);
+    #[cfg(target_os = "windows")]
+    let bytes = std::process::Command::new("powershell").args(["-NoProfile", "-Command", "(Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory"]).output().ok().and_then(|o| String::from_utf8(o.stdout).ok()).and_then(|s| s.trim().parse::<u64>().ok());
+    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+    let bytes: Option<u64> = None;
+    bytes.map(|b| b >> 30).filter(|g| *g > 0).unwrap_or(8)
+}
+
 pub fn find(id: &str) -> Option<&'static Model> {
     CATALOG.iter().find(|m| m.id == id)
 }

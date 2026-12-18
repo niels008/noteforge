@@ -47,6 +47,22 @@ const events: EventView[] = [
 ];
 let locked = location.search.includes("locked");
 const sync = { enabled: false, name: "My Mac", offer: false, devices: [] as { id: string; name: string; address: string | null; connected: boolean; last_sync_ms: number | null }[] };
+// ---- meetings (simulated: no microphone or models in the browser) ----
+const meet = { phase: "idle", startedAt: 0, installed: new Set<string>(["whisper-small-q5_1"]), settings: { language: "auto", keep_audio: false, asr: "whisper-small-q5_1", llm: "gemma-4-e4b" }, download: null as { id: string; done: number; total: number; error: string | null } | null, lines: [] as { start_ms: number; text: string }[] };
+const MEET_MODELS = [
+  { id: "whisper-small-q5_1", name: "Whisper small", kind: "speech", bytes: 190_085_487, license: "MIT" },
+  { id: "whisper-base-q5_1", name: "Whisper base (faster, less accurate)", kind: "speech", bytes: 59_707_625, license: "MIT" },
+  { id: "gemma-4-e4b", name: "Gemma 4 E4B (best summaries)", kind: "summary", bytes: 5_530_000_000, license: "Apache-2.0" },
+  { id: "gemma-4-e2b", name: "Gemma 4 E2B (smaller)", kind: "summary", bytes: 3_600_000_000, license: "Apache-2.0" },
+  { id: "qwen3-1.7b", name: "Qwen3 1.7B (smallest)", kind: "summary", bytes: 1_830_000_000, license: "Apache-2.0" },
+];
+const SPOKEN = ["Welcome everyone, today we plan the payroll migration.", "Testing is ninety percent done, two blocking bugs remain.", "We decide to go live on the first of April if the bugs are fixed."];
+const meetState = (): Result<"meet_status"> => {
+  const elapsed = meet.phase === "recording" ? Date.now() - meet.startedAt : 0;
+  if (meet.download) { meet.download.done = Math.min(meet.download.total, meet.download.done + meet.download.total / 8); if (meet.download.done >= meet.download.total && !meet.download.error) { meet.installed.add(meet.download.id); meet.download = null; } }
+  if (meet.phase === "recording") meet.lines = SPOKEN.slice(0, Math.floor(elapsed / 3000)).map((text, i) => ({ start_ms: i * 3000, text }));
+  return { settings: meet.settings, models: MEET_MODELS.map((m) => ({ ...m, installed: meet.installed.has(m.id), selected: m.id === meet.settings.asr || m.id === meet.settings.llm, recommended: m.id === "whisper-small-q5_1" || m.id === "gemma-4-e4b" })), ram_gb: 24, phase: meet.phase, elapsed_ms: elapsed, level: meet.phase === "recording" ? 0.2 + Math.random() * 0.5 : 0, lines: meet.lines, summary: "", download: meet.download, error: null };
+};
 const syncState = (): Result<"sync_status"> => ({
   available: true, enabled: sync.enabled, listening: sync.enabled ? 47900 : null, name: sync.name, devices: sync.devices, error: null,
   offer: sync.offer ? { code: "cactus-lumber-tidy-orbit-fabric-kennel-gentle", expires_in: 290, addresses: ["192.168.1.20:47900"] } : null,
@@ -136,6 +152,21 @@ const handlers: Handlers = {
   lock_status: () => locked,
   lock_app: () => { locked = true; setTimeout(() => location.reload(), 50); },
   unlock: () => new Promise<void>((done) => setTimeout(() => { locked = false; done(); }, 4000)),
+  meet_status: () => meetState(),
+  meet_set_settings: ({ settings }) => { meet.settings = settings; return meetState(); },
+  meet_download_model: ({ id }) => { meet.download = { id, done: 0, total: MEET_MODELS.find((m) => m.id === id)?.bytes ?? 1, error: null }; },
+  meet_cancel_download: () => { meet.download = null; },
+  meet_dismiss_error: () => {},
+  meet_remove_model: ({ id }) => { meet.installed.delete(id); return meetState(); },
+  meet_start: () => { meet.phase = "recording"; meet.startedAt = Date.now(); meet.lines = []; return meetState(); },
+  meet_discard: () => { meet.phase = "idle"; meet.lines = []; },
+  meet_stop: ({ title, notes: mine }) => {
+    meet.phase = "idle";
+    const body = `> Recorded now · 1 min · transcribed and summarized on this computer\n\n## Summary\nThe team plans the payroll migration.\n\n## Action items\n- [ ] Fix two bugs (Anna, 12 March)\n\n${mine ? `## My notes\n\n${mine}\n\n` : ""}## Transcript\n\n${meet.lines.map((l) => `**00:0${l.start_ms / 3000}** ${l.text}`).join("\n\n")}\n`;
+    const n: MockNote = { id: newId("n"), title: title || "Meeting now", body, pinned: false, book: "Meetings", tags: ["meeting"], status: "active", trashed: false, updated_ms: now() };
+    notes.push(n);
+    return view(n);
+  },
   sync_status: () => syncState(),
   sync_set_enabled: ({ enabled }) => { sync.enabled = enabled; return syncState(); },
   sync_set_name: ({ name }) => { sync.name = name; return syncState(); },

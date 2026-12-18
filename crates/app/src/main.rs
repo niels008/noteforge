@@ -4,6 +4,7 @@
 mod applock;
 mod index;
 mod mcp;
+mod meetapp;
 mod mcp_server;
 mod samples;
 mod secrets;
@@ -511,6 +512,7 @@ fn open_data(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let notes = Arc::new(Mutex::new(Notes::open(dir.join("notes.db"))?));
     let notes_for_sync = notes.clone();
     app.manage(notes.clone());
+    app.manage(meetapp::MeetState::open(&dir));
     app.manage(secrets::Secrets::open(&dir, Box::new(secrets::OsKeyStore::new())));
     // Tell the window to reload when an assistant changed something.
     let handle = app.clone();
@@ -584,7 +586,7 @@ fn main() {
             list_tasks, create_task, update_task, delete_task, list_events, create_event, update_event, delete_event,
             create_book, rename_book, delete_book, create_tag, rename_tag, set_tag_color, delete_tag,
             vault_info, add_sample_notes, remove_sample_notes, set_vault, refresh_vault, resolve_link, links_in, tasks_for_note, note_names, graph, attachment_url, add_image,
-            lock_status, unlock, lock_app, sync_status, sync_set_enabled, sync_set_name, sync_begin_pairing, sync_cancel_pairing, sync_pair_with, sync_pair_code, sync_remove_device, mcp_status, mcp_set, mcp_new_token, secrets_list, secret_get, secret_save, secret_delete
+            lock_status, unlock, lock_app, sync_status, sync_set_enabled, sync_set_name, sync_begin_pairing, sync_cancel_pairing, sync_pair_with, sync_pair_code, sync_remove_device, meetapp::meet_status, meetapp::meet_set_settings, meetapp::meet_download_model, meetapp::meet_cancel_download, meetapp::meet_dismiss_error, meetapp::meet_remove_model, meetapp::meet_start, meetapp::meet_stop, meetapp::meet_discard, mcp_status, mcp_set, mcp_new_token, secrets_list, secret_get, secret_save, secret_delete
         ])
         .run(tauri::generate_context!())
         .expect("failed to start Noteforge");

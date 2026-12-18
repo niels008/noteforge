@@ -1,0 +1,406 @@
+//! Meeting notes in the app: record the microphone, transcribe and summarize on this computer, and save the
+//! result as an ordinary note. Models are downloaded on request and verified; nothing else leaves the computer.
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+use noteforge_meet::asr::Asr;
+use noteforge_meet::llm::Llm;
+use noteforge_meet::models::{self, Kind};
+use noteforge_meet::session::{Config, Event, Line, Meeting};
+use noteforge_meet::summary;
+use serde::{Deserialize, Serialize};
+use tauri::{Emitter, Manager, State};
+use ts_rs::TS;
+
+use crate::service::{NoteView, Notes};
+
+#[derive(Serialize, Deserialize, Clone, TS)]
+#[ts(export)]
+pub struct MeetSettings {
+    /// "auto" or a language code such as "nl".
+    pub language: String,
+    /// Keep the recording as a WAV file next to the note. Off by default: audio is personal data.
+    pub keep_audio: bool,
+    pub asr: String,
+    pub llm: String,
+}
+
+impl Default for MeetSettings {
+    fn default() -> Self {
+        MeetSettings { language: "auto".into(), keep_audio: false, asr: models::recommended_asr().id.into(), llm: models::recommended_llm(models::system_ram_gb()).id.into() }
+    }
+}
+
+#[derive(Serialize, Clone, TS)]
+#[ts(export)]
+pub struct MeetModel {
+    pub id: String,
+    pub name: String,
+    /// "speech" or "summary".
+    pub kind: String,
+    #[ts(type = "number")]
+    pub bytes: u64,
+    pub installed: bool,
+    pub selected: bool,
+    pub recommended: bool,
+    pub license: String,
+}
+
+#[derive(Serialize, Clone, TS)]
+#[ts(export)]
+pub struct MeetLine {
+    #[ts(type = "number")]
+    pub start_ms: u64,
+    pub text: String,
+}
+
+#[derive(Serialize, Clone, TS)]
+#[ts(export)]
+pub struct MeetDownload {
+    pub id: String,
+    #[ts(type = "number")]
+    pub done: u64,
+    #[ts(type = "number")]
+    pub total: u64,
+    pub error: Option<String>,
+}
+
+#[derive(Serialize, Clone, TS)]
+#[ts(export)]
+pub struct MeetStatus {
+    pub settings: MeetSettings,
+    pub models: Vec<MeetModel>,
+    pub ram_gb: u32,
+    /// "idle", "starting", "recording", "transcribing" or "summarizing".
+    pub phase: String,
+    #[ts(type = "number")]
+    pub elapsed_ms: u64,
+    pub level: f32,
+    pub lines: Vec<MeetLine>,
+    /// The summary as far as it has been written.
+    pub summary: String,
+    pub download: Option<MeetDownload>,
+    pub error: Option<String>,
+}
+
+struct Active {
+    meeting: Meeting,
+    started: std::time::Instant,
+    started_label: String,
+    audio: Option<PathBuf>,
+}
+
+pub struct MeetState {
+    dir: PathBuf,
+    settings: Mutex<MeetSettings>,
+    phase: Mutex<&'static str>,
+    active: Mutex<Option<Active>>,
+    lines: Arc<Mutex<Vec<Line>>>,
+    level: Arc<Mutex<f32>>,
+    summary: Mutex<String>,
+    download: Mutex<Option<MeetDownload>>,
+    error: Mutex<Option<String>>,
+    cancel: Arc<AtomicBool>,
+    elapsed_ms: Mutex<u64>,
+    ram_gb: u64,
+}
+
+impl MeetState {
+    pub fn open(dir: &Path) -> MeetState {
+        let settings = std::fs::read(dir.join("meet.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        MeetState {
+            dir: dir.to_path_buf(),
+            settings: Mutex::new(settings),
+            phase: Mutex::new("idle"),
+            active: Mutex::new(None),
+            lines: Arc::default(),
+            level: Arc::default(),
+            summary: Mutex::default(),
+            download: Mutex::new(None),
+            error: Mutex::new(None),
+            cancel: Arc::new(AtomicBool::new(false)),
+            elapsed_ms: Mutex::new(0),
+            ram_gb: models::system_ram_gb(),
+        }
+    }
+
+    fn models_dir(&self) -> PathBuf {
+        self.dir.join("models")
+    }
+
+    fn save_settings(&self) {
+        if let Ok(b) = serde_json::to_vec_pretty(&*self.settings.lock().unwrap()) {
+            let tmp = self.dir.join("meet.json.tmp");
+            if std::fs::write(&tmp, b).is_ok() {
+                let _ = std::fs::rename(tmp, self.dir.join("meet.json"));
+            }
+        }
+    }
+
+    fn set_phase(&self, p: &'static str) {
+        *self.phase.lock().unwrap() = p;
+    }
+
+    fn status(&self) -> MeetStatus {
+        let settings = self.settings.lock().unwrap().clone();
+        let ram = self.ram_gb;
+        let rec_llm = models::recommended_llm(ram).id;
+        let dir = self.models_dir();
+        let phase = self.phase.lock().unwrap().to_string();
+        let elapsed_ms = match self.active.lock().unwrap().as_ref() {
+            Some(a) if phase == "recording" => a.started.elapsed().as_millis() as u64,
+            _ => *self.elapsed_ms.lock().unwrap(),
+        };
+        MeetStatus {
+            models: models::CATALOG
+                .iter()
+                .map(|m| MeetModel {
+                    id: m.id.into(),
+                    name: m.name.into(),
+                    kind: if m.kind == Kind::Asr { "speech" } else { "summary" }.into(),
+                    bytes: m.bytes,
+                    installed: models::is_installed(&dir, m),
+                    selected: m.id == settings.asr || m.id == settings.llm,
+                    recommended: m.id == models::recommended_asr().id || m.id == rec_llm,
+                    license: m.license.into(),
+                })
+                .collect(),
+            settings,
+            ram_gb: ram as u32,
+            phase,
+            elapsed_ms,
+            level: *self.level.lock().unwrap(),
+            lines: self.lines.lock().unwrap().iter().map(|l| MeetLine { start_ms: l.start_ms, text: l.text.clone() }).collect(),
+            summary: self.summary.lock().unwrap().clone(),
+            download: self.download.lock().unwrap().clone(),
+            error: self.error.lock().unwrap().clone(),
+        }
+    }
+}
+
+fn changed(app: &tauri::AppHandle) {
+    let _ = app.emit("meet-changed", ());
+}
+
+#[tauri::command]
+pub fn meet_status(s: State<'_, MeetState>) -> MeetStatus {
+    s.status()
+}
+
+#[tauri::command]
+pub fn meet_set_settings(s: State<'_, MeetState>, settings: MeetSettings) -> Result<MeetStatus, String> {
+    if *s.phase.lock().unwrap() != "idle" {
+        return Err("finish the current meeting first".into());
+    }
+    let asr = models::find(&settings.asr).filter(|m| m.kind == Kind::Asr).ok_or("unknown speech model")?;
+    let llm = models::find(&settings.llm).filter(|m| m.kind == Kind::Llm).ok_or("unknown summary model")?;
+    if settings.language != "auto" && (settings.language.len() < 2 || settings.language.len() > 3 || !settings.language.bytes().all(|b| b.is_ascii_lowercase())) {
+        return Err("the language must be \"auto\" or a code like \"nl\"".into());
+    }
+    *s.settings.lock().unwrap() = MeetSettings { asr: asr.id.into(), llm: llm.id.into(), ..settings };
+    s.save_settings();
+    Ok(s.status())
+}
+
+#[tauri::command]
+pub fn meet_download_model(app: tauri::AppHandle, s: State<'_, MeetState>, id: String) -> Result<(), String> {
+    let m = *models::find(&id).ok_or("unknown model")?;
+    {
+        let mut d = s.download.lock().unwrap();
+        if d.as_ref().is_some_and(|d| d.error.is_none()) {
+            return Err("a download is already running".into());
+        }
+        *d = Some(MeetDownload { id: id.clone(), done: 0, total: m.bytes, error: None });
+    }
+    s.cancel.store(false, Ordering::SeqCst);
+    let (dir, cancel) = (s.models_dir(), s.cancel.clone());
+    std::thread::spawn(move || {
+        let state = app.state::<MeetState>();
+        let app2 = app.clone();
+        let mut last = std::time::Instant::now();
+        let r = models::download(&dir, &m, &cancel, &mut |done, total| {
+            if let Some(d) = app2.state::<MeetState>().download.lock().unwrap().as_mut() {
+                d.done = done;
+                d.total = total;
+            }
+            if last.elapsed().as_millis() > 300 {
+                last = std::time::Instant::now();
+                changed(&app2);
+            }
+        });
+        *state.download.lock().unwrap() = match r {
+            Ok(()) => None,
+            Err(e) if e == "cancelled" => None,
+            Err(e) => Some(MeetDownload { id: m.id.into(), done: 0, total: m.bytes, error: Some(e) }),
+        };
+        changed(&app);
+    });
+    Ok(())
+}
+
+#[tauri::command]
+pub fn meet_cancel_download(s: State<'_, MeetState>) {
+    s.cancel.store(true, Ordering::SeqCst);
+}
+
+#[tauri::command]
+pub fn meet_dismiss_error(app: tauri::AppHandle, s: State<'_, MeetState>) {
+    *s.error.lock().unwrap() = None;
+    let mut d = s.download.lock().unwrap();
+    if d.as_ref().is_some_and(|d| d.error.is_some()) {
+        *d = None;
+    }
+    drop(d);
+    changed(&app);
+}
+
+#[tauri::command]
+pub fn meet_remove_model(app: tauri::AppHandle, s: State<'_, MeetState>, id: String) -> Result<MeetStatus, String> {
+    if *s.phase.lock().unwrap() != "idle" {
+        return Err("finish the current meeting first".into());
+    }
+    let m = models::find(&id).ok_or("unknown model")?;
+    models::remove(&s.models_dir(), m);
+    changed(&app);
+    Ok(s.status())
+}
+
+/// Starts recording. `started_label` is the local date and time the window shows ("18 Dec 2026 14:05").
+#[tauri::command]
+pub async fn meet_start(app: tauri::AppHandle, s: State<'_, MeetState>, started_label: String) -> Result<MeetStatus, String> {
+    {
+        let mut p = s.phase.lock().unwrap();
+        if *p != "idle" {
+            return Err("a meeting is already in progress".into());
+        }
+        *p = "starting";
+    }
+    *s.error.lock().unwrap() = None;
+    s.lines.lock().unwrap().clear();
+    *s.level.lock().unwrap() = 0.0;
+    s.summary.lock().unwrap().clear();
+    *s.elapsed_ms.lock().unwrap() = 0;
+    changed(&app);
+
+    let settings = s.settings.lock().unwrap().clone();
+    let dir = s.dir.clone();
+    let model = models::find(&settings.asr).ok_or("unknown speech model")?;
+    let model_path = models::path(&s.models_dir(), model);
+    let installed = models::is_installed(&s.models_dir(), model);
+    let (lines, level) = (s.lines.clone(), s.level.clone());
+    let app2 = app.clone();
+    let started = tauri::async_runtime::spawn_blocking(move || -> Result<Active, String> {
+        if !installed {
+            return Err("download the speech model first".into());
+        }
+        let audio = settings.keep_audio.then(|| {
+            let d = dir.join("meeting-audio");
+            let _ = std::fs::create_dir_all(&d);
+            d.join(format!("{}.wav", started_label.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect::<String>()))
+        });
+        let asr = Asr::start(&model_path)?;
+        let events: Arc<dyn Fn(Event) + Send + Sync> = Arc::new(move |e| match e {
+            Event::Level(v) => *level.lock().unwrap() = v,
+            Event::Line(l) => {
+                lines.lock().unwrap().push(l);
+                changed(&app2);
+            }
+            Event::Error(m) => {
+                *app2.state::<MeetState>().error.lock().unwrap() = Some(m);
+                changed(&app2);
+            }
+        });
+        let meeting = Meeting::start_mic(Box::new(asr), Config { language: settings.language.clone(), audio_path: audio.clone() }, events).map_err(|e| mic_hint(&e))?;
+        Ok(Active { meeting, started: std::time::Instant::now(), started_label, audio })
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    match started {
+        Ok(a) => {
+            *s.active.lock().unwrap() = Some(a);
+            s.set_phase("recording");
+            changed(&app);
+            Ok(s.status())
+        }
+        Err(e) => {
+            s.set_phase("idle");
+            changed(&app);
+            Err(e)
+        }
+    }
+}
+
+fn mic_hint(e: &str) -> String {
+    if cfg!(target_os = "macos") && (e.contains("ermission") || e.contains("did not start")) {
+        format!("{e}. Allow Noteforge to use the microphone in System Settings → Privacy & Security → Microphone, then try again.")
+    } else {
+        e.to_string()
+    }
+}
+
+/// Stops, transcribes what is left, writes the summary (if a summary model is installed) and saves a note.
+#[tauri::command]
+pub async fn meet_stop(app: tauri::AppHandle, s: State<'_, MeetState>, title: String, notes: String) -> Result<NoteView, String> {
+    let active = s.active.lock().unwrap().take().ok_or("no meeting is being recorded")?;
+    *s.elapsed_ms.lock().unwrap() = active.started.elapsed().as_millis() as u64;
+    s.set_phase("transcribing");
+    changed(&app);
+    let (label, audio) = (active.started_label.clone(), active.audio.clone());
+    let app2 = app.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || -> Result<NoteView, String> {
+        let st = app2.state::<MeetState>();
+        let transcript = active.meeting.finish()?;
+        let settings = st.settings.lock().unwrap().clone();
+        let llm_model = models::find(&settings.llm).ok_or("unknown summary model")?;
+        let mut summary_text = None;
+        if !transcript.lines.is_empty() && models::is_installed(&st.models_dir(), llm_model) {
+            st.set_phase("summarizing");
+            changed(&app2);
+            // a failed summary must not lose the transcript: the note is saved without it
+            let attempt = (|| -> Result<String, String> {
+                let mut llm = Llm::start(&models::path(&st.models_dir(), llm_model))?;
+                let app3 = app2.clone();
+                summary::summarize(&mut llm, &transcript, &notes, llm_model.id.starts_with("qwen3"), &mut |t| {
+                    app3.state::<MeetState>().summary.lock().unwrap().push_str(t);
+                    changed(&app3);
+                })
+            })();
+            match attempt {
+                Ok(t) => summary_text = Some(t),
+                Err(e) => *st.error.lock().unwrap() = Some(format!("The summary could not be written ({e}). The transcript is saved.")),
+            }
+        }
+        let audio_name = audio.as_ref().and_then(|p| p.file_name()).and_then(|n| n.to_str()).map(|n| format!("{n} (in the meeting-audio folder of the app data)"));
+        let body = summary::note_markdown(&label, &transcript, summary_text.as_deref(), &notes, audio_name.as_deref());
+        let title = if title.trim().is_empty() { format!("Meeting {label}") } else { title.trim().to_string() };
+        let notes_state = app2.state::<Arc<Mutex<Notes>>>();
+        let mut guard = notes_state.lock().map_err(|_| "internal state is unavailable".to_string())?;
+        guard.create_note_in("Meetings", &title, &body, &["meeting".to_string()])
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    s.set_phase("idle");
+    *s.level.lock().unwrap() = 0.0;
+    let _ = app.emit("data-changed", ());
+    changed(&app);
+    result
+}
+
+/// Throws the current recording away without saving anything.
+#[tauri::command]
+pub async fn meet_discard(app: tauri::AppHandle, s: State<'_, MeetState>) -> Result<(), String> {
+    let taken = s.active.lock().unwrap().take();
+    if let Some(a) = taken {
+        let audio = a.audio.clone();
+        let _ = tauri::async_runtime::spawn_blocking(move || a.meeting.finish()).await;
+        if let Some(p) = audio {
+            let _ = std::fs::remove_file(p);
+        }
+    }
+    s.lines.lock().unwrap().clear();
+    s.set_phase("idle");
+    changed(&app);
+    Ok(())
+}

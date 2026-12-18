@@ -114,6 +114,18 @@ each caught by at least one test.
    (`rmcp`) in the same process.
 5. **App shell.** Tauri 2 with CodeMirror 6 for the editor and `comrak` for Markdown rendering.
 
+## Meeting notes
+
+Record a meeting, get a transcript while you talk and a summary when you stop, saved as an ordinary note in the `Meetings` folder (so search, links, sync and the assistant server all work on it). Inspired by [Yogurt](https://github.com/FrigadeHQ/yogurt) (MIT); this is a Rust reimplementation of the idea, not its code.
+
+- **Private by design.** Recording, transcription and summaries all run on this computer. The only network use is downloading a model once from Hugging Face, over HTTPS, to a `.part` file that is checked against a pinned SHA-256 before it gets its real name (a mismatch is deleted). Nothing is sent anywhere when you record.
+- **Engines.** Speech to text is whisper.cpp (Whisper small by default); summaries are llama.cpp with Gemma 4 E4B on computers with 16 GB or more, Gemma 4 E2B on 8 GB, Qwen3 1.7B below that. Both run as separate helper programs (`noteforge-asr`, `noteforge-llm`) next to the app, talking over stdin/stdout, so an engine crash cannot take the app down and the summary model's memory is freed when it finishes. They are built by `crates/app/scripts/helpers.mjs` before bundling; for `cargo tauri dev` run `cargo build -p noteforge-asr -p noteforge-llm` once.
+- **What is recorded.** The microphone only. People on a call are heard when their voices come out of your speakers. There is no meeting bot: tell everyone you are recording. macOS asks for microphone permission the first time.
+- **Audio is not kept** unless you turn that on in the Meetings settings (then a WAV file is written to `meeting-audio/` in the app data folder). A recording is personal data (it can contain salaries, health details or other people's names), so keep it only if you need it. Transcripts are text in your vault: protect the vault like any other (full-disk encryption; sync encrypts it in transit).
+- **Languages.** Detects the language by itself or use a fixed one; summaries and headings follow the meeting's language (Dutch and English headings are built in).
+- **Not included (yet).** Recording the far side of a call directly (system audio), naming speakers from Zoom/Teams, call detection and automatic stop, dictation into other apps, asking questions across meetings.
+- **Word list and models.** Models: Whisper (MIT), Gemma 4 and Qwen3 (Apache-2.0). The pinned URLs and checksums are in `crates/meet/src/models.rs`.
+
 ## Syncing between computers
 
 Settings -> Sync between computers. Devices talk directly to each other (no server, no cloud):

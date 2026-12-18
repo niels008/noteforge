@@ -1,6 +1,6 @@
 // Shared names for the app's own concepts. Data shapes that come from Rust live in ./api (generated from the structs).
 
-export type Page = "today" | "upcoming" | "calendar" | "notes" | "graph" | "secrets" | "tasks" | "events" | "settings" | "scope";
+export type Page = "today" | "upcoming" | "calendar" | "notes" | "meetings" | "graph" | "secrets" | "tasks" | "events" | "settings" | "scope";
 /** The page being shown. `scope` pages list what belongs to one notebook (`book`) or tag. */
 export type Route = { page: Page; kind?: "book" | "tag"; id?: string };
 

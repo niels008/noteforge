@@ -10,7 +10,7 @@ import { NAV_ICONS, ask, call, tagColor } from "./ui";
 import { Icon } from "./components/ui/icon";
 
 export const MAIN: [Page, string, string][] = [
-  ["today", "Today", NAV_ICONS.today], ["upcoming", "Upcoming", NAV_ICONS.upcoming], ["calendar", "Calendar", NAV_ICONS.calendar], ["notes", "Notes", NAV_ICONS.notes],
+  ["today", "Today", NAV_ICONS.today], ["upcoming", "Upcoming", NAV_ICONS.upcoming], ["calendar", "Calendar", NAV_ICONS.calendar], ["notes", "Notes", NAV_ICONS.notes], ["meetings", "Meetings", NAV_ICONS.meetings],
   ["graph", "Graph", NAV_ICONS.graph], ["secrets", "Secrets", NAV_ICONS.secrets], ["tasks", "Tasks", NAV_ICONS.tasks], ["events", "Events", NAV_ICONS.events],
 ];
 
