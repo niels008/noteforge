@@ -70,6 +70,8 @@ export type Pane = "side" | "page" | "rail";
 const CLASS: Record<Pane, string> = { side: "sidebar-hidden", page: "page-hidden", rail: "rail-hidden" };
 const BUTTON: Record<Pane, string> = { side: "tb-side", page: "tb-page", rail: "tb-rail" };
 const NAME: Record<Pane, string> = { side: "sidebar", page: "page", rail: "side panel" };
+const ID: Record<Pane, string> = { side: "sidebar", page: "page", rail: "rail" };
+const closing = new Set<Pane>();
 const hidden = (p: Pane) => document.body.classList.contains(CLASS[p]);
 
 /** Paints the top-bar buttons and edge tabs, and remembers which panes are hidden. */
@@ -89,8 +91,14 @@ export function togglePane(p: Pane): boolean {
   if (hidden(p)) { showPane(p); return true; }
   const others = (["side", "page", "rail"] as const).filter((x) => x !== p && !hidden(x));
   if (!others.length) return false;
-  document.body.classList.add(CLASS[p]);
-  syncPanes();
+  const el = document.getElementById(ID[p]);
+  if (!el || closing.has(p)) return true;
+  // Slide and fade the pane out first, then hide it (right away when animations are off).
+  const done = () => { if (!closing.delete(p)) return; el.classList.remove("pane-closing"); document.body.classList.add(CLASS[p]); syncPanes(); };
+  closing.add(p);
+  el.classList.add("pane-closing");
+  el.addEventListener("animationend", done, { once: true });
+  setTimeout(done, 220);
   return true;
 }
 

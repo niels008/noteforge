@@ -805,3 +805,20 @@ dialog[open]::backdrop { animation: nf-fade-in var(--t-med) ease-out; }
 /* Animations off: the system asks for less motion, or the user switched them off in Settings */
 :root[data-motion="reduced"] *, :root[data-motion="reduced"] *::before, :root[data-motion="reduced"] *::after, :root[data-motion="reduced"] ::backdrop { animation-duration: .001ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; transition-delay: 0s !important; scroll-behavior: auto !important; }
 :root[data-motion="reduced"] .task-card:hover, :root[data-motion="reduced"] .item:active, :root[data-motion="reduced"] .task-card:active { transform: none; }
+
+/* Folding a sidebar group: the rows slide closed instead of vanishing. */
+.fold { display: grid; grid-template-rows: 1fr; transition: grid-template-rows var(--t-med) var(--ease); }
+.fold[data-open="false"] { grid-template-rows: 0fr; }
+.fold-inner { min-height: 0; overflow: hidden; transition: opacity var(--t-med) ease; }
+.fold[data-open="false"] > .fold-inner { opacity: 0; }
+
+/* Hiding and showing the sidebar, the page and the side panel */
+@keyframes nf-pane-out-left { to { opacity: 0; transform: translateX(-16px); } }
+@keyframes nf-pane-out-right { to { opacity: 0; transform: translateX(16px); } }
+@keyframes nf-pane-in-left { from { opacity: 0; transform: translateX(-16px); } to { opacity: 1; transform: none; } }
+@keyframes nf-pane-in-right { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
+#sidebar { animation: nf-pane-in-left var(--t-med) var(--ease); }
+#rail { animation: nf-pane-in-right var(--t-med) var(--ease); }
+#sidebar.pane-closing { animation: nf-pane-out-left 160ms ease-in forwards; }
+#rail.pane-closing { animation: nf-pane-out-right 160ms ease-in forwards; }
+#page.pane-closing { animation: nf-fade-out 160ms ease-in forwards; }

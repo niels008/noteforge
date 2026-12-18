@@ -1,6 +1,7 @@
 // The command palette (Cmd/Ctrl+K): search anything, run commands, or create a task, event or note by typing
 // it in plain words ("call Anna friday 16:00 #work !high"). The pieces Quick Add understood are tinted.
 
+import { togglePane } from "./resize";
 import { lockApp } from "./lock";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { go, nav, openItem } from "./nav";
@@ -62,7 +63,7 @@ function commandEntries(setTheme: (id: "ui" | "ui-dark") => void): Entry[] {
     { kind: "Command", label: "Switch to light theme", run: () => setTheme("ui") },
     { kind: "Command", label: "Switch to dark theme", run: () => setTheme("ui-dark") },
     { kind: "Command", label: "Toggle side panel", run: () => document.body.classList.toggle("rail-hidden") },
-    { kind: "Command", label: "Toggle sidebar", run: () => document.body.classList.toggle("sidebar-hidden") },
+    { kind: "Command", label: "Toggle sidebar", run: () => { togglePane("side"); } },
     ...(S.side.trash ? [{ kind: "Command", label: "Empty trash", run: emptyTrash }] : []),
     ...S.side.books.map((b) => goTo(`Folder: ${b.name}`, { page: "scope", kind: "book", id: b.id })),
     ...S.side.tags.map((t) => goTo(`Tag: ${t.name}`, { page: "scope", kind: "tag", id: t.id })),

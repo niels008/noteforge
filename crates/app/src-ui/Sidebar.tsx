@@ -51,6 +51,11 @@ function NavRow({ icon, dot, label, count, route, onClick, actions = [], depth =
   );
 }
 
+/** A group's rows. They stay mounted so folding can animate the height; while folded they are hidden from the keyboard and screen readers. */
+const Fold = ({ open, children }: { open: boolean; children: ReactNode }) => (
+  <div className="fold" data-open={open}><div className="fold-inner" inert={!open}>{children}</div></div>
+);
+
 const GroupHead = ({ label, onAdd, addTitle, open, onToggle }: { label: string; onAdd?: () => void; addTitle?: string; open?: boolean; onToggle?: () => void }): ReactNode => (
   <div className="nav-group">
     {onToggle
@@ -142,27 +147,35 @@ export function Sidebar() {
       {GROUPS.map((g) => (
         <Fragment key={g.label}>
           <GroupHead label={g.label} open={isOpen(g.label)} onToggle={() => toggle(g.label)} />
-          {isOpen(g.label) && g.pages.map((id) => {
-            const [, label, icon] = MAIN.find((m) => m[0] === id)!;
-            return <NavRow key={id} icon={icon} label={label} route={{ page: id }} count={id === "today" ? dueCount || null : null} />;
-          })}
+          <Fold open={isOpen(g.label)}>
+            {g.pages.map((id) => {
+              const [, label, icon] = MAIN.find((m) => m[0] === id)!;
+              return <NavRow key={id} icon={icon} label={label} route={{ page: id }} count={id === "today" ? dueCount || null : null} />;
+            })}
+          </Fold>
         </Fragment>
       ))}
 
       {(S.favorites.length > 0 || recent.length > 0) && <GroupHead label="Favorites & recent" open={isOpen("notes")} onToggle={() => toggle("notes")} />}
-      {isOpen("notes") && S.favorites.slice(0, 6).map((n) => <NavRow key={n.id} icon={NAV_ICONS.star} label={n.title || "Untitled"} active={nav.item?.id === n.id} onClick={openNote(n.id)} />)}
-      {isOpen("notes") && recent.map((n) => <NavRow key={n.id} icon={NAV_ICONS.notes} label={n.title || "Untitled"} active={nav.item?.id === n.id} onClick={openNote(n.id)} />)}
+      <Fold open={isOpen("notes")}>
+        {S.favorites.slice(0, 6).map((n) => <NavRow key={n.id} icon={NAV_ICONS.star} label={n.title || "Untitled"} active={nav.item?.id === n.id} onClick={openNote(n.id)} />)}
+        {recent.map((n) => <NavRow key={n.id} icon={NAV_ICONS.notes} label={n.title || "Untitled"} active={nav.item?.id === n.id} onClick={openNote(n.id)} />)}
+      </Fold>
 
       <GroupHead label="Folders" onAdd={() => void addBook(null)} addTitle="New folder" open={isOpen("folders")} onToggle={() => toggle("folders")} />
-      {isOpen("folders") && <Folders parent={null} depth={0} kids={kids} />}
-      {isOpen("folders") && !S.side.books.length && <div className="nav-hint">No folders yet</div>}
+      <Fold open={isOpen("folders")}>
+        <Folders parent={null} depth={0} kids={kids} />
+        {!S.side.books.length && <div className="nav-hint">No folders yet</div>}
+      </Fold>
 
       <GroupHead label="Tags" onAdd={() => void addTag()} addTitle="New tag" open={isOpen("tags")} onToggle={() => toggle("tags")} />
-      {isOpen("tags") && S.side.tags.map((t) => (
-        <NavRow key={t.id} dot={tagColor(t)} label={t.name} route={{ page: "scope", kind: "tag", id: t.id }}
-          actions={[{ icon: "circle-dot", title: "Set colour", run: () => colorTag(t) }, { icon: "pencil", title: "Rename tag", run: () => renameTag(t) }, { icon: "x", title: "Delete tag", run: () => deleteTag(t) }]} />
-      ))}
-      {isOpen("tags") && !S.side.tags.length && <div className="nav-hint">No tags yet</div>}
+      <Fold open={isOpen("tags")}>
+        {S.side.tags.map((t) => (
+          <NavRow key={t.id} dot={tagColor(t)} label={t.name} route={{ page: "scope", kind: "tag", id: t.id }}
+            actions={[{ icon: "circle-dot", title: "Set colour", run: () => colorTag(t) }, { icon: "pencil", title: "Rename tag", run: () => renameTag(t) }, { icon: "x", title: "Delete tag", run: () => deleteTag(t) }]} />
+        ))}
+        {!S.side.tags.length && <div className="nav-hint">No tags yet</div>}
+      </Fold>
 
       <div className="nav-spacer" />
       <NavRow icon={NAV_ICONS.trash} label="Trash" count={S.side.trash || null} active={false}
