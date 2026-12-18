@@ -1,0 +1,122 @@
+# Noteforge architecture
+
+Noteforge is a local-first Markdown note app for macOS (Tauri 2). Notes, meeting transcripts and AI answers stay on the user's computer. Network use is limited to optional features: device sync (end-to-end encrypted), Google Calendar / iCal and Jira (read only).
+
+## Overview
+
+```mermaid
+flowchart TB
+  subgraph UI["Webview UI (crates/app/src-ui: React 19, Tailwind 4, shadcn-style components)"]
+    Pages["Pages: Notes, Board, Calendar, Meetings, Ask, Product, Brief, Secrets, Settings"]
+    NotePanel["Note panel: CodeMirror editor, Ask bar, Transcript view"]
+    Widget["Floating meeting widget (widget.html)"]
+    API["api.ts: typed commands + ts-rs bindings"]
+  end
+
+  subgraph App["Tauri backend (crates/app, Rust)"]
+    Cmds["#[tauri::command] handlers"]
+    Meetapp["meetapp / callwatch / widget / snapshot / perms"]
+    AI["ask / po / brief (prompts on local LLM)"]
+    Integ["gcal / ical / maccal / jira"]
+    SecretsMod["secrets / vault / applock"]
+    Mcp["mcp / mcp_server"]
+  end
+
+  subgraph Libs["Library crates"]
+    Core["noteforge-core: Replica, Markdown, merge logic"]
+    Store["noteforge-store: SQLite persistence"]
+    Sync["noteforge-sync: encrypted device-to-device sync"]
+    Meet["noteforge-meet: mic + system audio capture, note format"]
+  end
+
+  subgraph Helpers["Engine helper processes"]
+    ASR["noteforge-asr (speech to text)"]
+    LLM["noteforge-llm (summaries, answers)"]
+  end
+
+  CLI["noteforge-cli (crates/cli)"]
+  DB[("SQLite database on disk")]
+  Ext["Google Calendar / iCal / Jira (optional, read only)"]
+  Peer["Other device (optional sync)"]
+
+  Pages --> API
+  NotePanel --> API
+  Widget --> API
+  API -- "invoke / events" --> Cmds
+  Cmds --> Meetapp
+  Cmds --> AI
+  Cmds --> Integ
+  Cmds --> SecretsMod
+  Cmds --> Mcp
+  Cmds --> Core
+  Core --> Store --> DB
+  Cmds --> Sync <--> Peer
+  Meetapp --> Meet
+  Meet -- "spawns, JSON over stdio" --> ASR
+  Meet -- "spawns" --> LLM
+  AI --> LLM
+  Integ --> Ext
+  CLI --> Core
+```
+
+## Crates
+
+| Crate | Responsibility |
+|---|---|
+| `core` | Storage-agnostic heart: notes, tasks, folders, tags, links, search and merge logic. No I/O. |
+| `store` | SQLite persistence of a `Replica` from `core`. |
+| `sync` | Authenticated, encrypted device-to-device sync. |
+| `meet` | Records the microphone (and system audio), writes the meeting note format, runs the engines as separate programs so an engine crash cannot take the app down. |
+| `asr`, `llm` | Helper binaries for local speech recognition and the local language model. |
+| `app` | The Tauri app: commands, windows, integrations, UI (`src-ui`). |
+| `cli` | Command line access to the same core. |
+
+Dependencies: `store`, `sync`, `cli` and `app` depend on `core`; `app` also depends on `meet`, `store` and `sync`. `asr` and `llm` are standalone.
+
+## Meeting recording flow
+
+```mermaid
+sequenceDiagram
+  participant W as callwatch / gcal watcher
+  participant Wd as Widget window
+  participant U as User
+  participant M as meetapp + noteforge-meet
+  participant A as noteforge-asr
+  participant L as noteforge-llm
+  participant C as Core + Store
+
+  W->>Wd: call detected (Meet/Zoom/Teams) or event starting
+  Wd->>U: "Record this meeting?"
+  U->>Wd: Record
+  Wd->>M: meet_start (mic, optional system audio)
+  M->>A: audio chunks
+  A-->>M: transcript lines (Me / Them)
+  U->>M: notes, snapshots (screen capture as image)
+  U->>Wd: Stop and save
+  M->>L: summarize transcript
+  L-->>M: summary, action items
+  M->>C: create note ("## Summary", "## My notes", "## Transcript")
+  C-->>U: note opens; Notes / Transcript toggle
+```
+
+## Ask AI flow
+
+```mermaid
+flowchart LR
+  Q["Question (Ask page, Ask bar on a note, Product recipes)"] --> Cmd["ask_start (optionally one note)"]
+  Cmd --> Sel["Select notes (all, or only the given note)"]
+  Sel --> Prompt["Build prompt from note text"]
+  Prompt --> LLM["noteforge-llm (local model)"]
+  LLM --> Ans["Streamed answer, quotes checked against notes"]
+  Ans --> Chat["Chat panel (not saved)"]
+```
+
+Nothing is sent to an external service; the model runs on the user's machine.
+
+## Security and privacy notes
+
+- Secrets (passwords, API keys) live in an encrypted vault (`vault.rs`, `secrets.rs`), not in notes or the repository. The app can be locked (`applock.rs`).
+- Jira, Google Calendar and iCal access is read only; credentials are kept in the OS keychain / vault, never in plain text.
+- Sync traffic is authenticated and encrypted end to end; data at rest is on the user's disk.
+- Windows and capabilities are scoped: the `default` capability applies only to the `main` and `widget` windows.
+- The `api.test.ts` test keeps the Rust `#[tauri::command]` list and `api.ts` in sync.
