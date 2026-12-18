@@ -34,6 +34,8 @@ pub struct Policy {
 pub struct Ext<'a> {
     /// The app data folder (where the saved Product ideas live).
     pub data_dir: Option<&'a Path>,
+    /// The running Product-ideas state, so decisions made here show up in the app at once.
+    pub po: Option<&'a crate::po::PoState>,
 }
 
 /// What happened, for the audit log. Never contains note text, only ids and counts.
@@ -148,6 +150,28 @@ fn tools() -> Vec<Tool> {
         Tool { name: "get_briefing", write: false, destructive: false,
             description: "The daily briefing: overdue tasks, due today, due in the next 7 days, undated tasks, today's events and to-dos written in recent meeting notes that are not tasks yet. Covers the user's own tasks and events (not Jira or Google Calendar).",
             schema: || obj(json!({}), &[]) },
+        Tool { name: "set_idea_status", write: true, destructive: false,
+            description: "Record the user's decision about a Product idea: planned, done, rejected, or empty to forget it. Use the idea's title from list_product_ideas.",
+            schema: || obj(json!({
+                "title": { "type": "string", "description": "The idea's title." },
+                "status": { "type": "string", "enum": ["", "planned", "done", "rejected"] } }), &["title", "status"]) },
+        Tool { name: "tasks_from_action_items", write: true, destructive: false,
+            description: "Turn the to-dos written in a note (see note_action_items) into tasks, skipping ones that already exist as an open task with the same title. Returns the new task ids. Pass `only` to pick some of them.",
+            schema: || obj(json!({
+                "id": { "type": "string", "description": "Note id." },
+                "due": { "type": "string", "description": "YYYY-MM-DD for all the new tasks." },
+                "only": { "type": "array", "items": { "type": "string" }, "description": "Exact item texts to create; default all." } }), &["id"]) },
+        Tool { name: "create_folder", write: true, destructive: false,
+            description: "Create a folder (notebook). `parent` is the id of a folder from list_tags_and_folders; leave out for the top level. Returns its id.",
+            schema: || obj(json!({ "name": { "type": "string" }, "parent": { "type": "string" } }), &["name"]) },
+        Tool { name: "rename_folder", write: true, destructive: false, description: "Rename a folder by its id (links to notes inside it are kept).",
+            schema: || obj(json!({ "id": { "type": "string" }, "name": { "type": "string" } }), &["id", "name"]) },
+        Tool { name: "create_tag", write: true, destructive: false, description: "Create a tag (or return the existing one with that name). Returns its id.",
+            schema: || obj(json!({ "name": { "type": "string" } }), &["name"]) },
+        Tool { name: "rename_tag", write: true, destructive: false, description: "Rename a tag by its id.",
+            schema: || obj(json!({ "id": { "type": "string" }, "name": { "type": "string" } }), &["id", "name"]) },
+        Tool { name: "set_tag_color", write: true, destructive: false, description: "Set a tag's colour as #rrggbb, or null to clear it.",
+            schema: || obj(json!({ "id": { "type": "string" }, "color": { "type": ["string", "null"] } }), &["id", "color"]) },
         Tool { name: "list_product_ideas", write: false, destructive: false,
             description: "The feature ideas from the last saved Find-ideas run on the Product page, with the user's decision (planned, done, rejected or none), how often each came up and the source meetings. Empty when no run was saved.",
             schema: || obj(json!({
@@ -533,9 +557,70 @@ fn run(notes: &mut Notes, ext: &Ext, name: &str, a: &Value) -> (Result<Value, St
                 detail = format!("{} overdue, {} today", brief.overdue.len(), brief.today.len());
                 Ok(to_json(&brief))
             }
+            "set_idea_status" => {
+                let (title, status) = (req_str(a, "title")?, arg_str(a, "status")?.ok_or("`status` is required")?);
+                let po = ext.po.ok_or("Product ideas are not available here")?;
+                po.set_mark(title, status)?;
+                detail = format!("status={status}");
+                Ok(json!({ "title": title, "status": status }))
+            }
+            "tasks_from_action_items" => {
+                let id = req_str(a, "id")?;
+                let note = notes.get(id)?;
+                let only = arg_strings(a, "only")?;
+                let due = arg_str(a, "due")?.map(str::to_string);
+                let open: Vec<String> = notes.list_tasks().into_iter().filter(|t| t.status != "done").map(|t| t.title.to_lowercase()).collect();
+                let mut made = Vec::new();
+                let mut skipped = 0;
+                for item in crate::ask::action_items(&note.body) {
+                    if only.as_ref().is_some_and(|o| !o.contains(&item)) {
+                        continue;
+                    }
+                    if open.contains(&item.to_lowercase()) {
+                        skipped += 1;
+                        continue;
+                    }
+                    let input = TaskInput {
+                        title: item.clone(), notes: format!("From [[{}]]", note.title), status: "todo".into(), priority: 0,
+                        due: due.clone(), time: None, parent: None, book: None, tags: vec![],
+                    };
+                    made.push(json!({ "id": notes.create_task(input)?, "title": item }));
+                }
+                detail = format!("id={id}, {} created, {skipped} already open", made.len());
+                Ok(json!({ "created": made, "already_open": skipped }))
+            }
+            "create_folder" => {
+                let id = notes.create_book(req_str(a, "name")?, arg_str(a, "parent")?)?;
+                detail = format!("created folder {id}");
+                Ok(json!({ "id": id }))
+            }
+            "rename_folder" => {
+                let id = req_str(a, "id")?;
+                notes.rename_book(id, req_str(a, "name")?)?;
+                detail = format!("id={id}");
+                Ok(json!({ "renamed": id }))
+            }
+            "create_tag" => {
+                let id = notes.create_tag(req_str(a, "name")?)?;
+                detail = format!("tag {id}");
+                Ok(json!({ "id": id }))
+            }
+            "rename_tag" => {
+                let id = req_str(a, "id")?;
+                notes.rename_tag(id, req_str(a, "name")?)?;
+                detail = format!("id={id}");
+                Ok(json!({ "renamed": id }))
+            }
+            "set_tag_color" => {
+                let id = req_str(a, "id")?;
+                notes.set_tag_color(id, arg_str(a, "color")?)?;
+                detail = format!("id={id}");
+                Ok(json!({ "updated": id }))
+            }
             "list_product_ideas" => {
                 let wanted = arg_str(a, "status")?;
-                let Some((saved_ms, ideas)) = ext.data_dir.and_then(crate::po::saved_run) else {
+                let live = ext.po.map(|p| p.status()).filter(|s| s.done).map(|s| (s.saved_ms.unwrap_or(0), s.ideas));
+                let Some((saved_ms, ideas)) = live.or_else(|| ext.data_dir.and_then(crate::po::saved_run)) else {
                     detail = "no saved run".into();
                     return Ok(json!({ "saved_ms": null, "total": 0, "ideas": [] }));
                 };
@@ -620,7 +705,7 @@ mod tests {
         assert!(rw.contains(&"create_note".to_string()) && rw.len() > ro.len());
         // notes are never deleted for good; only tasks and events can be, behind `confirm`
         let deleting: Vec<&String> = rw.iter().filter(|t| t.contains("delete") || t.contains("empty") || t.contains("purge")).collect();
-        assert_eq!(deleting, ["delete_task", "delete_event"]);
+        assert_eq!(deleting, ["delete_task", "delete_event"]); // no delete for folders, tags or notes
         assert!(!ro.iter().any(|t| t.contains("delete")));
         // stored secrets are never reachable from here: no tool, name or description mentions them
         let o = handle(&mut n, &Policy { allow_write: true }, &json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/list" }));
@@ -855,7 +940,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let idea = |t: &str| json!({ "title": t, "why": "asked", "quote": "q", "quote_found": true, "sources": [], "similar_key": null, "similar_title": null });
         std::fs::write(dir.join("po-ideas.json"), json!({ "saved_ms": 5, "ideas": [idea("Dark mode"), idea("Export to PDF")], "notes_read": [], "marks": { "dark mode": "planned" } }).to_string()).unwrap();
-        let ext = Ext { data_dir: Some(&dir) };
+        let ext = Ext { data_dir: Some(&dir), po: None };
         let ask = |args: Value, n: &mut Notes| {
             let req = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "list_product_ideas", "arguments": args } });
             text(&handle_with(n, &Policy { allow_write: false }, &ext, &req).response.unwrap())
@@ -864,5 +949,50 @@ mod tests {
         let planned = ask(json!({ "status": "planned" }), &mut n);
         assert_eq!((planned["total"].as_u64(), planned["ideas"][0]["title"].as_str()), (Some(1), Some("Dark mode")));
         assert_eq!(ask(json!({ "status": "" }), &mut n)["ideas"][0]["title"], "Export to PDF");
+    }
+
+    #[test]
+    fn ideas_decisions_action_items_folders_and_tags_can_be_edited() {
+        let mut n = notes("edit-new");
+        // decisions are written through the running state, so the app sees them at once
+        let dir = std::env::temp_dir().join(format!("nf-mcp-po-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let po = crate::po::PoState::open(&dir);
+        let ext = Ext { data_dir: Some(&dir), po: Some(&po) };
+        let go = |tool: &str, args: Value, write: bool, n: &mut Notes| {
+            let req = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": tool, "arguments": args } });
+            handle_with(n, &Policy { allow_write: write }, &ext, &req).response.unwrap()
+        };
+        assert!(is_error(&go("set_idea_status", json!({ "title": "Dark mode", "status": "planned" }), false, &mut n)), "read-only refuses");
+        assert!(!is_error(&go("set_idea_status", json!({ "title": "Dark mode", "status": "planned" }), true, &mut n)));
+        assert!(is_error(&go("set_idea_status", json!({ "title": "Dark mode", "status": "maybe" }), true, &mut n)));
+        assert_eq!(po.marks.lock().unwrap().get("dark mode").map(String::as_str), Some("planned"));
+        assert!(!is_error(&go("set_idea_status", json!({ "title": "Dark mode", "status": "" }), true, &mut n)));
+        assert!(po.marks.lock().unwrap().is_empty());
+
+        // action items become tasks once
+        let body = "## Action items\n- [ ] Send the quote\n- [ ] Book room\n";
+        let note = text(&call(&mut n, true, "create_note", json!({ "title": "Sync", "body": body })).0)["id"].as_str().unwrap().to_string();
+        let made = text(&call(&mut n, true, "tasks_from_action_items", json!({ "id": note, "due": "2026-12-24", "only": ["Send the quote"] })).0);
+        assert_eq!(made["created"].as_array().unwrap().len(), 1);
+        let all = text(&call(&mut n, true, "tasks_from_action_items", json!({ "id": note })).0);
+        assert_eq!((all["created"].as_array().unwrap().len(), all["already_open"].as_u64()), (1, Some(1)));
+        let tasks = n.list_tasks();
+        assert_eq!(tasks.len(), 2);
+        assert!(tasks.iter().any(|t| t.title == "Send the quote" && t.due.as_deref() == Some("2026-12-24") && t.notes.contains("[[Sync]]")));
+
+        // folders and tags
+        let folder = text(&call(&mut n, true, "create_folder", json!({ "name": "Clients" })).0)["id"].as_str().unwrap().to_string();
+        let sub = text(&call(&mut n, true, "create_folder", json!({ "name": "Acme", "parent": folder })).0)["id"].as_str().unwrap().to_string();
+        assert!(!is_error(&call(&mut n, true, "rename_folder", json!({ "id": sub, "name": "Acme BV" })).0));
+        let tag = text(&call(&mut n, true, "create_tag", json!({ "name": "urgent" })).0)["id"].as_str().unwrap().to_string();
+        assert_eq!(text(&call(&mut n, true, "create_tag", json!({ "name": "urgent" })).0)["id"], tag.as_str());
+        assert!(!is_error(&call(&mut n, true, "rename_tag", json!({ "id": tag, "name": "asap" })).0));
+        assert!(!is_error(&call(&mut n, true, "set_tag_color", json!({ "id": tag, "color": "#ff8800" })).0));
+        assert!(is_error(&call(&mut n, true, "set_tag_color", json!({ "id": tag, "color": "orange" })).0));
+        let l = text(&call(&mut n, false, "list_tags_and_folders", json!({})).0);
+        assert!(l["folders"].as_array().unwrap().iter().any(|f| f["name"] == "Acme BV" && f["parent"] == folder.as_str()));
+        assert!(l["tags"].as_array().unwrap().iter().any(|t| t["name"] == "asap" && t["color"] == "#ff8800"));
     }
 }

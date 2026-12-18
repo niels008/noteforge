@@ -181,7 +181,7 @@ pub struct AskTurn {
     pub text: String,
 }
 
-const SYSTEM: &str = "You are the assistant inside the user's private notes app. Answer ONLY from the numbered note excerpts you are given. Cite the notes you used like [1] or [2][3] right after the claim. If the notes do not contain the answer, say so plainly and do not guess. Answer in the language of the question. Be concise and concrete; use short bullet lists for lists of facts.";
+const SYSTEM: &str = "You are the assistant inside the user's private notes app. Answer ONLY from the numbered note excerpts you are given. Cite the notes you used like [1] or [2][3] right after the claim. A source called \"Your tasks\" lists the user's open tasks and to-dos: use it for questions about tasks and to-dos. If the notes do not contain the answer, say so plainly and do not guess; never present something as an answer when it does not answer the question. If the user says your last answer was wrong or asks you to try again, take their correction into account and answer again. Answer in the language of the question. Be concise and concrete; use short bullet lists for lists of facts.";
 
 pub fn build_prompt(sources: &[AskSource], history: &[AskTurn], question: &str) -> String {
     let mut s = String::new();
@@ -289,6 +289,55 @@ fn docs_of(app: &tauri::AppHandle) -> Result<Vec<Doc>, String> {
     Ok(g.search_docs().into_iter().map(|(id, title, body, modified)| Doc { id, title, body, modified }).collect())
 }
 
+// ---- tasks as a source ---------------------------------------------------------------------------------
+
+/// The id of the "Your tasks" source; the window opens the Tasks page for it instead of a note.
+pub const TASKS_ID: &str = "@tasks";
+
+/// Does the question want the user's tasks (not only what is written in notes)?
+pub fn wants_tasks(question: &str) -> bool {
+    let q = question.to_lowercase();
+    ["todo", "to-do", "to do", "task", "taak", "taken", "deadline", "overdue", "due ", "achterstallig", "open items", "action item", "actiepunt"].iter().any(|k| q.contains(k))
+}
+
+/// The open tasks (soonest first) and the to-dos written in the five newest notes, as one numbered source.
+pub fn tasks_source(tasks: &[crate::service::TaskView], docs: &[Doc], n: u32) -> Option<AskSource> {
+    let mut open: Vec<&crate::service::TaskView> = tasks.iter().filter(|t| t.status != "done").collect();
+    open.sort_by(|a, b| (a.due.is_none(), &a.due).cmp(&(b.due.is_none(), &b.due)));
+    let mut text = String::new();
+    if !open.is_empty() {
+        text.push_str("Open tasks (soonest first):\n");
+        for t in open.iter().take(40) {
+            let due = t.due.as_deref().map(|d| format!(", due {d}")).unwrap_or_default();
+            text.push_str(&format!("- {} [{}{}]\n", t.title, t.status, due));
+        }
+    }
+    let mut recent: Vec<&Doc> = docs.iter().collect();
+    recent.sort_by(|a, b| b.modified.cmp(&a.modified));
+    let mut written = String::new();
+    for d in recent.into_iter().take(5) {
+        for item in action_items(&d.body).into_iter().take(8) {
+            written.push_str(&format!("- {item} (from the note \"{}\")\n", d.title));
+        }
+    }
+    if !written.is_empty() {
+        text.push_str("\nTo-dos written in recent notes (not tasks yet):\n");
+        text.push_str(&written);
+    }
+    (!text.is_empty()).then(|| AskSource { n, id: TASKS_ID.into(), title: "Your tasks".into(), text })
+}
+
+/// What to search the notes for: a short follow-up ("no, the other one") is searched together with the question before it.
+pub fn search_text(history: &[AskTurn], question: &str) -> String {
+    if terms(question).len() >= 4 {
+        return question.to_string();
+    }
+    match history.iter().rev().find(|t| t.role == "user") {
+        Some(prev) => format!("{} {}", prev.text, question),
+        None => question.to_string(),
+    }
+}
+
 pub type AskShared<'a> = State<'a, Arc<AskState>>;
 
 #[tauri::command]
@@ -320,6 +369,8 @@ pub fn ask_start(app: tauri::AppHandle, a: AskShared, question: String, history:
                     return Err("that note was not found".into());
                 }
             }
+            let all_notes = note.is_none();
+            let tasks = if all_notes { app2.state::<Arc<Mutex<Notes>>>().lock().map(|g| g.list_tasks()).unwrap_or_default() } else { vec![] };
             let meet = app2.state::<MeetState>();
             let a3 = a2.clone();
             let q = question.clone();
@@ -327,7 +378,13 @@ pub fn ask_start(app: tauri::AppHandle, a: AskShared, question: String, history:
             let qwen = meet_is_qwen(&app2);
             a2.with_llm(&meet, move |llm| {
                 let budget = (llm.n_ctx as usize).saturating_sub(3500).max(2000) * 3;
-                let sources = retrieve(&docs, &q, budget.min(MAX_CONTEXT_CHARS));
+                let mut sources = retrieve(&docs, &search_text(&h, &q), budget.min(MAX_CONTEXT_CHARS));
+                if all_notes && (wants_tasks(&q) || h.iter().rev().take(2).any(|t| t.role == "user" && wants_tasks(&t.text))) {
+                    if let Some(s) = tasks_source(&tasks, &docs, sources.len() as u32 + 1) {
+                        sources.insert(0, AskSource { n: 1, ..s });
+                        for (i, x) in sources.iter_mut().enumerate().skip(1) { x.n = i as u32 + 1; }
+                    }
+                }
                 {
                     let mut j = a3.job.lock().unwrap();
                     j.sources = sources.clone();
@@ -452,6 +509,31 @@ mod tests {
         assert!(p.contains("turn 9") && !p.contains("turn 3"));
         assert!(p.ends_with("Question: When?"));
         assert!(build_prompt(&[], &[], "x").contains("No notes matched"));
+    }
+
+    fn task(title: &str, status: &str, due: Option<&str>) -> crate::service::TaskView {
+        crate::service::TaskView { id: title.into(), title: title.into(), notes: String::new(), status: status.into(), priority: 0, due: due.map(str::to_string), time: None, parent: None, book: None, tags: vec![], readonly: false }
+    }
+
+    #[test]
+    fn todo_questions_get_the_tasks_as_a_source() {
+        assert!(wants_tasks("List recent todos") && wants_tasks("Welke taken zijn achterstallig?") && !wants_tasks("What are customers asking for?"));
+        let docs = vec![doc("m1", "Call", "## Action items\n- [ ] Send the quote\n", 9)];
+        let tasks = vec![task("Pay invoice", "todo", Some("2026-12-20")), task("Old", "done", None), task("Someday", "todo", None), task("Early", "doing", Some("2026-12-19"))];
+        let s = tasks_source(&tasks, &docs, 3).unwrap();
+        assert_eq!((s.n, s.id.as_str(), s.title.as_str()), (3, TASKS_ID, "Your tasks"));
+        let (early, pay, some) = (s.text.find("Early").unwrap(), s.text.find("Pay invoice").unwrap(), s.text.find("Someday").unwrap());
+        assert!(early < pay && pay < some, "soonest first, undated last: {}", s.text);
+        assert!(!s.text.contains("Old") && s.text.contains("Send the quote") && s.text.contains("\"Call\""));
+        assert!(tasks_source(&[], &[], 1).is_none());
+    }
+
+    #[test]
+    fn a_short_follow_up_is_searched_with_the_question_before_it() {
+        let hist = vec![AskTurn { role: "user".into(), text: "What did Acme ask for in the harbour call?".into() }, AskTurn { role: "assistant".into(), text: "x".into() }];
+        assert_eq!(search_text(&hist, "no, the other one"), "What did Acme ask for in the harbour call? no, the other one");
+        assert_eq!(search_text(&hist, "Which invoices are overdue for Acme this month?"), "Which invoices are overdue for Acme this month?");
+        assert_eq!(search_text(&[], "no"), "no");
     }
 
     /// Real model, real helper: `NOTEFORGE_HELPER_DIR=target/release NF_LLM=/path/model.gguf cargo test -p noteforge-app -- --ignored ask_real`

@@ -261,6 +261,7 @@ struct Mcp {
     cfg: Arc<Mutex<mcp_server::Config>>,
     running: Mutex<Option<mcp_server::Running>>,
     notes: Arc<Mutex<Notes>>,
+    po: Arc<po::PoState>,
     on_change: Arc<dyn Fn() + Send + Sync>,
 }
 
@@ -299,7 +300,7 @@ impl Mcp {
 
     fn start(&self) -> Result<(), String> {
         self.stop();
-        let running = mcp_server::start(self.cfg.clone(), self.notes.clone(), self.dir.clone(), self.on_change.clone())?;
+        let running = mcp_server::start(self.cfg.clone(), self.notes.clone(), self.po.clone(), self.dir.clone(), self.on_change.clone())?;
         *self.running.lock().map_err(|_| "internal state is unavailable")? = Some(running);
         Ok(())
     }
@@ -551,14 +552,15 @@ fn open_data(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     ask::spawn_watcher(app.clone());
     app.manage(Arc::new(brief::BriefState::open(&dir)));
     brief::spawn_watcher(app.clone());
-    app.manage(Arc::new(po::PoState::open(&dir)));
+    let po_state = Arc::new(po::PoState::open(&dir));
+    app.manage(po_state.clone());
     app.manage(secrets::Secrets::open(&dir, Box::new(secrets::OsKeyStore::new())));
     // Tell the window to reload when an assistant changed something.
     let handle = app.clone();
     let on_change: Arc<dyn Fn() + Send + Sync> = Arc::new(move || { let _ = handle.emit("data-changed", ()); });
     let cfg = mcp_server::Config::load(&dir);
     let autostart = cfg.enabled && !cfg.token_hash.is_empty();
-    let mcp = Mcp { dir, cfg: Arc::new(Mutex::new(cfg)), running: Mutex::new(None), notes, on_change };
+    let mcp = Mcp { dir, cfg: Arc::new(Mutex::new(cfg)), running: Mutex::new(None), notes, po: po_state, on_change };
     if autostart {
         if let Err(e) = mcp.start() {
             eprintln!("MCP server not started: {e}");

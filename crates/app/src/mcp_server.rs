@@ -23,6 +23,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use crate::mcp::{self, Audit, Policy};
+use crate::po::PoState;
 use crate::service::Notes;
 
 pub const DEFAULT_PORT: u16 = 47821;
@@ -174,7 +175,7 @@ fn respond(stream: &mut TcpStream, status: u16, body: &str, extra: &[(&str, &str
 
 /// Decides what to answer. Separated from the socket so it can be tested.
 /// Returns `(status, body, changed)`; `audit` is called for each tool call.
-fn route(req: &Request, cfg: &Config, port: u16, notes: &Mutex<Notes>, dir: &Path, audit: &mut dyn FnMut(&Audit)) -> (u16, String, bool) {
+fn route(req: &Request, cfg: &Config, port: u16, notes: &Mutex<Notes>, po: Option<&PoState>, dir: &Path, audit: &mut dyn FnMut(&Audit)) -> (u16, String, bool) {
     let err = |s: u16, m: &str| (s, json!({ "error": m }).to_string(), false);
     if req.path != "/mcp" {
         return err(404, "not found");
@@ -205,7 +206,7 @@ fn route(req: &Request, cfg: &Config, port: u16, notes: &Mutex<Notes>, dir: &Pat
         return (200, json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32600, "message": "batches are not supported" } }).to_string(), false);
     }
     let Ok(mut guard) = notes.lock() else { return err(500, "internal state is unavailable") };
-    let out = mcp::handle_with(&mut guard, &Policy { allow_write: cfg.allow_write }, &mcp::Ext { data_dir: Some(dir) }, &msg);
+    let out = mcp::handle_with(&mut guard, &Policy { allow_write: cfg.allow_write }, &mcp::Ext { data_dir: Some(dir), po }, &msg);
     drop(guard);
     if let Some(a) = &out.audit {
         audit(a);
@@ -236,6 +237,7 @@ impl Running {
 pub fn start(
     cfg: Arc<Mutex<Config>>,
     notes: Arc<Mutex<Notes>>,
+    po: Arc<PoState>,
     dir: PathBuf,
     on_change: Arc<dyn Fn() + Send + Sync>,
 ) -> Result<Running, String> {
@@ -258,7 +260,7 @@ pub fn start(
                     match read_request(&mut stream) {
                         Err((status, msg)) => respond(&mut stream, status, &json!({ "error": msg }).to_string(), &[]),
                         Ok(req) => {
-                            let (status, body, changed) = route(&req, &snapshot, snapshot.port, &notes, &dir, &mut |a| write_audit(&dir, a));
+                            let (status, body, changed) = route(&req, &snapshot, snapshot.port, &notes, Some(&po), &dir, &mut |a| write_audit(&dir, a));
                             let extra: &[(&str, &str)] = if status == 401 { &[("WWW-Authenticate", "Bearer")] } else if status == 405 { &[("Allow", "POST")] } else { &[] };
                             respond(&mut stream, status, &body, extra);
                             if changed {
@@ -298,7 +300,7 @@ mod tests {
     const PING: &str = r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#;
 
     fn go(r: &Request, c: &Config, n: &Mutex<Notes>) -> (u16, String, bool) {
-        route(r, c, 4000, n, std::path::Path::new("."), &mut |_| {})
+        route(r, c, 4000, n, None, std::path::Path::new("."), &mut |_| {})
     }
 
     #[test]
@@ -361,10 +363,10 @@ mod tests {
         let (n, _) = setup("tools");
         let call = r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"create_note","arguments":{"title":"Secret plans","body":"TOP SECRET TEXT"}}}"#;
         let mut log: Vec<Audit> = Vec::new();
-        let (s, body, changed) = route(&req("POST", "/mcp", &GOOD, call), &cfg("secret", false), 4000, &n, std::path::Path::new("."), &mut |a| log.push(a.clone()));
+        let (s, body, changed) = route(&req("POST", "/mcp", &GOOD, call), &cfg("secret", false), 4000, &n, None, std::path::Path::new("."), &mut |a| log.push(a.clone()));
         assert_eq!(s, 200);
         assert!(body.contains("\"isError\":true") && !changed);
-        let (_, _, changed) = route(&req("POST", "/mcp", &GOOD, call), &cfg("secret", true), 4000, &n, std::path::Path::new("."), &mut |a| log.push(a.clone()));
+        let (_, _, changed) = route(&req("POST", "/mcp", &GOOD, call), &cfg("secret", true), 4000, &n, None, std::path::Path::new("."), &mut |a| log.push(a.clone()));
         assert!(changed);
         assert_eq!(log.len(), 2);
         assert!(!log[0].ok && log[1].ok && log.iter().all(|a| a.write));
@@ -420,7 +422,7 @@ mod tests {
         let n = Arc::new(n);
         let port = 47890;
         let c = Arc::new(Mutex::new(Config { port, ..cfg("secret", false) }));
-        let running = start(c, n.clone(), dir, Arc::new(|| {})).unwrap();
+        let running = start(c, n.clone(), Arc::new(PoState::default()), dir, Arc::new(|| {})).unwrap();
         let body = PING;
         let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
         write!(s, "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer secret\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();

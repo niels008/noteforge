@@ -15,7 +15,7 @@ interface Turn extends AskTurn { sources?: AskSource[]; error?: string }
 
 /** The answer with [1] [2] turned into buttons that open the note. */
 function Answer({ text, sources, onOpen }: { text: string; sources: AskSource[]; onOpen?: () => void }) {
-  const open = (id: string) => { onOpen?.(); go({ page: "notes" }); openItem("note", id); };
+  const open = (id: string) => { onOpen?.(); if (id === "@tasks") { go({ page: "tasks" }); return; } go({ page: "notes" }); openItem("note", id); };
   return (
     <div className="whitespace-pre-wrap">
       {text.split(/(\[\d+\])/g).map((part, i) => {
@@ -39,10 +39,10 @@ export function AskChat({ noteId = null, examples, placeholder, onOpen, initial,
   useEffect(() => { call("meet_status").then((s) => setReady(!!s.models.find((m) => m.id === s.settings.llm)?.installed)).catch(() => setReady(null)); }, []);
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [turns.length, live?.answer]);
 
-  async function send(text: string) {
+  async function send(text: string, base: Turn[] = turns) {
     const q = text.trim();
     if (!q || busy) return;
-    const history: AskTurn[] = turns.filter((t) => !t.error).map((t) => ({ role: t.role, text: t.text }));
+    const history: AskTurn[] = base.filter((t) => !t.error).map((t) => ({ role: t.role, text: t.text }));
     setTurns((t) => [...t, { role: "user", text: q }]);
     setInput("");
     setLive({ phase: "thinking", answer: "", sources: [] });
@@ -109,7 +109,7 @@ export function AskChat({ noteId = null, examples, placeholder, onOpen, initial,
             {t.error ? <div role="alert" className="text-destructive">{t.error}</div> : <Answer text={t.text} sources={t.sources ?? []} onOpen={onOpen} />}
             {!noteId && !t.error && t.sources && t.sources.length > 0 && (
               <div className="flex flex-wrap gap-1 text-xs text-muted-foreground">Looked in:
-                {t.sources.map((s) => <Chip key={s.n} onClick={() => { onOpen?.(); go({ page: "notes" }); openItem("note", s.id); }}>{s.n} · {s.title}</Chip>)}
+                {t.sources.map((s) => <Chip key={s.n} onClick={() => { onOpen?.(); if (s.id === "@tasks") { go({ page: "tasks" }); return; } go({ page: "notes" }); openItem("note", s.id); }}>{s.n} · {s.title}</Chip>)}
               </div>
             )}
           </Card>
@@ -121,11 +121,16 @@ export function AskChat({ noteId = null, examples, placeholder, onOpen, initial,
       )}
       <div ref={end} />
       <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); void send(input); }}>
-        <Textarea aria-label={noteId ? "Ask about this note" : "Ask your notes"} rows={2} className="grow" maxLength={2000} placeholder={placeholder} value={input} disabled={busy}
+        <Textarea aria-label={noteId ? "Ask about this note" : "Ask your notes"} rows={2} className="grow" maxLength={2000} placeholder={turns.length > 0 ? "Reply, or tell it what was wrong…" : placeholder} value={input} disabled={busy}
           onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(input); } }} />
         <Button variant="default" type="submit" disabled={busy || !input.trim() || ready === false}>Ask</Button>
       </form>
-      {turns.length > 0 && <Button className="self-start" disabled={busy} onClick={() => setTurns([])}>New chat</Button>}
+      {turns.length > 0 && (
+        <div className="flex gap-2">
+          <Button disabled={busy} onClick={() => { const last = [...turns].reverse().find((t) => t.role === "user"); if (last) { const base = turns.slice(0, turns.lastIndexOf(last)); setTurns(base); void send(last.text, base); } }}>Try again</Button>
+          <Button disabled={busy} onClick={() => setTurns([])}>New chat</Button>
+        </div>
+      )}
     </div>
   );
 }

@@ -306,7 +306,7 @@ pub struct PoState {
     job: Mutex<Job>,
     cancel: AtomicBool,
     path: Option<PathBuf>,
-    marks: Mutex<HashMap<String, String>>,
+    pub(crate) marks: Mutex<HashMap<String, String>>,
     history: Mutex<Vec<Vec<String>>>,
 }
 
@@ -330,7 +330,7 @@ impl PoState {
         }
     }
 
-    fn status(&self) -> PoStatus {
+    pub fn status(&self) -> PoStatus {
         let mut j = self.job.lock().unwrap();
         if !j.loaded && j.n == 0 {
             j.loaded = true; // the saved run of an earlier session, shown until a new run starts
@@ -361,31 +361,39 @@ pub fn po_status(p: PoShared) -> PoStatus {
 }
 
 /// Remembers what you decided about an idea: "", "planned", "done" or "rejected" (an empty string forgets it).
-#[tauri::command]
-pub fn po_set_status(p: PoShared, title: String, status: String) -> Result<(), String> {
-    if !["", "planned", "done", "rejected"].contains(&status.as_str()) {
+
+impl PoState {
+    /// Remembers what you decided about an idea: "", "planned", "done" or "rejected" (an empty string forgets it).
+    pub fn set_mark(&self, title: &str, status: &str) -> Result<(), String> {
+    if !["", "planned", "done", "rejected"].contains(&status) {
         return Err("unknown status".into());
     }
-    let key = plain(&title);
+    let key = plain(title);
     {
-        let mut m = p.marks.lock().unwrap();
-        if status.is_empty() { m.remove(&key); } else { m.insert(key.clone(), status.clone()); }
+        let mut m = self.marks.lock().unwrap();
+        if status.is_empty() { m.remove(&key); } else { m.insert(key.clone(), status.to_string()); }
     }
     let (saved_ms, ideas, notes) = {
-        let mut j = p.job.lock().unwrap();
+        let mut j = self.job.lock().unwrap();
         for i in j.ideas.iter_mut().filter(|i| plain(&i.title) == key) {
-            i.status = status.clone();
+            i.status = status.to_string();
             if !status.is_empty() { i.is_new = false; }
         }
         (j.saved_ms, j.ideas.clone(), j.notes_read.clone())
     };
     if let Some(ms) = saved_ms {
-        p.persist(ms, &ideas, &notes);
-    } else if let Some(path) = &p.path {
+        self.persist(ms, &ideas, &notes);
+    } else if let Some(path) = &self.path {
         // no finished run to show: only the decisions are written
-        save_saved(path, &Saved { marks: p.marks.lock().unwrap().clone(), history: p.history.lock().unwrap().clone(), ..Saved::default() });
+        save_saved(path, &Saved { marks: self.marks.lock().unwrap().clone(), history: self.history.lock().unwrap().clone(), ..Saved::default() });
     }
     Ok(())
+    }
+}
+
+#[tauri::command]
+pub fn po_set_status(p: PoShared, title: String, status: String) -> Result<(), String> {
+    p.set_mark(&title, &status)
 }
 
 #[tauri::command]

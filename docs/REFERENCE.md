@@ -67,8 +67,9 @@ only connect assistants you trust. Tools, always available (read-only): `get_ove
 `get_briefing` (overdue, today, soon, undated and loose to-dos; your own tasks and events, not Jira or Google)
 and `list_product_ideas` (the last saved Product run with your decisions). With **Allow changes** on:
 `create_note`, `update_note` (text, title, pin, tags, folder, status), `trash_note`, `restore_note`,
-`create_task`, `update_task`, `delete_task`, `create_event`, `update_event` (including the done flag) and
-`delete_event`. Not available on purpose: the secrets vault, sync, app lock, starting or stopping a meeting,
+`create_task`, `update_task`, `delete_task`, `create_event`, `update_event` (including the done flag), `delete_event`, `tasks_from_action_items`
+(turns a note's to-dos into tasks, skipping ones already open), `set_idea_status` (your decision on a Product idea),
+`create_folder`, `rename_folder`, `create_tag`, `rename_tag` and `set_tag_color`. Folders and tags cannot be deleted from here. Not available on purpose: the secrets vault, sync, app lock, starting or stopping a meeting,
 the local Ask model, Jira writes, emptying the trash and deleting notes for good.
 
 ## Architecture
