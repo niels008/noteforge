@@ -9,15 +9,11 @@ import { saveTask } from "../tasks";
 import type { TaskStatus } from "../types";
 import { Badge, TagBadge } from "./ui/badge";
 import { Icon } from "./ui/icon";
+import { PriorityMark, StatusLozenge } from "./task-parts";
 
 export interface RowOpts { showDate?: boolean; compact?: boolean }
 
 const STATUS_TEXT: Record<TaskStatus, string> = { todo: "to do", doing: "in progress", waiting: "waiting", done: "done" };
-/** The words shown on a task: its status, and its priority when it has one. */
-export const STATUS_LABEL: Record<TaskStatus, string> = { todo: "To do", doing: "In progress", waiting: "Waiting", done: "Done" };
-export const PRIORITY_LABEL = ["", "Low", "Medium", "High"] as const;
-const PRIORITY_VARIANT = ["default", "default", "amber", "red"] as const;
-
 const PRIORITY_TEXT = ["", "low priority", "medium priority", "high priority"];
 
 /** Resolves ids to the tags that still exist. */
@@ -41,7 +37,6 @@ export function TaskRow({ t, showDate = false, compact = false }: { t: TaskView 
   const late = t.status !== "done" && isOverdue(t.due, t.time);
   const book = t.book ? S.bookById.get(t.book) : null;
   const subDone = subs.filter((s) => s.status === "done").length;
-  const status = t.status in STATUS_LABEL ? STATUS_LABEL[t.status as TaskStatus] : t.status;
   const hasMeta = true; // every task shows its status, so there is always a line under the title
   return (
     <div className={`item task${t.status === "done" ? " is-done" : ""}${compact ? " compact" : ""}`} tabIndex={0} draggable data-id={t.id}
@@ -53,8 +48,8 @@ export function TaskRow({ t, showDate = false, compact = false }: { t: TaskView 
         <div className="title">{t.title || "Untitled"}</div>
         {hasMeta && (
           <div className="meta">
-            <Badge variant={t.status === "doing" ? "amber" : "default"}>{status}</Badge>
-            {t.priority > 0 && <Badge variant={PRIORITY_VARIANT[t.priority] ?? "default"}>{PRIORITY_LABEL[t.priority] ?? ""} priority</Badge>}
+            <StatusLozenge t={t} />
+            <PriorityMark priority={t.priority} text />
             {showDate && t.due && <span className="muted">{shortDate(t.due)}</span>}
             {t.time && <span className={late ? "time late" : "time"}>{timeLabel(t.time)}</span>}
             {tagsOf(t.tags).slice(0, 3).map((tg) => <TagBadge key={tg.id} tag={tg} />)}
@@ -78,6 +73,35 @@ export function EventRow({ e, showDate = false, compact = false }: { e: EventVie
       <div className="body">
         <div className="title">{e.title || "Untitled"}</div>
         <div className="meta"><span className="muted">{when}</span>{tagsOf(e.tags).slice(0, 3).map((tg) => <TagBadge key={tg.id} tag={tg} />)}</div>
+      </div>
+    </div>
+  );
+}
+
+/** A task on the board, like a Jira card: title, coloured status, tags and folder, then the tick, date, subtasks and priority icon. */
+export function TaskCard({ t }: { t: TaskView }) {
+  const subs = subtasksOf(t.id);
+  const book = t.book ? S.bookById.get(t.book) : null;
+  const late = t.status !== "done" && isOverdue(t.due, t.time);
+  return (
+    <div className={`item task-card p${t.priority}${t.status === "done" ? " is-done" : ""}`} tabIndex={0} draggable data-id={t.id}
+      onClick={() => openItem("task", t.id)}
+      onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) openItem("task", t.id); }}
+      onDragStart={(e) => { e.dataTransfer.setData("text/plain", t.id); e.dataTransfer.effectAllowed = "move"; }}>
+      <div className="flex w-full flex-col gap-2">
+        <div className="title text-sm leading-snug font-medium">{t.title || "Untitled"}</div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <StatusLozenge t={t} />
+          {tagsOf(t.tags).slice(0, 3).map((tg) => <TagBadge key={tg.id} tag={tg} />)}
+          {book && <Badge><Icon name="folder" />{book.name}</Badge>}
+        </div>
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <TaskCheck t={t} />
+          {t.due && <span className={late ? "time late" : ""}>{shortDate(t.due)}{t.time ? ` ${timeLabel(t.time)}` : ""}</span>}
+          {subs.length > 0 && <span>{subs.filter((s) => s.status === "done").length}/{subs.length} subtasks</span>}
+          <span className="grow" />
+          <PriorityMark priority={t.priority} />
+        </div>
       </div>
     </div>
   );

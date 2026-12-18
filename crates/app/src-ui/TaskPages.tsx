@@ -8,7 +8,7 @@ import { createTaskFromText, dayEntries, saveTask, taskGroups, type DayEntry } f
 import type { TaskView } from "./api";
 import type { TaskStatus } from "./types";
 import { ask } from "./ui";
-import { EventRow, TaskRow } from "./components/task-row";
+import { EventRow, TaskRow, TaskCard } from "./components/task-row";
 import { Badge } from "./components/ui/badge";
 import { Button } from "./components/ui/button";
 import { Empty } from "./components/ui/empty";
@@ -134,7 +134,7 @@ function Column({ status, label, tasks }: { status: TaskStatus; label: string; t
         }}><Icon name="plus" /></Button>
       </div>
       <div className="col-cards">
-        {tasks.length ? tasks.map((t) => <TaskRow key={t.id} t={t} showDate compact />) : <div className="empty-note small">Drop tasks here</div>}
+        {tasks.length ? tasks.map((t) => <TaskCard key={t.id} t={t} />) : <div className="empty-note small">Drop tasks here</div>}
       </div>
     </div>
   );

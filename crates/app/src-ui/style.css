@@ -658,3 +658,18 @@ body.page-hidden.rail-hidden .resizer-side { display: none; }
 .pane-tab-page { left: calc(12px + var(--w-side, 250px)); border-left: 0; border-radius: 0 10px 10px 0; }
 body.sidebar-hidden .pane-tab-page { left: 0; }
 #tb-side[aria-pressed="false"], #tb-page[aria-pressed="false"], #tb-rail[aria-pressed="false"] { opacity: .55; }
+
+/* ---- Jira-like status lozenge and priority icon ----------------------------------------------------
+   The colour comes from --c and is mixed with the theme's own colours, so it reads well in light and dark. */
+.lozenge { --c: var(--muted); display: inline-flex; align-items: center; gap: 4px; border: 0; border-radius: 6px; padding: 2px 8px; font-size: 12px; font-weight: 600; line-height: 1.5; white-space: nowrap;
+  background: color-mix(in oklab, var(--c) 26%, var(--card)); color: color-mix(in oklab, var(--c) 60%, var(--text)); }
+.lozenge.doing { --c: #3b82f6; } .lozenge.waiting { --c: #f59e0b; } .lozenge.done { --c: #22c55e; }
+.lozenge.big { padding: 6px 12px; font-size: 14px; border-radius: 8px; }
+button.lozenge { cursor: pointer; } button.lozenge:hover { filter: brightness(1.12); }
+button.lozenge:focus-visible { outline: 2px solid var(--ring-ui); outline-offset: 2px; }
+.lozenge .icon { width: 12px; height: 12px; }
+.prio { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
+.prio.p1 { color: #3b82f6; } .prio.p2 { color: #f59e0b; } .prio.p3 { color: #ef4444; }
+.prio .icon { width: 16px; height: 16px; stroke-width: 2.5; }
+.task-card { position: relative; border-left: 4px solid var(--ring, var(--line)); }
+.task-card.p1 { --ring: var(--pr-1); } .task-card.p2 { --ring: var(--pr-2); } .task-card.p3 { --ring: var(--pr-3); }

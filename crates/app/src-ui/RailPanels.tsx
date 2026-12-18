@@ -8,7 +8,6 @@ import { S, reload, subtasksOf } from "./store";
 import { addLink, removeLink } from "./tasklinks";
 import { createTaskFromText, dayEntries, saveTask } from "./tasks";
 import { saveEvent } from "./events";
-import type { TaskStatus } from "./types";
 import { ask, call, toast } from "./ui";
 import { recordMeeting } from "./MeetPrompt";
 import { EventRow, TaskCheck, TaskRow } from "./components/task-row";
@@ -20,6 +19,8 @@ import { Field } from "./components/ui/field";
 import { Icon } from "./components/ui/icon";
 import { Input, Textarea } from "./components/ui/input";
 import { Combobox } from "./components/ui/combobox";
+import { Progress } from "./components/ui/progress";
+import { StatusLozenge } from "./components/task-parts";
 import { Select } from "./components/ui/select";
 
 const TITLE = "h-auto rounded-none shadow-none w-full border-0 bg-transparent px-0 py-1.5 text-2xl font-bold tracking-tight outline-none placeholder:text-muted-foreground focus-visible:outline-0";
@@ -68,7 +69,6 @@ export function TaskDetail({ id }: { id: string }) {
 }
 
 const PRIORITIES: [string, string][] = [["0", "No priority"], ["1", "Low"], ["2", "Medium"], ["3", "High"]];
-const STATUSES: [TaskStatus, string][] = [["todo", "To do"], ["doing", "In progress"], ["waiting", "Waiting"], ["done", "Done"]];
 
 // A task from Jira: read-only here. Change it in Jira.
 function JiraTaskView({ t }: { t: TaskView }) {
@@ -83,7 +83,10 @@ function JiraTaskView({ t }: { t: TaskView }) {
   );
 }
 
+const Section = ({ title, children }: { title: string; children: React.ReactNode }) => <section className="flex flex-col"><h3 className="mb-2 text-sm font-semibold">{title}</h3>{children}</section>;
+
 function TaskForm({ t }: { t: TaskView }) {
+  const parent = t.parent ? S.tasks.find((x) => x.id === t.parent) : undefined;
   const [title, setTitle] = useState(t.title);
   const [notes, setNotes] = useState(t.notes);
   const [links, setLinks] = useState<TextLink[]>([]);
@@ -118,35 +121,49 @@ function TaskForm({ t }: { t: TaskView }) {
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-center gap-2"><TaskCheck t={t} /><span className="grow" /><CloseButton /></div>
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Icon name="square-check-big" className="size-4" />
+        {parent && <><button type="button" className="max-w-40 truncate border-0 bg-transparent p-0 text-muted-foreground underline-offset-2 hover:underline" onClick={() => openItem("task", parent.id)}>{parent.title}</button><span>/</span></>}
+        <span>Task</span><span className="grow" /><CloseButton />
+      </div>
       <Input className={TITLE} value={title} placeholder="Task title" aria-label="Title" onChange={(e) => { setTitle(e.target.value); text.schedule(); }} />
-      <div className="flex flex-wrap gap-2">
-        <Input type="date" className="w-auto" aria-label="Due date" value={t.due ?? ""} onChange={(e) => void save({ due: e.target.value || null, time: e.target.value ? t.time : null })} />
-        <Input type="time" className="w-auto" aria-label="Time" disabled={!t.due} value={t.time ?? ""} onChange={(e) => void save({ time: e.target.value || null })} />
-      </div>
-      <div className="grid grid-cols-2 gap-2">
-        <Field label="Priority"><Select value={String(t.priority)} onChange={(e) => void save({ priority: Number(e.target.value) })}>{PRIORITIES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></Field>
-        <Field label="Status"><Select value={t.status} onChange={(e) => void save({ status: e.target.value })}>{STATUSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></Field>
-      </div>
-      <Field label="Folder">
-        <Select value={t.book ?? ""} onChange={(e) => void save({ book: e.target.value || null })}>
-          <option value="">No folder</option>{S.side.books.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-        </Select>
-      </Field>
-      <TagEditor ids={t.tags} onChange={(tags) => void save({ tags })} />
-      <Textarea rows={4} placeholder="Write a note…" aria-label="Notes" value={notes} onChange={(e) => { setNotes(e.target.value); text.schedule(); }} onBlur={text.flush} />
-      {/* Notes linked from this task: [[Note]] links in the notes text, shown as chips you can open or remove. */}
-      <div className="flex flex-wrap items-center gap-1.5">
-        {links.map((l) => (
-          <span key={l.target} className={"chip link-chip" + (l.id ? "" : " missing")} title={l.id ? "Open this note" : "This note does not exist yet: click to create it"}>
-            <button type="button" className="link-open" onClick={() => void openLinked(l)}><Icon name="file-text" />{l.title}</button>
-            <button type="button" className="x" title={`Unlink ${l.title}`} aria-label={`Unlink ${l.title}`} onClick={() => setNotesNow(removeLink(notes, l.target))}><Icon name="x" className="size-3" /></button>
-          </span>
-        ))}
-        <LinkInput names={names} onAdd={addNoteLink} />
-      </div>
-      <GroupTitle>Subtasks</GroupTitle>
+      <div className="flex flex-wrap items-center gap-3"><StatusLozenge t={t} big /><TaskCheck t={t} /></div>
+
+      <Section title="Description">
+        <Textarea rows={6} placeholder="Add a description…" aria-label="Description" value={notes} onChange={(e) => { setNotes(e.target.value); text.schedule(); }} onBlur={text.flush} />
+        {/* Notes linked from this task: [[Note]] links in the description, shown as chips you can open or remove. */}
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          {links.map((l) => (
+            <span key={l.target} className={"chip link-chip" + (l.id ? "" : " missing")} title={l.id ? "Open this note" : "This note does not exist yet: click to create it"}>
+              <button type="button" className="link-open" onClick={() => void openLinked(l)}><Icon name="file-text" />{l.title}</button>
+              <button type="button" className="x" title={`Unlink ${l.title}`} aria-label={`Unlink ${l.title}`} onClick={() => setNotesNow(removeLink(notes, l.target))}><Icon name="x" className="size-3" /></button>
+            </span>
+          ))}
+          <LinkInput names={names} onAdd={addNoteLink} />
+        </div>
+      </Section>
+
+      <Section title="Details">
+        <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 text-sm">
+          <span className="text-muted-foreground">Priority</span>
+          <Select aria-label="Priority" value={String(t.priority)} onChange={(e) => void save({ priority: Number(e.target.value) })}>{PRIORITIES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select>
+          <span className="text-muted-foreground">Due</span>
+          <div className="flex flex-wrap gap-2">
+            <Input type="date" className="w-auto min-w-40 grow" aria-label="Due date" value={t.due ?? ""} onChange={(e) => void save({ due: e.target.value || null, time: e.target.value ? t.time : null })} />
+            <Input type="time" className="w-28 shrink-0" aria-label="Time" disabled={!t.due} value={t.time ?? ""} onChange={(e) => void save({ time: e.target.value || null })} />
+          </div>
+          <span className="text-muted-foreground">Folder</span>
+          <Select aria-label="Folder" value={t.book ?? ""} onChange={(e) => void save({ book: e.target.value || null })}>
+            <option value="">No folder</option>{S.side.books.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+          </Select>
+          <span className="text-muted-foreground">Tags</span>
+          <TagEditor ids={t.tags} onChange={(tags) => void save({ tags })} />
+        </div>
+      </Section>
+
+      <Section title={subs.length ? `Subtasks (${subs.filter((x) => x.status === "done").length}/${subs.length})` : "Subtasks"}>
+      {subs.length > 0 && <Progress className="mb-2 w-full" value={(100 * subs.filter((x) => x.status === "done").length) / subs.length} aria-label="Subtasks done" />}
       <div className="list">
         {subs.map((s) => (
           <div key={s.id} className={"item task compact" + (s.status === "done" ? " is-done" : "")}>
@@ -160,6 +177,7 @@ function TaskForm({ t }: { t: TaskView }) {
         <span className="check p0 todo" aria-hidden="true" />
         <Input className="new-task-input h-auto rounded-none border-0 bg-transparent px-0 shadow-none" placeholder="Add a subtask" aria-label="Add subtask" autoComplete="off" value={sub} onChange={(e) => setSub(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void addSub(); }} />
       </div>
+      </Section>
       <Button variant="destructive" onClick={async () => {
         if (!(await ask({ title: `Delete "${t.title || "Untitled"}"?`, text: subs.length ? "Its subtasks are deleted too." : "", ok: "Delete", danger: true }))) return;
         await call("delete_task", { id: t.id });
