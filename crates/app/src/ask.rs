@@ -181,6 +181,23 @@ pub struct AskTurn {
     pub text: String,
 }
 
+/// What the user is looking at when they open the assistant on some page: the open note, task or event (or just the page).
+#[derive(Clone, Deserialize, TS)]
+#[ts(export)]
+pub struct AskFocus {
+    /// The note's id, so the answer can cite it and the window can open it.
+    #[ts(optional)]
+    pub id: Option<String>,
+    pub title: String,
+    pub text: String,
+}
+
+const MAX_FOCUS_CHARS: usize = 12_000;
+
+/// Added to the system prompt when the assistant is used from a page: it may also write text and suggest tasks, always in
+/// a fixed format the window turns into buttons (nothing is changed until the user presses one).
+const WRITE_RULES: &str = " Source [1] is what the user is looking at right now (an open note, task or event); prefer it. You can also help write. When asked to write, rewrite, summarize or draft text for the note, answer with one short sentence and then the text itself inside a fenced block that starts with ```draft and ends with ```. When asked for tasks (or when the source holds to-dos to follow up), add one line per task, exactly `TASK: title | YYYY-MM-DD` (leave out the date when there is none). Never claim you have changed, saved or created anything: the user does that with buttons. Keep placeholders such as [email] or [phone] as they are.";
+
 const SYSTEM: &str = "You are the assistant inside the user's private notes app. Answer ONLY from the numbered note excerpts you are given. Cite the notes you used like [1] or [2][3] right after the claim. A source called \"Your tasks\" lists the user's open tasks and to-dos: use it for questions about tasks and to-dos. If the notes do not contain the answer, say so plainly and do not guess; never present something as an answer when it does not answer the question. If the user says your last answer was wrong or asks you to try again, take their correction into account and answer again. Answer in the language of the question. Be concise and concrete; use short bullet lists for lists of facts.";
 
 pub fn build_prompt(sources: &[AskSource], history: &[AskTurn], question: &str) -> String {
@@ -332,15 +349,25 @@ pub fn tasks_source(tasks: &[crate::service::TaskView], docs: &[Doc], n: u32) ->
 }
 
 /// The passages the answer is written from: the best matching notes, and for questions about to-dos also the user's tasks.
-fn gather_sources(docs: &[Doc], tasks: &[crate::service::TaskView], history: &[AskTurn], question: &str, all_notes: bool, budget: usize) -> Vec<AskSource> {
+fn gather_sources(docs: &[Doc], tasks: &[crate::service::TaskView], history: &[AskTurn], question: &str, all_notes: bool, budget: usize, focus: Option<&AskFocus>) -> Vec<AskSource> {
+    // the note in front of the user is not searched twice: it is added whole below
+    let others: Vec<Doc>;
+    let docs = match focus.and_then(|f| f.id.as_deref()) {
+        Some(id) => { others = docs.iter().filter(|d| d.id != id).map(|d| Doc { id: d.id.clone(), title: d.title.clone(), body: d.body.clone(), modified: d.modified }).collect(); &others[..] }
+        None => docs,
+    };
     let mut sources = retrieve(docs, &search_text(history, question), budget);
     if all_notes && (wants_tasks(question) || history.iter().rev().take(2).any(|t| t.role == "user" && wants_tasks(&t.text))) {
         if let Some(s) = tasks_source(tasks, docs, 1) {
             sources.insert(0, s);
-            for (i, x) in sources.iter_mut().enumerate() {
-                x.n = i as u32 + 1;
-            }
         }
+    }
+    if let Some(f) = focus.filter(|f| !f.text.trim().is_empty()) {
+        let text: String = f.text.chars().take(MAX_FOCUS_CHARS).collect();
+        sources.insert(0, AskSource { n: 0, id: f.id.clone().unwrap_or_else(|| "@focus".into()), title: f.title.clone(), text });
+    }
+    for (i, x) in sources.iter_mut().enumerate() {
+        x.n = i as u32 + 1;
     }
     sources
 }
@@ -365,7 +392,7 @@ pub fn ask_status(a: AskShared) -> AskStatus {
 
 /// Starts answering a question from your notes, or from the one note `note` (a single meeting, for example). The answer is written as it comes: read it with `ask_status`.
 #[tauri::command]
-pub fn ask_start(app: tauri::AppHandle, a: AskShared, question: String, history: Vec<AskTurn>, note: Option<String>) -> Result<(), String> {
+pub fn ask_start(app: tauri::AppHandle, a: AskShared, question: String, history: Vec<AskTurn>, note: Option<String>, focus: Option<AskFocus>) -> Result<(), String> {
     let question = question.trim().to_string();
     if question.is_empty() || question.chars().count() > 2000 {
         return Err("write a question of up to 2000 characters".into());
@@ -392,7 +419,7 @@ pub fn ask_start(app: tauri::AppHandle, a: AskShared, question: String, history:
             let tasks = if all_notes { app2.state::<Arc<Mutex<Notes>>>().lock().map(|g| g.list_tasks()).unwrap_or_default() } else { vec![] };
             if let Some(c) = claude {
                 // Claude: the same passages, with personal details masked, answered outside this computer (see claude.rs).
-                let sources = gather_sources(&docs, &tasks, &history, &question, all_notes, MAX_CONTEXT_CHARS);
+                let sources = gather_sources(&docs, &tasks, &history, &question, all_notes, MAX_CONTEXT_CHARS, focus.as_ref());
                 {
                     let mut j = a2.job.lock().unwrap();
                     j.sources = sources.clone();
@@ -401,18 +428,21 @@ pub fn ask_start(app: tauri::AppHandle, a: AskShared, question: String, history:
                 let masked: Vec<AskSource> = sources.iter().map(|s| AskSource { text: crate::claude::mask_personal(&s.text), title: crate::claude::mask_personal(&s.title), ..s.clone() }).collect();
                 let turns: Vec<AskTurn> = history.iter().map(|t| AskTurn { role: t.role.clone(), text: crate::claude::mask_personal(&t.text) }).collect();
                 let user = build_prompt(&masked, &turns, &crate::claude::mask_personal(&question));
-                let answer = crate::claude::complete(&c, SYSTEM, &user, 1500)?;
+                let answer = crate::claude::complete(&c, &if focus.is_some() { format!("{SYSTEM}{WRITE_RULES}") } else { SYSTEM.to_string() }, &user, 2000)?;
                 a2.job.lock().unwrap().answer = summary::strip_think(&answer);
                 return Ok(());
             }
             let meet = app2.state::<MeetState>();
             let a3 = a2.clone();
+            let focus2 = focus.clone();
+            let system = if focus.is_some() { format!("{SYSTEM}{WRITE_RULES}") } else { SYSTEM.to_string() };
+            let max_tokens = if focus.is_some() { 1400 } else { 900 };
             let q = question.clone();
             let h = history.clone();
             let qwen = meet_is_qwen(&app2);
             a2.with_llm(&meet, move |llm| {
                 let budget = (llm.n_ctx as usize).saturating_sub(3500).max(2000) * 3;
-                let sources = gather_sources(&docs, &tasks, &h, &q, all_notes, budget.min(MAX_CONTEXT_CHARS));
+                let sources = gather_sources(&docs, &tasks, &h, &q, all_notes, budget.min(MAX_CONTEXT_CHARS), focus2.as_ref());
                 {
                     let mut j = a3.job.lock().unwrap();
                     j.sources = sources.clone();
@@ -422,7 +452,7 @@ pub fn ask_start(app: tauri::AppHandle, a: AskShared, question: String, history:
                 let no_think = if qwen { "\n/no_think" } else { "" };
                 let mut raw = String::new();
                 let mut shown = 0usize;
-                llm.complete(SYSTEM, &format!("{user}{no_think}"), 900, &mut |t| {
+                llm.complete(&system, &format!("{user}{no_think}"), max_tokens, &mut |t| {
                     raw.push_str(t);
                     let clean = summary::strip_think(&raw);
                     if (clean.len() > shown && !raw.contains("<think>")) || raw.contains("</think>") {
@@ -562,6 +592,22 @@ mod tests {
         assert_eq!(search_text(&hist, "no, the other one"), "What did Acme ask for in the harbour call? no, the other one");
         assert_eq!(search_text(&hist, "Which invoices are overdue for Acme this month?"), "Which invoices are overdue for Acme this month?");
         assert_eq!(search_text(&[], "no"), "no");
+    }
+
+    #[test]
+    fn the_open_note_comes_first_whole_and_is_not_searched_twice() {
+        let docs = vec![doc("a", "Plan", "Ship the payroll migration in April.", 5), doc("b", "Payroll notes", "payroll payroll details", 4), doc("c", "Other", "nothing", 3)];
+        let focus = AskFocus { id: Some("a".into()), title: "Plan".into(), text: "Unsaved edit: ship in May.".into() };
+        let s = gather_sources(&docs, &[], &[], "What about the payroll migration?", true, 20_000, Some(&focus));
+        assert_eq!((s[0].n, s[0].id.as_str(), s[0].text.as_str()), (1, "a", "Unsaved edit: ship in May."), "the live text, not the saved file");
+        assert_eq!(s.iter().filter(|x| x.id == "a").count(), 1);
+        assert!(s.iter().any(|x| x.id == "b") && s.iter().enumerate().all(|(i, x)| x.n == i as u32 + 1));
+        // a page without text adds nothing; a long note is cut
+        let page = AskFocus { id: None, title: "Board".into(), text: String::new() };
+        assert!(gather_sources(&docs, &[], &[], "payroll", true, 20_000, Some(&page)).iter().all(|x| x.title != "Board"));
+        let long = AskFocus { id: None, title: "Long".into(), text: "x".repeat(MAX_FOCUS_CHARS + 500) };
+        assert_eq!(gather_sources(&docs, &[], &[], "payroll", true, 20_000, Some(&long))[0].text.chars().count(), MAX_FOCUS_CHARS);
+        assert!(WRITE_RULES.contains("```draft") && WRITE_RULES.contains("TASK:"));
     }
 
     /// Real model, real helper: `NOTEFORGE_HELPER_DIR=target/release NF_LLM=/path/model.gguf cargo test -p noteforge-app -- --ignored ask_real`

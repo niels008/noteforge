@@ -188,7 +188,7 @@ const handlers: Handlers = {
   ask_start: ({ question }) => { ask.job++; ask.phase = "answering"; ask.question = question; ask.started = Date.now(); },
   ask_status: () => {
     if (ask.phase === "idle") return { phase: "idle", answer: ask.answer, sources: ask.sources, error: null, job: ask.job, engine: claudeState().enabled ? "claude" : "local" };
-    const full = /todo|to-do|task|action/i.test(ask.question) ? "You have open tasks: pay the invoice (due Wed 16 Dec), plan the holiday and call Anna [1]." : "We decided to go live on 1 April if the two blocking bugs are fixed [1].";
+    const full = /rewrite|draft|outline|break this down/i.test(ask.question) ? "Here is a clearer version.\n\n```draft\n# Weekly sync\n\n- Decide on the release date\n- Book a room for the demo\n```\n\nTASK: Book a room for the demo | 2026-12-22\nTASK: Confirm the release date" : /todo|to-do|task|action/i.test(ask.question) ? "You have open tasks: pay the invoice (due Wed 16 Dec), plan the holiday and call Anna [1]." : "We decided to go live on 1 April if the two blocking bugs are fixed [1].";
     const shown = Math.min(full.length, Math.floor((Date.now() - ask.started) / 25));
     if (shown >= full.length) { ask.phase = "idle"; ask.answer = full; ask.sources = [{ n: 1, id: /todo|to-do|task|action/i.test(ask.question) ? "@tasks" : notes[0]?.id ?? "x", title: /todo|to-do|task|action/i.test(ask.question) ? "Your tasks" : notes[0]?.title ?? "Payroll migration" }]; }
     return { phase: ask.phase, answer: ask.phase === "idle" ? full : full.slice(0, shown), sources: ask.phase === "idle" ? ask.sources : [], error: null, job: ask.job, engine: claudeState().enabled ? "claude" : "local" };

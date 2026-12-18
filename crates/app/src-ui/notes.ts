@@ -401,6 +401,24 @@ export function noteDetail(id: string): HTMLDivElement[] {
 }
 export const currentNoteId = () => ed.id;
 
+/** The open note as it is on screen now (edits not saved yet included), for the assistant. */
+export function noteContext(): { id: string; title: string; text: string } | null {
+  return ed.id !== null && ed.built && !ed.trashed ? { id: ed.id, title: ed.built.title.value, text: ed.built.editor.text() } : null;
+}
+
+/** Adds the assistant's draft to the end of the open note, or replaces the note's text with it. The caller asks first for a replace. */
+export async function applyDraft(mode: "append" | "replace", draft: string, expectId: string | null = null): Promise<void> {
+  if (ed.id === null) throw "open a note first";
+  if (expectId !== null && ed.id !== expectId) throw "this draft was written for another note: open that note first";
+  await flush();
+  const id = ed.id;
+  const n = await call("get_note", { id });
+  const body = mode === "append" ? n.body.replace(/\s+$/, "") + (n.body.trim() ? "\n\n" : "") + draft + "\n" : draft + "\n";
+  await call("update_note", { id, title: n.title, body, pinned: n.pinned });
+  await reload();
+  await reloadOpenNote();
+}
+
 // The vault changed on disk (another program edited it): show the open note's new text.
 export async function reloadOpenNote() {
   if (ed.id === null || ed.dirty) return;

@@ -22,6 +22,7 @@ import { DialogHost } from "./DialogHost";
 import { AskAboutHost } from "./AskAbout";
 import { CommandPalette, closePalette, openPalette, paletteOpen } from "./CommandPalette";
 import { Strip } from "./Strip";
+import { AssistantPanel } from "./AssistantPanel";
 import { StatusBar } from "./StatusBar";
 import { Sidebar } from "./Sidebar";
 
@@ -47,7 +48,7 @@ setZoom(savedZoom(localStorage)).catch(() => {});
 applyMotion();
 
 // The top bar buttons are written in index.html; give them their Lucide icons.
-for (const [id, name] of [["tb-side", "panel-left"], ["tb-back", "chevron-left"], ["tb-fwd", "chevron-right"], ["tb-new", "plus"], ["tb-page", "panel-middle"], ["tb-rail", "panel-right"], ["settings", "settings"]]) {
+for (const [id, name] of [["tb-side", "panel-left"], ["tb-back", "chevron-left"], ["tb-fwd", "chevron-right"], ["tb-new", "plus"], ["tb-ai", "sparkles"], ["tb-page", "panel-middle"], ["tb-rail", "panel-right"], ["settings", "settings"]]) {
   document.getElementById(id)?.replaceChildren(lucide(name));
 }
 document.querySelector("#searchbar .s-ico")?.replaceChildren(lucide("search"));
@@ -158,6 +159,17 @@ $("tb-side").addEventListener("click", () => togglePane("side"));
 $("tb-page").addEventListener("click", () => togglePane("page"));
 $("tb-rail").addEventListener("click", () => togglePane("rail"));
 $("settings").addEventListener("click", () => go({ page: "settings" }));
+
+// The assistant drawer is built the first time it is opened and then only shown and hidden.
+let assistantRoot: ReturnType<typeof createRoot> | null = null;
+function toggleAssistant(open = $("assistant").hidden) {
+  const el = $("assistant");
+  if (open && !assistantRoot) { assistantRoot = createRoot(el); assistantRoot.render(<AssistantPanel onClose={() => toggleAssistant(false)} />); }
+  el.hidden = !open;
+  $("tb-ai").setAttribute("aria-pressed", String(open));
+  if (open) setTimeout(() => el.querySelector<HTMLTextAreaElement>("textarea")?.focus(), 50);
+}
+$("tb-ai").addEventListener("click", () => toggleAssistant());
 $("tb-vault").addEventListener("click", () => go({ page: "settings" }));
 call("vault_info").then((v) => { const name = v.path.split(/[\\/]/).filter(Boolean).pop() ?? "Noteforge"; $("tb-vault-name").textContent = name; $("tb-vault").querySelector(".vault-badge")!.textContent = name.slice(0, 1).toUpperCase(); }).catch(() => {});
 
@@ -172,6 +184,7 @@ document.addEventListener("keydown", (e) => {
   else if (mod && e.key === "0") { e.preventDefault(); setZoom(DEFAULT_ZOOM).then((z) => toast(`Size ${Math.round(z * 100)}%`)); }
   else if (mod && !e.shiftKey && e.key.toLowerCase() === "l") { e.preventDefault(); void lockApp(); }
   else if (mod && e.key === ",") { e.preventDefault(); go({ page: "settings" }); }
+  else if (mod && e.key.toLowerCase() === "j") { e.preventDefault(); toggleAssistant(); }
   else if (mod && e.key.toLowerCase() === "f" && !dialogOpen() && !paletteOpen()) {
     e.preventDefault();
     if (nav.route.page !== "notes") go({ page: "notes" });

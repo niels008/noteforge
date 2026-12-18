@@ -6,6 +6,11 @@ When a feature is added, add a scenario to `scripts/whats-new/record.py`, record
 
 ## 2026-12-18
 
+### An assistant on every page
+The ✦ button in the top bar (or Cmd/Ctrl+J) opens an assistant that knows what you are looking at: the open note (with edits you have not saved yet), task or event. Ask about it, or let it draft or rewrite text and suggest tasks. It never changes anything by itself: a draft comes with **Add to note**, **Replace note** (asks first), **New note** and **Copy**, and tasks with **Create**.
+
+![The assistant](assistant.gif)
+
 ### Ask looks like an assistant
 A greeting and starter cards, then a conversation: your messages on the right, answers on the left with their sources, **Copy** and **Try again**, and one large composer that stays at the bottom. You can reply or correct it at any time.
 

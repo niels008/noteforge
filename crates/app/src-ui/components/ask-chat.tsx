@@ -4,14 +4,18 @@
 import { useEffect, useRef, useState } from "react";
 import type { AskSource } from "../bindings/AskSource";
 import type { AskTurn } from "../bindings/AskTurn";
-import { call, toast } from "../ui";
+import type { AskFocus } from "../bindings/AskFocus";
+import { parseReply, draftTitle } from "../proposals";
+import { applyDraft } from "../notes";
+import { reload } from "../store";
+import { ask as confirmAsk, call, toast } from "../ui";
 import { go, openItem } from "../nav";
 import { Button, Chip } from "./ui/button";
 import { Card } from "./ui/card";
 import { Icon } from "./ui/icon";
 import { Textarea } from "./ui/input";
 
-interface Turn extends AskTurn { sources?: AskSource[]; error?: string }
+interface Turn extends AskTurn { sources?: AskSource[]; error?: string; /** What was open when this was asked (assistant only): drafts apply to that note. */ focus?: AskFocus | null }
 
 /** The answer with [1] [2] turned into buttons that open the note. */
 function Answer({ text, sources, onOpen }: { text: string; sources: AskSource[]; onOpen?: () => void }) {
@@ -28,7 +32,7 @@ function Answer({ text, sources, onOpen }: { text: string; sources: AskSource[];
 }
 
 /** The chat's state and actions, shared by the compact chat and the full-page agent view. */
-function useAskChat(noteId: string | null, initial?: string) {
+function useAskChat(noteId: string | null, initial?: string, getFocus?: () => AskFocus | null) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [input, setInput] = useState("");
   const [live, setLive] = useState<{ phase: string; answer: string; sources: AskSource[] } | null>(null);
@@ -51,12 +55,13 @@ function useAskChat(noteId: string | null, initial?: string) {
     setInput("");
     setLive({ phase: "thinking", answer: "", sources: [] });
     try {
-      await call("ask_start", { question: q, history, note: noteId });
+      const focus = getFocus?.() ?? null;
+      await call("ask_start", { question: q, history, note: noteId, focus });
       for (;;) {
         await new Promise((r) => setTimeout(r, 350));
         const s = await call("ask_status");
         if (s.phase !== "idle") { setLive({ phase: s.phase, answer: s.answer, sources: s.sources }); continue; }
-        setTurns((t) => [...t, s.error ? { role: "assistant", text: "", error: s.error } : { role: "assistant", text: s.answer.trim() || "I could not write an answer.", sources: s.sources }]);
+        setTurns((t) => [...t, s.error ? { role: "assistant", text: "", error: s.error } : { role: "assistant", text: s.answer.trim() || "I could not write an answer.", sources: s.sources, focus }]);
         break;
       }
     } catch (e) {
@@ -157,28 +162,76 @@ function Avatar({ cloud }: { cloud: boolean }) {
   return <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground" title={cloud ? "Claude" : "On this computer"}><Icon name="sparkles" className="size-4" /></span>;
 }
 
-export function AgentChat({ examples = STARTERS.map((s) => s[1]) as string[] }: { examples?: string[] }) {
-  const { turns, setTurns, input, setInput, live, ready, cloud, end, busy, send, retry } = useAskChat(null);
+/** What the assistant may suggest from a reply: text for the open note and tasks. Nothing happens until a button is pressed. */
+function Proposals({ text, focus, sources, onOpen }: { text: string; focus?: AskFocus | null; sources: AskSource[]; onOpen: (id: string) => void }) {
+  const r = parseReply(text);
+  const noteId = focus?.id ?? null;
+  const [done, setDone] = useState<string[]>([]);
+  const mark = (k: string) => setDone((d) => [...d, k]);
+  const run = async (key: string, f: () => Promise<unknown>, ok: string) => { try { await f(); mark(key); toast(ok); } catch (e) { toast(String(e), true); } };
+  const newNote = (d: string) => run("new:" + d, async () => {
+    const n = await call("create_note", { book: null, tag: null, status: null });
+    const id = await call("update_note", { id: n.id, title: draftTitle(d, "New note"), body: d + "\n", pinned: false });
+    await reload(); onOpen(id);
+  }, "Note created");
+  const addTask = (t: { title: string; due: string | null }) => run("task:" + t.title, async () => {
+    await call("create_task", { input: { title: t.title, notes: focus?.id ? `From [[${focus.title}]]` : "", status: "todo", priority: 0, due: t.due, time: null, parent: null, book: null, tags: [] } });
+    await reload();
+  }, "Task created");
+  return (
+    <>
+      {r.prose && <div className="text-[15px] leading-relaxed"><Answer text={r.prose} sources={sources} /></div>}
+      {r.drafts.map((d, i) => (
+        <Card key={i} className="flex flex-col gap-2 p-3">
+          <div className="max-h-72 overflow-y-auto whitespace-pre-wrap text-sm leading-relaxed">{d}</div>
+          <div className="flex flex-wrap gap-1.5">
+            {noteId && <Button size="sm" disabled={done.includes("end:" + i)} onClick={() => void run("end:" + i, () => applyDraft("append", d, noteId), "Added to the note")}><Icon name="plus" className="size-3.5" />Add to note</Button>}
+            {noteId && <Button size="sm" disabled={done.includes("rep:" + i)} onClick={() => void (async () => { if (await confirmAsk({ title: "Replace the whole note?", text: "The note's text is replaced by this draft. You can still undo in the note with Cmd/Ctrl+Z only until you leave it.", ok: "Replace", danger: true })) await run("rep:" + i, () => applyDraft("replace", d, noteId), "Note replaced"); })()}>Replace note</Button>}
+            <Button size="sm" disabled={done.includes("new:" + d)} onClick={() => void newNote(d)}><Icon name="file-text" className="size-3.5" />New note</Button>
+            <Button size="sm" onClick={() => void navigator.clipboard.writeText(d).then(() => toast("Copied"))}><Icon name="copy" className="size-3.5" />Copy</Button>
+          </div>
+        </Card>
+      ))}
+      {r.tasks.length > 0 && (
+        <Card className="flex flex-col gap-1 p-2">
+          <div className="px-1 text-xs text-muted-foreground">Suggested tasks (nothing is created until you press Create)</div>
+          {r.tasks.map((t) => (
+            <div key={t.title} className="flex items-center gap-2 rounded-md px-1 py-1 text-sm">
+              <Icon name="square-check-big" className="size-4 shrink-0 text-muted-foreground" />
+              <span className="grow">{t.title}{t.due && <span className="ml-2 text-xs text-muted-foreground">{t.due}</span>}</span>
+              <Button size="sm" disabled={done.includes("task:" + t.title)} onClick={() => void addTask(t)}>{done.includes("task:" + t.title) ? "Created" : "Create"}</Button>
+            </div>
+          ))}
+        </Card>
+      )}
+    </>
+  );
+}
+
+export function AgentChat({ examples: _examples, compact = false, getFocus, starters, focusLabel, onOpen }: { examples?: string[]; compact?: boolean; getFocus?: () => AskFocus | null; starters?: readonly (readonly [string, string])[]; focusLabel?: string; onOpen?: (id: string) => void }) {
+  const { turns, setTurns, input, setInput, live, ready, cloud, end, busy, send, retry } = useAskChat(null, undefined, getFocus);
+  const cards = starters ?? STARTERS;
+  const assistant = !!getFocus;
   const box = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { const el = box.current; if (el) { el.style.height = "auto"; el.style.height = Math.min(el.scrollHeight, 200) + "px"; } }, [input]);
   const empty = turns.length === 0 && !busy;
   const name = cloud ? "Claude" : "Noteforge";
   const lastAnswer = turns.length - 1;
   const copy = (text: string) => void navigator.clipboard.writeText(text).then(() => toast("Copied"));
-  const open = (id: string) => { if (id === "@tasks") go({ page: "tasks" }); else { go({ page: "notes" }); openItem("note", id); } };
+  const open = (id: string) => { if (id === "@tasks") go({ page: "tasks" }); else if (id === "@focus") return; else { go({ page: "notes" }); openItem("note", id); } };
 
   return (
-    <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col">
+    <div className={"mx-auto flex min-h-full w-full flex-col " + (compact ? "" : "max-w-3xl")}>
       <div className="flex flex-1 flex-col gap-6 pb-6 pt-2">
         {empty && (
           <div className="my-auto flex flex-col items-center gap-6 py-10 text-center">
             <span className="grid size-12 place-items-center rounded-2xl bg-primary text-primary-foreground"><Icon name="sparkles" className="size-6" /></span>
             <div>
-              <h1 className="text-3xl font-semibold tracking-tight">What do you want to know?</h1>
-              <p className="mt-2 text-muted-foreground">Ask about your notes, meetings and tasks. {cloud ? "Claude answers, using only the passages found for your question." : "Answers are written on this computer."}</p>
+              <h1 className={compact ? "text-xl font-semibold tracking-tight" : "text-3xl font-semibold tracking-tight"}>{assistant ? "How can I help?" : "What do you want to know?"}</h1>
+              <p className="mt-2 text-muted-foreground">{assistant && focusLabel ? `Looking at: ${focusLabel}. ` : "Ask about your notes, meetings and tasks. "}{cloud ? "Claude answers, using only the passages found for your question." : "Answers are written on this computer."}</p>
             </div>
-            <div className="grid w-full gap-2 sm:grid-cols-3">
-              {STARTERS.map(([icon, q]) => (
+            <div className={"grid w-full gap-2 " + (compact ? "" : "sm:grid-cols-3")}>
+              {cards.map(([icon, q]) => (
                 <Button key={q} className="h-auto flex-col items-start gap-2 whitespace-normal p-3 text-left font-normal" disabled={ready === false && !cloud} onClick={() => void send(q)}>
                   <Icon name={icon} className="size-4 text-muted-foreground" /><span>{q}</span>
                 </Button>
@@ -200,7 +253,7 @@ export function AgentChat({ examples = STARTERS.map((s) => s[1]) as string[] }: 
             <Avatar cloud={cloud} />
             <div className="flex min-w-0 grow flex-col gap-2">
               <div className="text-sm font-medium">{name}</div>
-              {t.error ? <div role="alert" className="text-destructive">{t.error}</div> : <div className="text-[15px] leading-relaxed"><Answer text={t.text} sources={t.sources ?? []} /></div>}
+              {t.error ? <div role="alert" className="text-destructive">{t.error}</div> : assistant ? <Proposals text={t.text} focus={t.focus} sources={t.sources ?? []} onOpen={(id) => { onOpen?.(id); go({ page: "notes" }); openItem("note", id); }} /> : <div className="text-[15px] leading-relaxed"><Answer text={t.text} sources={t.sources ?? []} /></div>}
               {!t.error && t.sources && t.sources.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground"><Icon name="book-open" className="size-3.5" />Sources
                   {t.sources.map((s) => <Chip key={s.n} onClick={() => open(s.id)}>{s.n} · {s.title}</Chip>)}
@@ -221,7 +274,7 @@ export function AgentChat({ examples = STARTERS.map((s) => s[1]) as string[] }: 
               <div className="text-sm font-medium">{name}</div>
               {live.sources.length > 0 && <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground"><Icon name="book-open" className="size-3.5" />Reading {live.sources.map((s) => <Chip key={s.n} onClick={() => open(s.id)}>{s.title}</Chip>)}</div>}
               {live.answer
-                ? <div className="text-[15px] leading-relaxed"><Answer text={live.answer} sources={live.sources} /></div>
+                ? <div className="text-[15px] leading-relaxed"><Answer text={assistant ? parseReply(live.answer).prose || "Writing…" : live.answer} sources={live.sources} /></div>
                 : <span className="flex items-center gap-2 text-sm text-muted-foreground"><span className="size-2 animate-pulse rounded-full bg-primary" />{live.phase === "thinking" ? (cloud ? "Searching your notes…" : "Searching your notes… (the first question loads the model, which takes a moment)") : "Writing…"}</span>}
             </div>
           </div>
@@ -233,7 +286,7 @@ export function AgentChat({ examples = STARTERS.map((s) => s[1]) as string[] }: 
         <form className="flex items-end gap-2 rounded-3xl border border-border bg-muted/50 p-2 pl-4 shadow-xs focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30"
           onSubmit={(e) => { e.preventDefault(); void send(input); }}>
           <textarea ref={box} aria-label="Ask your notes" rows={1} maxLength={2000} autoFocus disabled={busy}
-            className="max-h-[200px] min-h-9 grow resize-none self-center border-0 bg-transparent py-1.5 text-[15px] text-foreground outline-none focus-visible:outline-none placeholder:text-muted-foreground"
+            className="max-h-[200px] min-h-9 grow resize-none self-center border-0 bg-transparent py-1.5 text-[15px] text-foreground outline-none composer-input placeholder:text-muted-foreground"
             placeholder={turns.length > 0 ? "Reply, or tell it what was wrong…" : "Ask about your notes…"} value={input} onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(input); } }} />
           {turns.length > 0 && <Button variant="ghost" size="icon" type="button" className="size-9 rounded-full text-muted-foreground" aria-label="New chat" title="New chat" disabled={busy} onClick={() => setTurns([])}><Icon name="square-pen" className="size-4" /></Button>}

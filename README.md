@@ -27,6 +27,7 @@ A small floating window appears when a call starts. Noteforge transcribes it and
 - **Transcript view**: chat bubbles per speaker, search, copy, rename speakers.
 - **Ask anything**: a bar under every note, answered only from that note.
 - **Action items** from the summary become tasks in one click.
+- **An assistant on every page** (✦ in the top bar, or Cmd/Ctrl+J): it knows the open note, task or event, helps write and suggests tasks, and changes nothing until you press a button.
 
 | | |
 |---|---|

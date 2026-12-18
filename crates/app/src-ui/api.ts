@@ -18,6 +18,7 @@ import type { GcalStatus } from "./bindings/GcalStatus";
 import type { GraphView } from "./bindings/GraphView";
 import type { JiraCard } from "./bindings/JiraCard";
 import type { JiraStatus } from "./bindings/JiraStatus";
+import type { AskFocus } from "./bindings/AskFocus";
 import type { ClaudeStatus } from "./bindings/ClaudeStatus";
 import type { JiraCreated } from "./bindings/JiraCreated";
 import type { LinkRef } from "./bindings/LinkRef";
@@ -124,7 +125,7 @@ export interface Commands {
   widget_resize: Cmd<{ height: number }, void>;
   widget_hide: Cmd<{}, void>;
   widget_open: Cmd<{ id: string | null }, void>;
-  ask_start: Cmd<{ question: string; history: AskTurn[]; note?: string | null }, void>;
+  ask_start: Cmd<{ question: string; history: AskTurn[]; note?: string | null; focus?: AskFocus | null }, void>;
   ask_status: Cmd<{}, AskStatus>;
   brief_status: Cmd<{}, BriefStatus>;
   brief_set_settings: Cmd<{ enabled: boolean; time: string; weekdaysOnly: boolean }, BriefSettings>;
