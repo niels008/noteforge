@@ -6,16 +6,19 @@ import { syntaxTree } from "@codemirror/language";
 import { type EditorView, WidgetType } from "@codemirror/view";
 import { popMenu } from "./popmenu";
 import { icon } from "./icons";
-import { type Align, columns, deleteColumn, deleteRow, duplicateRow, insertColumn, insertRow, moveColumn, moveRow, parseTable, serializeTable, setAlign, type TableModel } from "./tables";
+import { type Align, columns, deleteColumn, deleteRow, duplicateRow, insertColumn, insertRow, moveColumn, moveRow, parseTable, serializeTable, setAlign, setWidths, type TableModel } from "./tables";
 
 /** Where to put the caret in the next table that gets drawn (after adding a row, a column or a new table). */
 let pending: { row: number; col: number } | null = null;
 export const focusTableCell = (row: number, col: number): void => { pending = { row, col }; };
 
-const cellsOf = (wrap: HTMLElement): HTMLInputElement[][] => [...wrap.querySelectorAll("tr")].map((tr) => [...tr.querySelectorAll<HTMLInputElement>("input.tbl-cell")]);
+const cellsOf = (wrap: HTMLElement): HTMLTextAreaElement[][] => [...wrap.querySelectorAll("tr")].map((tr) => [...tr.querySelectorAll<HTMLTextAreaElement>("textarea.tbl-cell")]);
+
+/** A cell is as tall as its text: it wraps, and grows by itself. */
+const fit = (t: HTMLTextAreaElement): void => { t.style.height = "auto"; t.style.height = `${t.scrollHeight}px`; };
 
 function readModel(wrap: HTMLElement): TableModel {
-  return { rows: cellsOf(wrap).map((r) => r.map((i) => i.value)), align: JSON.parse(wrap.dataset.align ?? "[]") as Align[] };
+  return { rows: cellsOf(wrap).map((r) => r.map((i) => i.value)), align: JSON.parse(wrap.dataset.align ?? "[]") as Align[], widths: JSON.parse(wrap.dataset.widths ?? "[]") as number[] };
 }
 
 export class TableWidget extends WidgetType {
@@ -29,16 +32,20 @@ export class TableWidget extends WidgetType {
     if (!m || !(dom instanceof HTMLElement) || !dom.classList.contains("tbl")) return false;
     const cur = cellsOf(dom);
     const same = cur.length === m.rows.length && m.rows.every((r, i) => r.length === (cur[i]?.length ?? -1) && r.every((v, j) => cur[i]?.[j]?.value === v));
-    if (same) dom.dataset.align = JSON.stringify(m.align);
-    return same;
+    // A different width means the grid has to be drawn again (our own resizing has already set it).
+    if (same && dom.dataset.widths === JSON.stringify(m.widths)) { dom.dataset.align = JSON.stringify(m.align); return true; }
+    return false;
   }
 
+  override destroy(dom: HTMLElement): void { (dom as HTMLElement & { _ro?: ResizeObserver })._ro?.disconnect(); }
+
   override toDOM(view: EditorView): HTMLElement {
-    const m = parseTable(this.source) ?? { rows: [[""]], align: [null] as Align[] };
+    const m: TableModel = parseTable(this.source) ?? { rows: [[""]], align: [null], widths: [3] };
     const editable = this.editable;
     const wrap = document.createElement("div");
     wrap.className = "md-block tbl";
     wrap.dataset.align = JSON.stringify(m.align);
+    wrap.dataset.widths = JSON.stringify(m.widths);
 
     const scroll = document.createElement("div");
     scroll.className = "tbl-scroll";
@@ -46,16 +53,20 @@ export class TableWidget extends WidgetType {
     inner.className = "tbl-inner";
     const table = document.createElement("table");
     table.className = "tbl-table";
-    table.style.minWidth = `${columns(m) * 120}px`;
+    table.style.minWidth = `${columns(m) * 90}px`;
+    const group = document.createElement("colgroup");
+    const total = m.widths.reduce((a, b) => a + b, 0) || 1;
+    m.widths.forEach((w) => { const col = document.createElement("col"); col.style.width = `${(w / total) * 100}%`; group.append(col); });
+    table.append(group);
     const body = document.createElement("tbody");
     m.rows.forEach((row, r) => {
       const tr = document.createElement("tr");
       if (r === 0) tr.className = "tbl-head";
       row.forEach((value, c) => {
         const td = document.createElement("td");
-        const input = document.createElement("input");
+        const input = document.createElement("textarea");
         input.className = "tbl-cell";
-        input.type = "text";
+        input.rows = 1;
         input.value = value;
         input.readOnly = !editable;
         input.spellcheck = true;
@@ -72,6 +83,12 @@ export class TableWidget extends WidgetType {
     scroll.append(inner);
     wrap.append(scroll);
     if (editable) this.wire(view, wrap, inner);
+    // Heights need the grid to be in the page: fit every cell once it is, and again when the width changes.
+    const refit = (): void => { cellsOf(wrap).flat().forEach(fit); wrap.dispatchEvent(new CustomEvent("tbl-layout")); };
+    requestAnimationFrame(refit);
+    const ro = new ResizeObserver(() => requestAnimationFrame(refit));
+    ro.observe(scroll);
+    (wrap as HTMLElement & { _ro?: ResizeObserver })._ro = ro;
     if (pending) {
       const p = pending;
       pending = null;
@@ -103,7 +120,7 @@ export class TableWidget extends WidgetType {
     };
     const where = (el: Element | null): { row: number; col: number } | null => {
       const g = cellsOf(wrap);
-      for (let r = 0; r < g.length; r++) { const c = g[r]?.indexOf(el as HTMLInputElement) ?? -1; if (c >= 0) return { row: r, col: c }; }
+      for (let r = 0; r < g.length; r++) { const c = g[r]?.indexOf(el as HTMLTextAreaElement) ?? -1; if (c >= 0) return { row: r, col: c }; }
       return null;
     };
     const focusAt = (row: number, col: number, end = false): void => {
@@ -121,11 +138,14 @@ export class TableWidget extends WidgetType {
       view.focus();
     };
 
+    /** True when the text of a cell runs over more than one line (then the arrows first move inside it). */
+    const wrapped = (t: HTMLTextAreaElement): boolean => t.scrollHeight > (parseFloat(getComputedStyle(t).lineHeight) || 21) * 1.6;
+
     // typing and moving around
-    wrap.addEventListener("input", (e) => { if ((e.target as HTMLElement).classList.contains("tbl-cell")) commit(readModel(wrap), undefined, true); });
+    wrap.addEventListener("input", (e) => { const t = e.target as HTMLElement; if (t.classList.contains("tbl-cell")) { fit(t as HTMLTextAreaElement); wrap.dispatchEvent(new CustomEvent("tbl-layout")); commit(readModel(wrap), undefined, true); } });
     wrap.addEventListener("keydown", (e) => {
       const input = e.target;
-      if (!(input instanceof HTMLInputElement)) return;
+      if (!(input instanceof HTMLTextAreaElement)) return;
       const at = where(input);
       if (!at) return;
       const g = cellsOf(wrap);
@@ -144,8 +164,8 @@ export class TableWidget extends WidgetType {
         e.preventDefault();
         if (at.row < rows - 1) focusAt(at.row + 1, at.col);
         else commit(insertRow(m, rows), { row: rows, col: at.col });
-      } else if (e.key === "ArrowDown") { if (at.row < rows - 1) go(at.row + 1, at.col); else { e.preventDefault(); leave(true); } }
-      else if (e.key === "ArrowUp") { if (at.row > 0) go(at.row - 1, at.col); else { e.preventDefault(); leave(false); } }
+      } else if (e.key === "ArrowDown" && (input.selectionEnd === input.value.length || !wrapped(input))) { if (at.row < rows - 1) go(at.row + 1, at.col); else { e.preventDefault(); leave(true); } }
+      else if (e.key === "ArrowUp" && (input.selectionStart === 0 || !wrapped(input))) { if (at.row > 0) go(at.row - 1, at.col); else { e.preventDefault(); leave(false); } }
       else if (e.key === "ArrowRight" && input.selectionStart === input.value.length && input.selectionEnd === input.value.length && at.col < cols - 1) go(at.row, at.col + 1);
       else if (e.key === "ArrowLeft" && input.selectionStart === 0 && input.selectionEnd === 0 && at.col > 0) go(at.row, at.col - 1, true);
       else if (e.key === "Escape") { e.preventDefault(); leave(true); }
@@ -195,6 +215,56 @@ export class TableWidget extends WidgetType {
         { label: "Delete row", icon: "trash-2", danger: true, disabled: row === 0, run: () => commit(deleteRow(m, row), { row: Math.min(row, last - 1), col: c }) },
       ], () => focusAt(current?.row ?? 0, current?.col ?? 0, true));
     });
+
+    // Drag the line between two columns to make one wider and the other narrower. The widths are kept in the Markdown (dashes of the delimiter line).
+    const table = inner.querySelector("table") as HTMLTableElement;
+    const handles: HTMLElement[] = [];
+    const placeHandles = (): void => {
+      const firstRow = table.rows[0];
+      if (!firstRow) return;
+      handles.forEach((h, i) => {
+        const td = firstRow.cells[i] as HTMLElement | undefined;
+        if (!td) return;
+        h.style.left = `${td.offsetLeft + td.offsetWidth - 4}px`;
+        h.style.height = `${table.offsetHeight}px`;
+      });
+    };
+    const cols = [...table.querySelectorAll("col")] as HTMLElement[];
+    for (let i = 0; i < cols.length - 1; i++) {
+      const h = document.createElement("div");
+      h.className = "tbl-resize";
+      h.title = "Drag to resize the column";
+      h.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        h.setPointerCapture(e.pointerId);
+        const px = [...(table.rows[0]?.cells ?? [])].map((c) => c.offsetWidth);
+        const startX = e.clientX, a = px[i] ?? 0, b = px[i + 1] ?? 0, sum = px.reduce((x, y) => x + y, 0);
+        const min = 60;
+        const set = (list: number[]) => list.forEach((w, k) => { (cols[k] as HTMLElement).style.width = `${(w / sum) * 100}%`; });
+        h.classList.add("dragging");
+        const move = (ev: PointerEvent): void => {
+          const dx = Math.max(min - a, Math.min(b - min, ev.clientX - startX));
+          const next = [...px]; next[i] = a + dx; next[i + 1] = b - dx;
+          set(next);
+          cellsOf(wrap).flat().forEach(fit);
+          placeHandles(); place();
+        };
+        const up = (): void => {
+          h.classList.remove("dragging");
+          h.removeEventListener("pointermove", move); h.removeEventListener("pointerup", up); h.removeEventListener("pointercancel", up);
+          const now = [...(table.rows[0]?.cells ?? [])].map((c) => c.offsetWidth);
+          const dashes = now.map((w) => Math.max(3, Math.round((w / sum) * now.length * 10)));
+          const m = setWidths(readModel(wrap), dashes);
+          wrap.dataset.widths = JSON.stringify(m.widths); // our own resizing: the grid already looks like this
+          commit(m);
+        };
+        h.addEventListener("pointermove", move); h.addEventListener("pointerup", up); h.addEventListener("pointercancel", up);
+      });
+      handles.push(h);
+      inner.append(h);
+    }
+    wrap.addEventListener("tbl-layout", () => { placeHandles(); place(); });
 
     // "+" bars: a row under the table, a column at its right edge
     const addRow = button("tbl-addrow", "Add a row", "plus");

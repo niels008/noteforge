@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deleteColumn, deleteRow, duplicateRow, insertColumn, insertRow, moveColumn, moveRow, newTable, parseTable, serializeTable, setAlign, splitRow } from "./tables";
+import { deleteColumn, deleteRow, duplicateRow, insertColumn, insertRow, moveColumn, moveRow, newTable, parseTable, serializeTable, setAlign, setWidths, splitRow } from "./tables";
 
 const SRC = "| Name | Qty |\n| :--- | ---: |\n| Tea | 2 |\n| Milk | 1 |";
 
@@ -23,6 +23,17 @@ describe("tables", () => {
     expect(parseTable("just text")).toBeNull();
     expect(parseTable("| a | b |\n| x | y |")).toBeNull();
     expect(parseTable("| a | b |\n| --- |")).toBeNull();
+  });
+
+  it("keeps column widths as the number of dashes", () => {
+    const m = parseTable("| a | b |\n| ---------- | --- |\n| 1 | 2 |")!;
+    expect(m.widths).toEqual([10, 3]);
+    expect(serializeTable(m).split("\n")[1]).toBe("| ---------- | --- |");
+    expect(serializeTable(setWidths(m, [6, 12])).split("\n")[1]).toBe("| ------ | ------------ |");
+    expect(serializeTable(setWidths(parseTable(SRC)!, [8, 4])).split("\n")[1]).toBe("| :-------- | ----: |");
+    expect(insertColumn(m, 1).widths).toEqual([10, 7, 3]);
+    expect(deleteColumn(m, 0).widths).toEqual([3]);
+    expect(moveColumn(m, 0, 1).widths).toEqual([3, 10]);
   });
 
   it("round trips a pipe inside a cell", () => {
