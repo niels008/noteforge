@@ -1,5 +1,6 @@
 // Notes: the table page and the note editor, which lives in the right-hand panel and can expand.
 
+import { flyToTrash } from "./motion";
 import type { BookView, JiraCard, LinkRef, TagView, TaskView } from "./api";
 import { createEditor, FORMAT_TOOLS, type EditorHooks, type NoteEditor } from "./editor";
 import { icon } from "./icons";
@@ -360,6 +361,7 @@ async function trashNote() {
   if (ed.id === null || ed.trashed) return;
   ed.dirty = false;
   clearTimeout(ed.timer);
+  await flyToTrash(ed.id);
   await call("trash_note", { id: ed.id });
   toast("Moved to trash");
   await afterLeaving();

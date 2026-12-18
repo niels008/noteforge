@@ -18,3 +18,21 @@ export function setMotionReduced(reduced: boolean): void {
 export function applyMotion(): void {
   document.documentElement.dataset.motion = motionReduced() ? "reduced" : "full";
 }
+
+/** Flies the card or row with this id into the sidebar's Trash row and shrinks it away, so it is clear where it went.
+ *  Resolves when the animation is over (at once when animations are off or there is nothing to animate). */
+export async function flyToTrash(id: string): Promise<void> {
+  if (motionReduced()) return;
+  const el = document.querySelector<HTMLElement>(`.item[data-id="${CSS.escape(id)}"], .task-card[data-id="${CSS.escape(id)}"]`);
+  const bin = document.getElementById("nav-trash");
+  if (!el || !bin) return;
+  const a = el.getBoundingClientRect(), b = bin.getBoundingClientRect();
+  const dx = b.left + 20 - (a.left + a.width / 2), dy = b.top + b.height / 2 - (a.top + a.height / 2);
+  el.style.zIndex = "40";
+  el.style.pointerEvents = "none";
+  await el.animate(
+    [{ transform: "none", opacity: 1 }, { transform: `translate(${dx * 0.5}px, ${dy * 0.5 - 24}px) scale(.6)`, opacity: .9, offset: .5 }, { transform: `translate(${dx}px, ${dy}px) scale(.08)`, opacity: 0 }],
+    { duration: 380, easing: "cubic-bezier(.5, 0, .75, .4)", fill: "forwards" },
+  ).finished.catch(() => {});
+  bin.classList.remove("bump"); void bin.offsetWidth; bin.classList.add("bump");
+}

@@ -822,3 +822,15 @@ dialog[open]::backdrop { animation: nf-fade-in var(--t-med) ease-out; }
 #sidebar.pane-closing { animation: nf-pane-out-left 160ms ease-in forwards; }
 #rail.pane-closing { animation: nf-pane-out-right 160ms ease-in forwards; }
 #page.pane-closing { animation: nf-fade-out 160ms ease-in forwards; }
+
+/* A task that has just been completed: a green ring and a check that pops up on the card */
+@keyframes nf-done-ring { 0% { box-shadow: 0 0 0 0 oklch(0.72 0.17 150 / .7); } 60% { box-shadow: 0 0 0 7px oklch(0.72 0.17 150 / 0); } 100% { box-shadow: 0 0 0 0 oklch(0.72 0.17 150 / 0); } }
+@keyframes nf-done-check { 0% { opacity: 0; transform: scale(.2) rotate(-30deg); } 35% { opacity: 1; transform: scale(1.25); } 70% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1); } }
+.task-card, .item { position: relative; }
+.task-card.just-done, .item.just-done { animation: nf-done-ring 800ms ease-out; }
+.task-card.just-done::after, .item.just-done::after { content: "✓"; position: absolute; top: -8px; right: -6px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: oklch(0.72 0.17 150); color: #fff; font-size: 13px; font-weight: 700; animation: nf-done-check 1000ms var(--ease) forwards; pointer-events: none; }
+/* The Trash row wiggles when something lands in it, and its count pops */
+@keyframes nf-bump { 0%, 100% { transform: none; } 25% { transform: scale(1.06) rotate(-3deg); } 55% { transform: scale(1.06) rotate(3deg); } 80% { transform: scale(1.02); } }
+@keyframes nf-count-pop { from { transform: scale(1.6); } to { transform: none; } }
+.nav-row.bump { animation: nf-bump 420ms ease-out; background: color-mix(in srgb, var(--danger) 22%, transparent); }
+.nav-count { animation: nf-count-pop var(--t-med) var(--ease); display: inline-block; }

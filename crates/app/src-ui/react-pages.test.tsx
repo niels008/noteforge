@@ -26,13 +26,13 @@ describe("react pages", () => {
 });
 
 describe("task pages", () => {
-  it("render Today, Upcoming and Tasks with no data, showing the empty states", async () => {
+  it("render Today, Upcoming and the Board with no data, showing the empty states", async () => {
     const { TodayPage, AgendaPage, TasksPage } = await import("./TaskPages");
     (globalThis as Record<string, unknown>).localStorage = { getItem: () => null, setItem() {} };
     expect(renderToString(<TodayPage />)).toContain("Nothing planned");
     expect(renderToString(<AgendaPage title="Upcoming" sub="Next 30 days" />)).toContain("Nothing coming up");
     const tasks = renderToString(<TasksPage />);
-    expect(tasks).toContain("No tasks yet");
+    expect(tasks).toContain("Drop tasks here"); // the board is the default view
     expect(tasks).toContain('aria-label="Board view"');
   });
 });
@@ -68,7 +68,7 @@ describe("sidebar and dialogs", () => {
   it("renders every main page link and the empty folder and tag hints", async () => {
     const { Sidebar } = await import("./Sidebar");
     const html = renderToString(<Sidebar />);
-    for (const label of ["Today", "Upcoming", "Calendar", "Notes", "Graph", "Secrets", "Tasks", "Events", "Trash"]) expect(html).toContain(label);
+    for (const label of ["Today", "Upcoming", "Calendar", "Notes", "Graph", "Secrets", "Board", "Events", "Trash"]) expect(html).toContain(label);
     expect(html).toContain("No folders yet");
     expect(html).toContain("No tags yet");
   });

@@ -1,6 +1,6 @@
 // The Today, Upcoming, Events and Tasks pages.
 
-import { useState, type DragEvent } from "react";
+import { useRef, useState, type DragEvent } from "react";
 import { addDays, dayLabel, shortDate } from "./dates";
 import { openItem } from "./nav";
 import { S } from "./store";
@@ -9,6 +9,7 @@ import type { TaskView } from "./api";
 import type { TaskStatus } from "./types";
 import { ask } from "./ui";
 import { EventRow, TaskRow, TaskCard } from "./components/task-row";
+import { useFlip } from "./components/use-flip";
 import { Badge } from "./components/ui/badge";
 import { Button } from "./components/ui/button";
 import { Empty } from "./components/ui/empty";
@@ -122,7 +123,7 @@ function Column({ status, label, tasks }: { status: TaskStatus; label: string; t
     if (t && t.status !== status) await saveTask(t, { status });
   };
   return (
-    <div className={cn("col", over && "over")} onDragOver={(e) => { e.preventDefault(); setOver(true); }}
+    <div className={cn("col", over && "over")} data-status={status} onDragOver={(e) => { e.preventDefault(); setOver(true); }}
       onDragLeave={(e) => { if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget)) setOver(false); }} onDrop={(e) => void drop(e)}>
       <div className="col-head">
         <b>{label}</b><span className="muted">{tasks.length}</span>
@@ -141,16 +142,18 @@ function Column({ status, label, tasks }: { status: TaskStatus; label: string; t
 }
 
 export function TasksPage() {
-  const [view, setView] = useState<View>(localStorage.getItem("nf.tasksView") === "board" ? "board" : "list");
+  const [view, setView] = useState<View>(localStorage.getItem("nf.tasksView") === "list" ? "list" : "board");
+  const root = useRef<HTMLDivElement>(null);
+  useFlip(root);
   return (
-    <>
-      <PageHeader title="Tasks">
+    <div ref={root} className="contents">
+      <PageHeader title="Board" sub="Drag cards between columns to change their status">
         <ToggleGroup<View> label="View" value={view} onValueChange={(v) => { setView(v); localStorage.setItem("nf.tasksView", v); }}
           items={[{ value: "list", label: "List view", text: "List", content: <Icon name="list" /> }, { value: "board", label: "Board view", text: "Board", content: <Icon name="columns-3" /> }]} />
       </PageHeader>
       {view === "board"
         ? <div className="kanban">{COLUMNS.map(([key, label]) => <Column key={key} status={key} label={label} tasks={S.tasks.filter((t) => t.status === key).sort(byTime)} />)}</div>
         : <TaskList tasks={S.tasks} />}
-    </>
+    </div>
   );
 }

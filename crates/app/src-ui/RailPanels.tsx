@@ -1,5 +1,6 @@
 // The right-hand panel: the inbox when nothing is open, and the detail editors for a task or an event.
 
+import { flyToTrash } from "./motion";
 import { useEffect, useState } from "react";
 import type { EventView, LinkRef, TaskInput, TaskView, TextLink } from "./api";
 import { closeItem, openItem } from "./nav";
@@ -187,7 +188,7 @@ function TaskForm({ t }: { t: TaskView }) {
                     <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-7" aria-label={`More for ${s.title}`}><Icon name="ellipsis" /></Button></DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
                       <DropdownMenuItem onSelect={() => openItem("task", s.id)}>Open</DropdownMenuItem>
-                      <DropdownMenuItem className="text-destructive" onSelect={async () => { await call("delete_task", { id: s.id }); await reload(); }}>Delete</DropdownMenuItem>
+                      <DropdownMenuItem className="text-destructive" onSelect={async () => { await flyToTrash(s.id); await call("delete_task", { id: s.id }); await reload(); }}>Delete</DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </div>
@@ -202,6 +203,7 @@ function TaskForm({ t }: { t: TaskView }) {
       )}
       <Button variant="destructive" onClick={async () => {
         if (!(await ask({ title: `Delete "${t.title || "Untitled"}"?`, text: subs.length ? "Its subtasks are deleted too." : "", ok: "Delete", danger: true }))) return;
+        await flyToTrash(t.id);
         await call("delete_task", { id: t.id });
         closeItem();
         await reload();

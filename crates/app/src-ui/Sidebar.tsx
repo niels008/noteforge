@@ -12,7 +12,7 @@ import { Tip } from "./components/ui/tooltip";
 
 export const MAIN: [Page, string, string][] = [
   ["today", "Today", NAV_ICONS.today], ["upcoming", "Upcoming", NAV_ICONS.upcoming], ["calendar", "Calendar", NAV_ICONS.calendar], ["notes", "Notes", NAV_ICONS.notes], ["meetings", "Meetings", NAV_ICONS.meetings], ["ask", "Ask", NAV_ICONS.ask], ["brief", "Briefing", NAV_ICONS.brief], ["product", "Product", NAV_ICONS.product],
-  ["graph", "Graph", NAV_ICONS.graph], ["secrets", "Secrets", NAV_ICONS.secrets], ["tasks", "Tasks", NAV_ICONS.tasks], ["events", "Events", NAV_ICONS.events],
+  ["graph", "Graph", NAV_ICONS.graph], ["secrets", "Secrets", NAV_ICONS.secrets], ["tasks", "Board", NAV_ICONS.tasks], ["events", "Events", NAV_ICONS.events],
 ];
 
 // The main pages in groups: what you do today, what you know, and the work tools.
@@ -26,20 +26,20 @@ const isRoute = (r: Route) => JSON.stringify(nav.route) === JSON.stringify(r);
 
 interface RowAction { icon?: string; text?: string; title: string; run: () => unknown }
 interface NavRowProps {
-  icon?: string; dot?: string; label: string; count?: number | null; route?: Route; onClick?: () => void; actions?: RowAction[]; depth?: number; active?: boolean;
+  id?: string; icon?: string; dot?: string; label: string; count?: number | null; route?: Route; onClick?: () => void; actions?: RowAction[]; depth?: number; active?: boolean;
 }
 
-function NavRow({ icon, dot, label, count, route, onClick, actions = [], depth = 0, active }: NavRowProps) {
+function NavRow({ id, icon, dot, label, count, route, onClick, actions = [], depth = 0, active }: NavRowProps) {
   const on = active ?? (route !== undefined && isRoute(route));
   const open = onClick ?? (() => { if (route) go(route); });
   return (
-    <div className={"nav-row" + (on ? " active" : "")} tabIndex={0} role="link" style={depth ? { paddingLeft: 12 + depth * 16 } : undefined}
+    <div id={id} className={"nav-row" + (on ? " active" : "")} tabIndex={0} role="link" style={depth ? { paddingLeft: 12 + depth * 16 } : undefined}
       onClick={open} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) open(); }}>
       {dot !== undefined
         ? <span className="nav-dot" style={{ "--c": dot || "#8a8a8e" } as React.CSSProperties} />
         : <span className="nav-ico">{icon && <Icon name={icon} />}</span>}
       <span className="nav-label">{label}</span>
-      {count ? <span className="nav-count">{count}</span> : null}
+      {count ? <span key={count} className="nav-count">{count}</span> : null}
       {actions.length > 0 && (
         <span className="nav-acts">
           {actions.map((a) => (
@@ -178,7 +178,7 @@ export function Sidebar() {
       </Fold>
 
       <div className="nav-spacer" />
-      <NavRow icon={NAV_ICONS.trash} label="Trash" count={S.side.trash || null} active={false}
+      <NavRow id="nav-trash" icon={NAV_ICONS.trash} label="Trash" count={S.side.trash || null} active={false}
         onClick={() => { setNotesTab("trash"); go({ page: "notes" }); void reload("page"); }}
         actions={S.side.trash ? [{ text: "Empty", title: "Empty trash", run: emptyTrash }] : []} />
     </>
