@@ -1,6 +1,7 @@
 // Meetings: record the microphone, watch the transcript appear, and get a summary note. Everything is
 // recorded, transcribed and summarized on this computer; the only network use is downloading the models once.
 
+import { speakerLabel, speakingNow } from "./speaker";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MeetModel } from "./bindings/MeetModel";
 import type { MeetStatus } from "./bindings/MeetStatus";
@@ -121,6 +122,7 @@ export function MeetingsPage() {
                 <span className={"inline-block size-3 rounded-full " + (recording ? "animate-pulse bg-red-600" : "bg-muted-foreground")} />
                 <b>{st.phase === "starting" ? "Starting…" : recording ? "Recording" : st.phase === "transcribing" ? "Finishing the transcript…" : "Writing the summary…"}</b>
                 <span className="tabular-nums text-muted-foreground">{clock(Number(st.elapsed_ms))}</span>
+                {recording && speakingNow(st.lines, Number(st.elapsed_ms)) && <span className="rounded-full bg-muted px-2 py-0.5 text-xs" aria-live="polite">{speakerLabel(speakingNow(st.lines, Number(st.elapsed_ms))!)}</span>}
                 {recording && <div className="h-2 w-28 overflow-hidden rounded bg-muted" aria-hidden><div className="h-full bg-green-600 transition-[width]" style={{ width: `${Math.round(st.level * 100)}%` }} /></div>}
               </div>
               <div ref={feed} className="max-h-60 overflow-auto rounded-md border border-border bg-muted p-3 text-sm" aria-label="Live transcript" aria-live="polite">

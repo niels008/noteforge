@@ -56,3 +56,42 @@ export function PermissionRows({ p, setP }: { p: Permissions; setP: (p: Permissi
     </div>
   );
 }
+
+/** A line of the "transcribe your meetings" card: what is allowed, and a green "Enabled" badge or a button to allow it. */
+function Line({ title, state, busy, onEnable, fix }: { title: string; state: "on" | "off" | "denied"; busy?: boolean; onEnable: () => void; fix?: () => void }) {
+  return (
+    <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3.5 text-left last:border-b-0">
+      <span className="text-sm font-medium">{title}</span>
+      {state === "on"
+        ? <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-sm text-green-600"><Icon name="check" className="size-4" />Enabled</span>
+        : state === "denied" && fix
+          ? <Button size="sm" onClick={fix}>Open System Settings</Button>
+          : <Button size="sm" variant="default" disabled={busy} onClick={onEnable}>Enable</Button>}
+    </div>
+  );
+}
+
+/** The two things a meeting needs: your microphone (your voice) and the computer's sound (the other people). Only these two
+ *  permissions are asked for. Each one is optional and can be changed later in System Settings. */
+export function TranscribeSetup({ p, setP }: { p: Permissions; setP: (p: Permissions) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [others, setOthers] = useState<"on" | "off" | "denied">("off");
+  useEffect(() => { void call("meet_status").then((s) => setOthers(s.settings.system_audio ? "on" : "off")).catch(() => {}); }, []);
+  const allowMic = async () => { setBusy(true); try { setP(await call("permission_request_microphone")); } catch (e) { toast(String(e), true); } finally { setBusy(false); } };
+  const allowOthers = async () => {
+    setBusy(true);
+    try {
+      await call("permission_request_system_audio");
+      const s = await call("meet_status");
+      await call("meet_set_settings", { settings: { ...s.settings, system_audio: true } });
+      setOthers("on");
+    } catch (e) { setOthers("denied"); toast(String(e), true); } finally { setBusy(false); }
+  };
+  const mic: "on" | "off" | "denied" = p.microphone === "granted" || p.microphone === "unknown" ? (p.microphone === "granted" ? "on" : "off") : p.microphone === "undetermined" ? "off" : "denied";
+  return (
+    <div className="overflow-hidden rounded-xl border border-border bg-muted/40">
+      <Line title="Transcribe my voice" state={mic} busy={busy} onEnable={() => void allowMic()} fix={() => void call("permission_open_settings", { kind: "microphone" })} />
+      <Line title="Transcribe other people's voices" state={others} busy={busy} onEnable={() => void allowOthers()} fix={() => void call("permission_open_settings", { kind: "system-audio" })} />
+    </div>
+  );
+}

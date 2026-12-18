@@ -711,6 +711,15 @@ impl Gcal {
         i.snoozed_until = Some(Instant::now() + Duration::from_secs(600));
     }
 
+    /// Names a call that has no calendar event after the meeting app that is running ("Zoom call").
+    pub fn name_prompt(&self, name: &str) {
+        if let Some((p, _)) = self.inner.lock().unwrap().prompt.as_mut() {
+            if p.title.is_empty() {
+                p.title = format!("{name} call");
+            }
+        }
+    }
+
     pub fn clear_prompt(&self) {
         self.inner.lock().unwrap().prompt = None;
     }
@@ -857,6 +866,15 @@ pub fn spawn_watcher(app: tauri::AppHandle) {
         if g.fingerprint() != before {
             let _ = app.emit("data-changed", ()); // the events changed: the window reloads its lists
         }
+        let prompt = prompt.map(|mut p| {
+            if p.kind == "call" && p.title.is_empty() {
+                if let Some(name) = crate::callwatch::meeting_app() {
+                    g.name_prompt(name);
+                    p.title = format!("{name} call");
+                }
+            }
+            p
+        });
         if let Some(p) = prompt {
             notify(&app, &p);
             let _ = app.emit("meet-prompt", ());

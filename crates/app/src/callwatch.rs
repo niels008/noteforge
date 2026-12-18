@@ -45,6 +45,16 @@ pub fn input_in_use() -> Option<bool> {
     None
 }
 
+/// The name of a known meeting app that is running (Zoom, Teams, FaceTime, Webex), so a call that started in it can be
+/// named. It only lists process names: no window titles, no screen, no extra permission. A browser call (Google Meet
+/// in Chrome) is recognised from the calendar event instead.
+pub fn meeting_app() -> Option<&'static str> {
+    const APPS: [(&str, &str); 5] = [("zoom.us", "Zoom"), ("MSTeams", "Microsoft Teams"), ("Microsoft Teams", "Microsoft Teams"), ("FaceTime", "FaceTime"), ("Webex", "Webex")];
+    let out = std::process::Command::new("/bin/ps").args(["-axco", "comm"]).output().ok()?;
+    let list = String::from_utf8_lossy(&out.stdout);
+    APPS.iter().find(|(proc_name, _)| list.lines().any(|l| l.trim() == *proc_name)).map(|(_, name)| *name)
+}
+
 pub fn supported() -> bool {
     cfg!(target_os = "macos")
 }

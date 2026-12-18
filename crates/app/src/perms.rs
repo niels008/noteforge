@@ -48,6 +48,7 @@ mod os {
         let pane = match kind {
             "microphone" => "Privacy_Microphone",
             "local-network" => "Privacy_LocalNetwork",
+            "system-audio" | "screen-recording" => "Privacy_ScreenCapture", // "Screen & System Audio Recording" holds the system-audio-only switch
             _ => "",
         };
         let _ = std::process::Command::new("open").arg(format!("x-apple.systempreferences:com.apple.preference.security?{pane}")).spawn();
@@ -101,6 +102,13 @@ pub fn permissions_status(app: tauri::AppHandle) -> Permissions {
 pub async fn permission_request_microphone(app: tauri::AppHandle) -> Result<Permissions, String> {
     tauri::async_runtime::spawn_blocking(os::request_microphone).await.map_err(|e| e.to_string())?;
     Ok(status(&app))
+}
+
+/// Triggers the system prompt for "System Audio Recording" (needed to hear the other side of a call) by starting the
+/// capture for a moment. Only sound is read; nothing is kept. Fails when the person said no or the system is too old.
+#[tauri::command]
+pub async fn permission_request_system_audio() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(|| noteforge_meet::tap::SystemCapture::start(|_| {}).map(|c| c.stop())).await.map_err(|e| e.to_string())?
 }
 
 /// Opens the matching page of System Settings ("microphone" or "local-network").

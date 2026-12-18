@@ -87,6 +87,7 @@ export interface Commands {
   lock_app: Cmd<{}, void>;
   permissions_status: Cmd<{}, Permissions>;
   permission_request_microphone: Cmd<{}, Permissions>;
+  permission_request_system_audio: Cmd<{}, void>;
   permission_open_settings: Cmd<{ kind: string }, void>;
   onboarding_done: Cmd<{}, void>;
   sync_status: Cmd<{}, SyncStatus>;
@@ -117,6 +118,7 @@ export interface Commands {
   meet_prompt: Cmd<{}, MeetPrompt | null>;
   meet_prompt_dismiss: Cmd<{}, void>;
   open_external: Cmd<{ url: string }, void>;
+  meet_snapshot: Cmd<{}, string>;
   widget_resize: Cmd<{ height: number }, void>;
   widget_hide: Cmd<{}, void>;
   widget_open: Cmd<{ id: string | null }, void>;

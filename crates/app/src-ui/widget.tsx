@@ -12,6 +12,7 @@ import { Textarea } from "./components/ui/input";
 import { Button } from "./components/ui/button";
 import { Icon } from "./components/ui/icon";
 import { Toaster } from "./components/ui/sonner";
+import { speakerLabel, speakingNow } from "./speaker";
 import { call } from "./ui";
 
 const saved = localStorage.getItem("nf.theme2");
@@ -53,6 +54,7 @@ function Widget() {
   const phase = st?.phase ?? "idle";
   const recording = phase === "recording" || phase === "starting";
   const working = phase === "transcribing" || phase === "summarizing";
+  const speaker = recording && st ? speakingNow(st.lines, Number(st.elapsed_ms)) : null;
   const view = done ? "done" : recording ? "recording" : working ? "working" : prompt ? "prompt" : "none";
 
   // The window fits its content, and hides itself when there is nothing to show any more.
@@ -89,6 +91,14 @@ function Widget() {
       setDone({ id: n.id, title: n.title });
     } catch { /* call() showed why */ } finally { setBusy(false); }
   };
+  // A picture of the screen (for example a shared slide) goes into your notes. It needs the Screen Recording permission.
+  const snapshot = async () => {
+    setBusy(true);
+    try {
+      const saved = await call("meet_snapshot");
+      setNotes((n) => `${n}${n && !n.endsWith("\n") ? "\n" : ""}![[${saved}]]\n`);
+    } catch (e) { if (String(e).includes("Screen Recording")) void call("permission_open_settings", { kind: "screen-recording" }).catch(() => {}); } finally { setBusy(false); }
+  };
   const openApp = (id: string | null) => { void call("widget_open", { id }).catch(() => {}); if (id) close(); };
 
   return (
@@ -98,7 +108,7 @@ function Widget() {
         <div className="min-w-0 grow" data-tauri-drag-region>
           <div className="truncate text-sm font-semibold" data-tauri-drag-region>{view === "done" ? "Meeting saved" : title.current || (view === "prompt" ? "A call started" : "Meeting")}</div>
           {view === "prompt" && <div className="text-xs text-muted-foreground" data-tauri-drag-region>{prompt?.kind === "event" ? "Has started" : "Your microphone is in use"}</div>}
-          {recording && <div className="flex items-center gap-2 text-xs text-muted-foreground" data-tauri-drag-region><span className="size-2 animate-pulse rounded-full bg-destructive" /><span className="tabular-nums">{clock(Number(st?.elapsed_ms ?? 0))}</span><Bars level={st?.level ?? 0} /></div>}
+          {recording && <div className="flex items-center gap-2 text-xs text-muted-foreground" data-tauri-drag-region><span className="size-2 animate-pulse rounded-full bg-destructive" /><span className="tabular-nums">{clock(Number(st?.elapsed_ms ?? 0))}</span><Bars level={st?.level ?? 0} />{speaker && <span className="rounded-full bg-muted px-2 py-0.5 text-foreground" aria-live="polite">{speakerLabel(speaker)}</span>}</div>}
           {working && <div className="text-xs text-muted-foreground">{phase === "transcribing" ? "Transcribing…" : "Writing the summary…"}</div>}
         </div>
         {(view === "prompt" || view === "done") && <Button variant="ghost" size="icon" className="size-7" aria-label="Close" onClick={view === "prompt" ? dismiss : close}><Icon name="x" className="size-4" /></Button>}
@@ -119,7 +129,10 @@ function Widget() {
         <>
           <Textarea className="min-h-20 resize-none text-sm" placeholder="Jot down notes…" aria-label="Your notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
           <div className="flex justify-between gap-2">
-            <Button size="sm" variant="ghost" onClick={() => openApp(null)}>Open Noteforge</Button>
+            <div className="flex gap-1">
+              <Button size="sm" variant="ghost" onClick={() => openApp(null)}>Open Noteforge</Button>
+              <Button size="sm" variant="ghost" disabled={busy} title="Add a picture of your screen to the notes" onClick={() => void snapshot()}><Icon name="image" className="size-3.5" />Snapshot</Button>
+            </div>
             <Button size="sm" variant="destructive" disabled={busy || phase === "starting"} onClick={() => void stop()}><Icon name="x" className="size-3.5" />Stop and save</Button>
           </div>
         </>
