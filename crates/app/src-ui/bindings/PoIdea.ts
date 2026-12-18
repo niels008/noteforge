@@ -17,4 +17,12 @@ similar_key: string | null, similar_title: string | null,
 /**
  * Not in the previous saved run (always false when there was no previous run).
  */
-is_new: boolean, };
+is_new: boolean, 
+/**
+ * What you decided: "", "planned", "done" or "rejected". Remembered between runs.
+ */
+status: string, 
+/**
+ * In how many runs (this one included) an idea like this came up.
+ */
+runs: number, };

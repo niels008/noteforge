@@ -32,7 +32,7 @@ export function ideaText(i: PoIdea, mask = false): string {
   return mask ? maskPersonal(text) : text;
 }
 
-function Idea({ i, mask }: { i: PoIdea; mask: boolean }) {
+function Idea({ i, mask, onStatus }: { i: PoIdea; mask: boolean; onStatus: (s: PoStatus) => void }) {
   const [made, setMade] = useState(false);
   const open = (id: string) => { go({ page: "notes" }); openItem("note", id); };
   async function makeTask() {
@@ -48,11 +48,15 @@ function Idea({ i, mask }: { i: PoIdea; mask: boolean }) {
         <h2 className="grow font-semibold">{i.title}</h2>
         {i.sources.length > 1 && <Badge>{i.sources.length} meetings</Badge>}
         {i.is_new && <Badge variant="green">New</Badge>}
+        {i.runs >= 2 && <span title="In how many of your saved runs an idea like this came up"><Badge>Seen in {i.runs} runs</Badge></span>}
         {i.similar_key && <span title={i.similar_title ?? ""}><Badge variant="amber">Maybe already {i.similar_key}</Badge></span>}
       </div>
       {i.why && <div>{i.why}</div>}
       {i.quote && <blockquote className="border-l-2 border-border pl-3 text-muted-foreground">“{i.quote}”{!i.quote_found && <span className="ml-2 text-xs">(not found word for word: check the note)</span>}</blockquote>}
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <Select aria-label="Decision" className="h-8 w-32" value={i.status} onChange={(e) => void call("po_set_status", { title: i.title, status: e.target.value }).then(() => call("po_status")).then(onStatus)}>
+          <option value="">Open</option><option value="planned">Planned</option><option value="done">Done</option><option value="rejected">Rejected</option>
+        </Select>
         From: {i.sources.map((s) => <Chip key={s.id} onClick={() => open(s.id)}>{s.title}</Chip>)}
         <span className="grow" />
         <Button size="sm" variant="secondary" title="The local model writes a user story with acceptance criteria" onClick={() => { const s = i.sources[0]; if (s) openAskAbout(s.id, s.title, `Write a user story with acceptance criteria for this feature idea: "${i.title}". Why it matters: ${i.why} Evidence from this meeting: "${i.quote}"`); }}><Icon name="sparkles" /> Draft story</Button>
@@ -73,6 +77,8 @@ const RECIPES = [
   "Which decisions were made this week?",
 ];
 
+const shown = (ideas: PoIdea[], hide: boolean): PoIdea[] => (hide ? ideas.filter((i) => i.status !== "rejected" && i.status !== "done") : ideas);
+
 const sorted = (ideas: PoIdea[], by: "meetings" | "new" | "az"): PoIdea[] =>
   [...ideas].sort((a, b) => by === "az" ? a.title.localeCompare(b.title) : by === "new" ? Number(b.is_new) - Number(a.is_new) || b.sources.length - a.sources.length : b.sources.length - a.sources.length);
 
@@ -83,6 +89,7 @@ export function ProductPage() {
   const [jira, setJira] = useState<boolean | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const [sort, setSort] = useState<"meetings" | "new" | "az">("meetings");
+  const [hideDecided, setHideDecided] = useState(localStorage.getItem("nf.po.hide") !== "0"); // rejected and done ideas are hidden by default
   const [group, setGroup] = useState(localStorage.getItem("nf.po.group") === "1");
   const [mask, setMask] = useState(localStorage.getItem("nf.po.mask") !== "0"); // on by default
   const flip = (key: string, v: boolean, set: (b: boolean) => void) => { set(v); localStorage.setItem(key, v ? "1" : "0"); };
@@ -142,14 +149,15 @@ export function ProductPage() {
             <Select aria-label="Sort ideas" className="w-44" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
               <option value="meetings">Most meetings first</option><option value="new">New first</option><option value="az">A to Z</option>
             </Select>
+            <label className="flex items-center gap-2"><Switch checked={hideDecided} onCheckedChange={(b) => flip("nf.po.hide", b, setHideDecided)} aria-label="Hide rejected and done ideas" />Hide rejected and done</label>
             <label className="flex items-center gap-2"><Switch checked={group} onCheckedChange={(b) => flip("nf.po.group", b, setGroup)} aria-label="Group by theme" />Group by theme</label>
             <label className="flex items-center gap-2" title="Removes e-mail addresses, IBANs, phone numbers and 9-digit numbers from copied ideas"><Switch checked={mask} onCheckedChange={(b) => flip("nf.po.mask", b, setMask)} aria-label="Mask personal details when copying" />Mask personal details when copying</label>
           </div>
         )}
-        {st && (group ? groupThemes(sorted(st.ideas, sort)) : [{ theme: "", items: sorted(st.ideas, sort) }]).map((g) => (
+        {st && (group ? groupThemes(sorted(shown(st.ideas, hideDecided), sort)) : [{ theme: "", items: sorted(shown(st.ideas, hideDecided), sort) }]).map((g) => (
           <div key={g.theme} className="flex flex-col gap-3">
             {g.theme && <h3 className="mt-2 text-sm font-semibold text-muted-foreground">{g.theme} <span className="font-normal">({g.items.length})</span></h3>}
-            {g.items.map((i) => <Idea key={i.title} i={i} mask={mask} />)}
+            {g.items.map((i) => <Idea key={i.title} i={i} mask={mask} onStatus={setSt} />)}
           </div>
         ))}
       </div>

@@ -6,7 +6,7 @@
 //! after a restart and the next run can mark ideas that are new.
 //! Jira is only read: turning an idea into a story is done by copying it or making a task.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -50,6 +50,16 @@ pub struct PoIdea {
     /// Not in the previous saved run (always false when there was no previous run).
     #[serde(default)]
     pub is_new: bool,
+    /// What you decided: "", "planned", "done" or "rejected". Remembered between runs.
+    #[serde(default)]
+    pub status: String,
+    /// In how many runs (this one included) an idea like this came up.
+    #[serde(default = "one")]
+    pub runs: u32,
+}
+
+fn one() -> u32 {
+    1
 }
 
 // ---- reading what the model wrote ----------------------------------------------------------------------
@@ -139,7 +149,7 @@ fn merge(found: Vec<(Raw, PoSource)>) -> Vec<PoIdea> {
                 }
             }
             None => out.push((
-                PoIdea { title: raw.title, why: raw.why, quote: raw.quote, quote_found: raw.quote_found, sources: vec![src], similar_key: None, similar_title: None, is_new: false },
+                PoIdea { title: raw.title, why: raw.why, quote: raw.quote, quote_found: raw.quote_found, sources: vec![src], similar_key: None, similar_title: None, is_new: false, status: String::new(), runs: 1 },
                 t,
             )),
         }
@@ -174,12 +184,47 @@ fn mark_new(ideas: &mut [PoIdea], previous: &[String]) {
     }
 }
 
+fn similar(a: &str, ta: &HashSet<String>, b: &str) -> bool {
+    if plain(a) == plain(b) {
+        return true;
+    }
+    let (n, r) = overlap(ta, &tokens(b));
+    n >= 2 && r >= 0.6
+}
+
+/// Gives each idea the status you chose for it (or for an idea with a similar title), and makes a decided idea not "new".
+fn apply_marks(ideas: &mut [PoIdea], marks: &HashMap<String, String>) {
+    for idea in ideas {
+        let t = tokens(&idea.title);
+        idea.status = marks.iter().find(|(k, _)| similar(&idea.title, &t, k)).map(|(_, v)| v.clone()).unwrap_or_default();
+        if !idea.status.is_empty() {
+            idea.is_new = false;
+        }
+    }
+}
+
+/// How many runs (this one included) an idea like this came up in; `history` holds the titles of the earlier runs.
+fn count_runs(ideas: &mut [PoIdea], history: &[Vec<String>]) {
+    for idea in ideas {
+        let t = tokens(&idea.title);
+        idea.runs = 1 + history.iter().filter(|run| run.iter().any(|p| similar(&idea.title, &t, p))).count() as u32;
+    }
+}
+
+const MAX_HISTORY: usize = 12;
+
 /// What is kept between runs.
 #[derive(Serialize, Deserialize, Default)]
 struct Saved {
     saved_ms: u64,
     ideas: Vec<PoIdea>,
     notes_read: Vec<PoSource>,
+    /// Your decision per idea (key: the idea title in lower case).
+    #[serde(default)]
+    marks: HashMap<String, String>,
+    /// The idea titles of the last finished runs, oldest first.
+    #[serde(default)]
+    history: Vec<Vec<String>>,
 }
 
 fn load_saved(path: &PathBuf) -> Option<Saved> {
@@ -253,13 +298,28 @@ pub struct PoState {
     job: Mutex<Job>,
     cancel: AtomicBool,
     path: Option<PathBuf>,
+    marks: Mutex<HashMap<String, String>>,
+    history: Mutex<Vec<Vec<String>>>,
 }
 
 pub type PoShared<'a> = State<'a, Arc<PoState>>;
 
 impl PoState {
     pub fn open(dir: &std::path::Path) -> PoState {
-        PoState { path: Some(dir.join("po-ideas.json")), ..PoState::default() }
+        let path = dir.join("po-ideas.json");
+        let saved = load_saved(&path).unwrap_or_default();
+        let mut history = saved.history;
+        if history.is_empty() && !saved.ideas.is_empty() {
+            history.push(saved.ideas.iter().map(|i| i.title.clone()).collect()); // a file from before the history existed
+        }
+        PoState { path: Some(path), marks: Mutex::new(saved.marks), history: Mutex::new(history), ..PoState::default() }
+    }
+
+    /// Writes the shown run, your decisions and the history to disk. A failed save only means the page is empty after a restart.
+    fn persist(&self, saved_ms: u64, ideas: &[PoIdea], notes_read: &[PoSource]) {
+        if let Some(path) = &self.path {
+            save_saved(path, &Saved { saved_ms, ideas: ideas.to_vec(), notes_read: notes_read.to_vec(), marks: self.marks.lock().unwrap().clone(), history: self.history.lock().unwrap().clone() });
+        }
     }
 
     fn status(&self) -> PoStatus {
@@ -290,6 +350,34 @@ impl PoState {
 #[tauri::command]
 pub fn po_status(p: PoShared) -> PoStatus {
     p.status()
+}
+
+/// Remembers what you decided about an idea: "", "planned", "done" or "rejected" (an empty string forgets it).
+#[tauri::command]
+pub fn po_set_status(p: PoShared, title: String, status: String) -> Result<(), String> {
+    if !["", "planned", "done", "rejected"].contains(&status.as_str()) {
+        return Err("unknown status".into());
+    }
+    let key = plain(&title);
+    {
+        let mut m = p.marks.lock().unwrap();
+        if status.is_empty() { m.remove(&key); } else { m.insert(key.clone(), status.clone()); }
+    }
+    let (saved_ms, ideas, notes) = {
+        let mut j = p.job.lock().unwrap();
+        for i in j.ideas.iter_mut().filter(|i| plain(&i.title) == key) {
+            i.status = status.clone();
+            if !status.is_empty() { i.is_new = false; }
+        }
+        (j.saved_ms, j.ideas.clone(), j.notes_read.clone())
+    };
+    if let Some(ms) = saved_ms {
+        p.persist(ms, &ideas, &notes);
+    } else if let Some(path) = &p.path {
+        // no finished run to show: only the decisions are written
+        save_saved(path, &Saved { marks: p.marks.lock().unwrap().clone(), history: p.history.lock().unwrap().clone(), ..Saved::default() });
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -326,7 +414,9 @@ pub fn po_start(app: tauri::AppHandle, p: PoShared, a: AskShared, days: u32) -> 
             (key, title)
         })
         .collect();
-    let previous: Vec<String> = p.path.as_ref().and_then(load_saved).map(|s| s.ideas.into_iter().map(|i| i.title).collect()).unwrap_or_default();
+    let previous: Vec<String> = p.history.lock().unwrap().last().cloned().unwrap_or_default();
+    let earlier: Vec<Vec<String>> = p.history.lock().unwrap().clone();
+    let marks: HashMap<String, String> = p.marks.lock().unwrap().clone();
     {
         let mut j = p.job.lock().unwrap();
         if j.running {
@@ -362,6 +452,8 @@ pub fn po_start(app: tauri::AppHandle, p: PoShared, a: AskShared, days: u32) -> 
                 let mut ideas = merge(found.clone());
                 mark_known(&mut ideas, &issues);
                 mark_new(&mut ideas, &previous);
+                apply_marks(&mut ideas, &marks);
+                count_runs(&mut ideas, &earlier);
                 let mut j = p2.job.lock().unwrap();
                 j.ideas = ideas;
                 j.notes_read.push(src);
@@ -374,9 +466,13 @@ pub fn po_start(app: tauri::AppHandle, p: PoShared, a: AskShared, days: u32) -> 
         if result.is_ok() && !p2.cancel.load(Ordering::SeqCst) {
             let now = chrono::Utc::now().timestamp_millis().max(0) as u64;
             j.saved_ms = Some(now);
-            if let Some(path) = &p2.path {
-                save_saved(path, &Saved { saved_ms: now, ideas: j.ideas.clone(), notes_read: j.notes_read.clone() });
+            {
+                let mut h = p2.history.lock().unwrap();
+                h.push(j.ideas.iter().map(|i| i.title.clone()).collect());
+                let extra = h.len().saturating_sub(MAX_HISTORY);
+                h.drain(..extra);
             }
+            p2.persist(now, &j.ideas, &j.notes_read);
         }
         j.progress = if p2.cancel.load(Ordering::SeqCst) { "Stopped".into() } else { String::new() };
         if let Err(e) = result {
@@ -392,7 +488,7 @@ mod tests {
 
     #[test]
     fn ideas_missing_from_the_previous_run_are_new_and_a_run_is_saved_and_loaded() {
-        let idea = |t: &str| PoIdea { title: t.into(), why: String::new(), quote: String::new(), quote_found: false, sources: vec![], similar_key: None, similar_title: None, is_new: false };
+        let idea = |t: &str| PoIdea { title: t.into(), why: String::new(), quote: String::new(), quote_found: false, sources: vec![], similar_key: None, similar_title: None, is_new: false, status: String::new(), runs: 1 };
         let mut ideas = vec![idea("Export schedules to Excel"), idea("Single sign-on with own identity provider")];
         mark_new(&mut ideas, &["Excel export of schedules".to_string(), "Export schedules to Excel".to_string()]);
         assert_eq!((ideas[0].is_new, ideas[1].is_new), (false, true));
@@ -404,10 +500,22 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let p = PoState::open(&dir);
         assert!(!p.status().done);
-        save_saved(p.path.as_ref().unwrap(), &Saved { saved_ms: 5, ideas, notes_read: vec![PoSource { id: "a".into(), title: "A".into() }] });
+        save_saved(p.path.as_ref().unwrap(), &Saved { saved_ms: 5, ideas, notes_read: vec![PoSource { id: "a".into(), title: "A".into() }], ..Saved::default() });
         let again = PoState::open(&dir).status();
         assert!(again.done && again.ideas.len() == 2 && again.saved_ms == Some(5) && again.notes_read.len() == 1);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn decisions_are_remembered_for_similar_ideas_and_runs_are_counted() {
+        let idea = |t: &str| PoIdea { title: t.into(), why: String::new(), quote: String::new(), quote_found: false, sources: vec![], similar_key: None, similar_title: None, is_new: true, status: String::new(), runs: 1 };
+        let mut ideas = vec![idea("Export schedules to Excel"), idea("Single sign-on")];
+        let marks: HashMap<String, String> = [("excel export of schedules".to_string(), "rejected".to_string())].into_iter().collect();
+        apply_marks(&mut ideas, &marks);
+        assert_eq!((ideas[0].status.as_str(), ideas[0].is_new), ("rejected", false));
+        assert_eq!((ideas[1].status.as_str(), ideas[1].is_new), ("", true));
+        count_runs(&mut ideas, &[vec!["Schedules export to Excel".into()], vec!["Something else".into()], vec!["Export schedules to Excel".into()]]);
+        assert_eq!((ideas[0].runs, ideas[1].runs), (3, 1));
     }
 
     fn src(id: &str) -> PoSource {

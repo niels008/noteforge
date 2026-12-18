@@ -130,6 +130,7 @@ export interface Commands {
   po_start: Cmd<{ days: number }, void>;
   po_status: Cmd<{}, PoStatus>;
   po_cancel: Cmd<{}, void>;
+  po_set_status: Cmd<{ title: string; status: string }, void>;
   note_tasks: Cmd<{ id: string }, string[]>;
   note_tasks_ai: Cmd<{ id: string }, string[]>;
   jira_status: Cmd<{}, JiraStatus>;
