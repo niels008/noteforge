@@ -11,6 +11,8 @@ import { EditorState, StateField, type Extension, type Range } from "@codemirror
 import { Decoration, type DecorationSet, drawSelection, dropCursor, EditorView, keymap, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
 import type { LinkRef } from "./api";
 import { blockHandle } from "./blockhandle";
+import { focusTableCell, TableWidget } from "./tablewidget";
+import { newTable, parseTable, serializeTable } from "./tables";
 import { removeEmbed, findEmbeds, jiraLinkInLine } from "./embeds";
 import { continueList, indentLines, toggleLinePrefix, toggleWrap, type TextEdit } from "./editing";
 import { render as renderMarkdown } from "./markdown";
@@ -63,6 +65,8 @@ const markBehind = (state: EditorState, pos: number): boolean => state.selection
 
 /** A rendered block (table, code) replaces its source only while the cursor is elsewhere. */
 function renderedBlock(state: EditorState, name: string, from: number, to: number, parent: string | undefined): boolean {
+  // A table is always the editable grid (never its Markdown) while it is a table we can read; code blocks open when the cursor is in them.
+  if (name === "Table" && parent === "Document" && parseTable(state.sliceDoc(from, to))) return true;
   return (name === "Table" || name === "FencedCode") && parent === "Document" && !touches(state, from, to);
 }
 
@@ -185,7 +189,8 @@ function blockDecorations(state: EditorState): DecorationSet {
     if (!renderedBlock(state, n.name, n.from, n.to, parent)) return;
     const source = state.sliceDoc(n.from, n.to);
     const lang = n.name === "FencedCode" ? (/^\s*(?:```+|~~~+)\s*([\w+#-]*)/.exec(source)?.[1] ?? "") : "";
-    out.push(Decoration.replace({ widget: new BlockWidget(source, n.name === "Table" ? "table" : "code", lang), block: true }).range(n.from, n.to));
+    const grid = n.name === "Table" && parseTable(source) !== null;
+    out.push(Decoration.replace({ widget: grid ? new TableWidget(source, !state.readOnly) : new BlockWidget(source, n.name === "Table" ? "table" : "code", lang), block: true }).range(n.from, n.to));
     return false;
   } });
   return Decoration.set(out, true);
@@ -320,7 +325,7 @@ function applyEdit(view: EditorView, r: TextEdit | null): boolean {
 const imageFiles = (data: DataTransfer | null | undefined): File[] => [...(data?.files ?? [])].filter((f) => /^image\/(png|jpeg|gif|webp)$/.test(f.type));
 
 // The "/" menu (as in Notion): type / and pick a block. `text` replaces the "/word"; the caret goes `caret` characters in from its start.
-const BLOCKS: { label: string; detail: string; text: string; caret?: number }[] = [
+const BLOCKS: { label: string; detail: string; text: string; caret?: number; table?: boolean }[] = [
   { label: "Heading 1", detail: "#", text: "# " },
   { label: "Heading 2", detail: "##", text: "## " },
   { label: "Heading 3", detail: "###", text: "### " },
@@ -329,7 +334,7 @@ const BLOCKS: { label: string; detail: string; text: string; caret?: number }[] 
   { label: "To-do list", detail: "[ ]", text: "- [ ] " },
   { label: "Quote", detail: ">", text: "> " },
   { label: "Code block", detail: "```", text: "```\n\n```", caret: 4 },
-  { label: "Table", detail: "|", text: "| Column | Column |\n| --- | --- |\n|  |  |", caret: 2 },
+  { label: "Table", detail: "|", text: serializeTable(newTable(3, 3)), table: true },
   { label: "Divider", detail: "---", text: "---\n" },
 ];
 
@@ -343,6 +348,15 @@ function slashMenu(ctx: CompletionContext) {
     label: b.label,
     detail: b.detail,
     apply: (view: EditorView, _c: Completion, from: number, to: number) => {
+      if (b.table) {
+        // A table starts on its own line (after a blank line) and leaves a line below it to keep writing on; the caret lands in its first cell.
+        const line = view.state.doc.lineAt(from);
+        const lead = from > line.from && view.state.sliceDoc(line.from, from).trim() ? "\n\n" : line.number > 1 && view.state.doc.line(line.number - 1).text.trim() ? "\n" : "";
+        focusTableCell(0, 0);
+        const rest = view.state.sliceDoc(to, view.state.doc.lineAt(to).to).trim(); // text after it on the same line would otherwise become a table row
+        view.dispatch({ changes: { from, to, insert: lead + b.text + (rest ? "\n\n" : "\n") }, userEvent: "input.complete" });
+        return;
+      }
       view.dispatch({ changes: { from, to, insert: b.text }, selection: { anchor: from + (b.caret ?? b.text.length) }, userEvent: "input.complete" });
     },
   }));
