@@ -662,3 +662,6 @@ button.lozenge:focus-visible { outline: 2px solid var(--ring-ui); outline-offset
 .prio .icon { width: 16px; height: 16px; stroke-width: 2.5; }
 .task-card { position: relative; border-left: 4px solid var(--ring, var(--line)); }
 .task-card.p1 { --ring: var(--pr-1); } .task-card.p2 { --ring: var(--pr-2); } .task-card.p3 { --ring: var(--pr-3); }
+
+/* The rich text field draws its own focus ring on the wrapper; the editor text needs no second outline. */
+.rich-text .cm-content:focus-visible, :root[data-theme^="ui"] .rich-text .cm-content:focus-visible { outline: none; }

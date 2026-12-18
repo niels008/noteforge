@@ -17,7 +17,8 @@ import { Button } from "./components/ui/button";
 import { Empty } from "./components/ui/empty";
 import { Field } from "./components/ui/field";
 import { Icon } from "./components/ui/icon";
-import { Input, Textarea } from "./components/ui/input";
+import { Input } from "./components/ui/input";
+import { RichText } from "./components/rich-text";
 import { Combobox } from "./components/ui/combobox";
 import { Progress } from "./components/ui/progress";
 import { PriorityMark, StatusLozenge } from "./components/task-parts";
@@ -131,7 +132,7 @@ function TaskForm({ t }: { t: TaskView }) {
       <div className="flex flex-wrap items-center gap-3"><StatusLozenge t={t} big /></div>
 
       <Section title="Description">
-        <Textarea rows={6} placeholder="Add a description…" aria-label="Description" value={notes} onChange={(e) => { setNotes(e.target.value); text.schedule(); }} onBlur={text.flush} />
+        <RichText label="Description" placeholder="Add a description…" value={notes} noteNames={names} onChange={(v) => { setNotes(v); text.schedule(); }} onBlur={text.flush} />
         {/* Notes linked from this task: [[Note]] links in the description, shown as chips you can open or remove. */}
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
           {links.map((l) => (
@@ -240,6 +241,8 @@ function EventForm({ e }: { e: EventView }) {
   const [notes, setNotes] = useState(e.notes);
   const save = (patch: Parameters<typeof saveEvent>[1]) => saveEvent(e, patch, "detail");
   const text = useAutosave(() => save({ title, notes }));
+  const [names, setNames] = useState<LinkRef[]>([]);
+  useEffect(() => { call("note_names").then(setNames).catch(() => {}); }, []);
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-2"><span className="dot-red big" /><span className="grow" /><CloseButton /></div>
@@ -260,7 +263,7 @@ function EventForm({ e }: { e: EventView }) {
         </Select>
       </Field>
       <TagEditor ids={e.tags} onChange={(tags) => void save({ tags })} />
-      <Textarea rows={5} placeholder="Write a note…" aria-label="Notes" value={notes} onChange={(ev) => { setNotes(ev.target.value); text.schedule(); }} onBlur={text.flush} />
+      <RichText label="Notes" placeholder="Write a note…" value={notes} noteNames={names} onChange={(v) => { setNotes(v); text.schedule(); }} onBlur={text.flush} />
       <Button variant="destructive" onClick={async () => {
         if (!(await ask({ title: `Delete "${e.title || "Untitled"}"?`, ok: "Delete", danger: true }))) return;
         await call("delete_event", { id: e.id });

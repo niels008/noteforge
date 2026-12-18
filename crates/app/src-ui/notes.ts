@@ -1,7 +1,7 @@
 // Notes: the table page and the note editor, which lives in the right-hand panel and can expand.
 
 import type { BookView, LinkRef, TagView, TaskView } from "./api";
-import { createEditor, type NoteEditor } from "./editor";
+import { createEditor, type EditorHooks, type NoteEditor } from "./editor";
 import { icon } from "./icons";
 import { wordCount } from "./editing";
 import { render as renderMarkdown } from "./markdown";
@@ -123,8 +123,8 @@ const toBase64 = (file: File) => new Promise<string>((resolve, reject) => {
 });
 
 // Saves each image into the vault (attachments folder) and inserts ![[name]] at `at` (or at the cursor).
-async function addImages(files: File[], at: number | null = null): Promise<void> {
-  const { editor } = parts();
+async function addImages(files: File[], at: number | null = null, target?: NoteEditor): Promise<void> {
+  const editor = target ?? parts().editor;
   let pos = at;
   for (const file of files) {
     if (file.size > 20 * 1024 * 1024) { toast("That image is larger than 20 MB"); continue; }
@@ -364,4 +364,17 @@ export async function emptyTrash() {
   if (!ok) return;
   await call("empty_trash");
   await reload();
+}
+
+/** Hooks for an editor that lives outside the Notes panel (a task description): the same links, tags, pictures and embeds as a note. */
+export function richTextHooks(editor: () => NoteEditor | null, changed: () => void, noteNames: () => LinkRef[]): EditorHooks {
+  return {
+    changed,
+    followLink: (t) => void followLink(t),
+    openTag,
+    noteNames,
+    currentId: () => null,
+    addImages: (files, at) => { const e = editor(); if (e) void addImages(files, at, e); },
+    hydrate: (el) => void hydrateEmbeds(el),
+  };
 }
