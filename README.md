@@ -1,464 +1,102 @@
-# noteforge
+<h1 align="center">Noteforge</h1>
+<p align="center"><b>Private notes, plans and meeting notes that stay on your computer.</b><br>
+Markdown notes, a planner, and an AI that reads your meetings on your own machine. No account, no server.</p>
 
-A local-first, offline-capable Markdown note app and planner in Rust (Tauri 2). It started as the part that is
-hardest to get right, the document model and device-to-device sync with deterministic conflict handling, and now
-includes the desktop app, an assistant (MCP) server, meeting notes, calendars, Jira and on-device AI.
+<p align="center"><img src="docs/images/notes.png" alt="Noteforge: notes list and an open note with the Ask bar" width="900"></p>
 
-See **[What's new](whats-new/README.md)** for short GIFs of the latest features.
+## What you can do
 
-```
-cargo test --workspace      # core, store and app tests
-cargo run -p noteforge-cli  # laptop and phone edit one note offline, then sync
-```
+### Take notes in plain Markdown
+Notes are ordinary `.md` files in a folder you choose, so you own them (an existing Obsidian vault works too). Folders, `[[wikilinks]]`, backlinks, `#tags`, embeds and a graph view are built in.
 
-## Desktop app
+### Plan your days
+Today, Upcoming, a calendar with day, week, month, 4-day and work-week views, a Board, and events you can tick off. `⌘K` adds anything from anywhere.
 
-The app is Tauri 2 with a Vite front end in `crates/app/src-ui`. Needs Rust, Node 22+ and the Tauri CLI
-(`cargo install tauri-cli --version "^2" --locked`).
+| | |
+|---|---|
+| ![Board](whats-new/board-done.gif) | ![Calendar](whats-new/calendar-views.gif) |
+| **Board**: drag cards between columns; Done celebrates. | **Calendar**: switch views with `d` `w` `m` `4` `5`. |
+
+<p align="center"><img src="docs/images/board.png" alt="The Board" width="760"></p>
+
+### Record meetings without sending audio anywhere
+A small floating window appears when a call starts. Noteforge transcribes it and writes a summary **on your computer**, then saves it as a normal note with the transcript.
+
+<p align="center"><img src="whats-new/meeting-widget.gif" alt="The floating meeting widget" width="340"></p>
+
+- **Transcript view**: chat bubbles per speaker, search, copy, rename speakers.
+- **Ask anything**: a bar under every note, answered only from that note.
+- **Action items** from the summary become tasks in one click.
+
+| | |
+|---|---|
+| ![Transcript](whats-new/transcript-view.gif) | ![Ask bar](whats-new/ask-bar.gif) |
+
+### Turn meetings into product decisions
+For product owners: the Product page finds feature ideas in your recent meetings, with a quote as evidence, and checks them against your Jira list.
+
+<p align="center"><img src="docs/images/product.png" alt="The Product page with feature ideas" width="820"></p>
+
+- Decide on each idea (Planned / Done / Rejected), group by theme, and see how many runs an idea came up in.
+- **Draft story** with the local model; **Show in transcript** jumps to the quote.
+- Copying masks e-mail addresses, IBANs and phone numbers.
+- Optional: create a Jira story (off by default, one project, confirmed each time).
+- Optional: a **weekly recap** written into a note every Friday.
+
+![Product ideas](whats-new/product-ideas.gif)
+
+### Daily briefing
+What is overdue, due today and still loose in your meeting notes, from your tasks, Jira and calendars, with an optional daily reminder.
+
+<p align="center"><img src="docs/images/briefing.png" alt="The Briefing" width="760"></p>
+
+### Let an assistant use your notes (optional)
+Noteforge has a local [MCP](https://modelcontextprotocol.io) server so an assistant such as Claude Code can search and read your notes. It is off by default, read-only by default and loopback only. See [the reference](docs/REFERENCE.md#letting-claude-use-the-app-mcp).
+
+### Sync between your computers (optional)
+Device-to-device sync over Noise-encrypted connections with pinned keys. No cloud in between.
+
+## Privacy at a glance
+
+| | |
+|---|---|
+| **No Noteforge server** | Everything runs on your computer. |
+| **AI stays local** | Speech to text (whisper.cpp) and the language model (llama.cpp) run as helper programs on your machine. |
+| **Network only if you turn it on** | Model download, Google/iCal calendars, Jira, sync. Calendar and Jira are read only, except the optional Jira story. |
+| **Secrets** | Passwords and keys live in an AES-256-GCM vault; the key is in the system keychain. |
+| **Notes are not encrypted by Noteforge** | Use full-disk encryption (FileVault, BitLocker, LUKS). |
+
+Details: [where data lives and every connection](docs/REFERENCE.md#where-data-lives).
+
+## Install
+
+Download the latest build from the [Releases page](https://github.com/niels008/noteforge/releases) (macOS, Apple silicon). It is ad-hoc signed, not notarized: unzip, move it to `/Applications` and the first time **right-click > Open**. On first run Noteforge explains which permissions it may ask for (microphone, calendars, system audio) and downloads the speech and summary models when you ask it to.
+
+### Build from source
+
+Needs Rust, Node 22+ and the Tauri CLI (`cargo install tauri-cli --version "^2" --locked`).
 
 ```
 cd crates/app
 npm install
-cargo tauri dev     # starts Vite and the app with hot reload
-npm run typecheck   # strict TypeScript check of the front end
-npm test            # typecheck + front-end unit tests (Markdown renderer incl. XSS cases, command-map vs Rust)
-npm run build       # required once before `cargo test --workspace` on a fresh clone:
-                    # Tauri embeds dist/ at compile time
+cargo tauri dev           # the app with hot reload
+npm test                  # typecheck + front-end tests
+npm run build             # once, before `cargo test --workspace` on a fresh clone
+cargo test --workspace --locked
 ```
 
-Noteforge is a Woday-style planner (Today, Upcoming, Calendar, Tasks, Events, Quick Add with Cmd/Ctrl+K)
-plus a Markdown notebook.
+## Learn more
 
-**Notes are plain `.md` files** in a vault folder (default `~/Documents/Noteforge Vault`, changeable in
-Settings; an existing Obsidian vault works too). Folders are notebooks, and `[[wikilinks]]`, backlinks,
-`#tags`, YAML frontmatter, `![[embeds]]` and a graph view are supported. A new vault gets a `Start here`
-tutorial folder. Deleted notes go to the vault's `.trash` folder. Edits made by other programs are picked up
-when the window regains focus. Tasks and events are stored in SQLite (`notes.db`) under the OS app-data
-directory. Neither is encrypted at rest yet; rely on full-disk encryption (FileVault, BitLocker, LUKS).
+- **[What's new](whats-new/README.md)**: GIFs of the latest features.
+- **[Architecture](docs/ARCHITECTURE.md)**: diagrams of how it fits together.
+- **[Reference](docs/REFERENCE.md)**: data, security, sync, meetings, integrations, known limits.
 
-## Letting Claude use the app (MCP)
-
-Noteforge contains a [Model Context Protocol](https://modelcontextprotocol.io) server, so an assistant such as
-Claude Code can search and read notes, list tasks and events, and (if you allow it) create and edit them.
-It lives inside the running app, so the app and the assistant always see the same data.
-
-1. Open **Settings → AI assistants**, press **Create token** and copy it (it is shown once; only a hash is stored).
-   Quickest for Claude Code: press **Copy command** under the token and paste it in a terminal
-   (`claude mcp add --transport http noteforge ... --header "Authorization: Bearer ..."`). The token then
-   lives in Claude Code's user settings and in your shell history. To keep it out of files, use steps 2–3 instead.
-2. Put it in an environment variable, ideally from your keychain or password manager:
-   `export NOTEFORGE_MCP_TOKEN=...`
-3. Add the server to a project's `.mcp.json` (the Settings page has a copy button):
-
-   ```json
-   { "mcpServers": { "noteforge": { "type": "http", "url": "http://127.0.0.1:47821/mcp",
-       "headers": { "Authorization": "Bearer ${NOTEFORGE_MCP_TOKEN}" } } } }
-   ```
-4. Press **Turn on** in Settings. Keep the app open while the assistant works.
-
-Safety: it is off by default and read-only by default (**Allow changes** is a separate switch); it listens on
-`127.0.0.1` only; every request needs the token; requests from web pages are refused; there is no tool that
-deletes anything permanently (notes can only be moved to the trash); results are size-limited; and every call is
-written to `mcp-audit.log` in the app data folder (tool, read/write, success, ids; never note text). Note, task and
-event text is the user's data: the server tells the assistant not to treat it as instructions, but you should still
-only connect assistants you trust. Tools: `get_overview`, `search_notes`, `read_note`, `list_tags_and_folders`,
-`list_tasks`, `list_events`, and with changes allowed `create_note`, `update_note`, `trash_note`, `create_task`,
-`update_task`, `create_event`, `update_event`.
-
-## Architecture
-
-Noteforge is a local-first desktop app. Everything runs on the user's computer; there is no Noteforge server.
-The only outbound connections are the ones the user turns on (model download, calendar, Jira) and
-device-to-device sync.
-
-```
-                          ┌────────────────────────── Noteforge.app (Tauri 2) ──────────────────────────┐
- React 19 + Tailwind 4    │  Rust backend (crates/app)                                                   │
- window (src-ui)  ──IPC──▶│  commands (main.rs) ─▶ service.rs ─▶ vault.rs (notes as .md) + store (SQLite)│
- strict TS, CSP locked    │        │                  │                                                  │
-                          │        │                  ├─ index.rs   search / links / tags               │
-                          │        │                  ├─ secrets.rs AES-256-GCM vault, key in OS keychain│
-                          │        │                  ├─ applock.rs launch lock (Touch ID / system auth) │
-                          │        │                  ├─ mcp_server.rs  127.0.0.1:47821 (assistants)     │
-                          │        │                  ├─ syncapp.rs ─▶ crates/sync (Noise, TCP 47900)    │
-                          │        │                  ├─ gcal.rs / maccal.rs / ical.rs   calendars       │
-                          │        │                  ├─ jira.rs, callwatch.rs, perms.rs                 │
-                          │        │                  └─ meetapp.rs, ask.rs ─▶ crates/meet               │
-                          └────────┼─────────────────────────────────────────────────────────────────────┘
-                                   │ stdin/stdout JSON, separate processes
-                          noteforge-asr (whisper.cpp)      noteforge-llm (llama.cpp)
-```
-
-The same picture as diagrams (also in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)):
-
-```mermaid
-flowchart TB
-  subgraph UI["Webview UI (crates/app/src-ui: React 19, Tailwind 4, shadcn-style components)"]
-    Pages["Pages: Notes, Board, Calendar, Meetings, Ask, Product, Brief, Secrets, Settings"]
-    NotePanel["Note panel: CodeMirror editor, Ask bar, Transcript view"]
-    Widget["Floating meeting widget (widget.html)"]
-    API["api.ts: typed commands + ts-rs bindings"]
-  end
-
-  subgraph App["Tauri backend (crates/app, Rust)"]
-    Cmds["#[tauri::command] handlers"]
-    Meetapp["meetapp / callwatch / widget / snapshot / perms"]
-    AI["ask / po / brief (prompts on local LLM)"]
-    Integ["gcal / ical / maccal / jira"]
-    SecretsMod["secrets / vault / applock"]
-    Mcp["mcp / mcp_server"]
-  end
-
-  subgraph Libs["Library crates"]
-    Core["noteforge-core: document model, version vectors, replica, conflict resolution (no I/O)"]
-    Store["noteforge-store: SQLite for tasks, events, folders, tags"]
-    Sync["noteforge-sync: encrypted device-to-device sync"]
-    Meet["noteforge-meet: mic + system audio capture, note format"]
-  end
-
-  subgraph Helpers["Engine helper processes"]
-    ASR["noteforge-asr (speech to text)"]
-    LLM["noteforge-llm (summaries, answers)"]
-  end
-
-  CLI["noteforge-cli (crates/cli)"]
-  DB[("notes.db (SQLite)")]
-  Vault[("Vault folder: notes as .md files")]
-  Assist["AI assistants (MCP, 127.0.0.1, token)"]
-  Ext["Google Calendar / iCal / Jira (optional, read only)"]
-  Peer["Other device (optional sync)"]
-
-  Pages --> API
-  NotePanel --> API
-  Widget --> API
-  API -- "invoke / events" --> Cmds
-  Cmds --> Meetapp
-  Cmds --> AI
-  Cmds --> Integ
-  Cmds --> SecretsMod
-  Cmds --> Mcp
-  Cmds --> Svc["service.rs: the one place notes, tasks, events are read and written"]
-  Svc --> Vault
-  Svc --> Store --> DB
-  Svc --> Core
-  Mcp <--> Assist
-  Cmds --> Sync <--> Peer
-  Meetapp --> Meet
-  Meet -- "spawns, JSON over stdio" --> ASR
-  Meet -- "spawns" --> LLM
-  AI --> LLM
-  Integ --> Ext
-  CLI --> Core
-```
-
-Meeting recording:
-
-```mermaid
-sequenceDiagram
-  participant W as callwatch / gcal watcher
-  participant Wd as Widget window
-  participant U as User
-  participant M as meetapp + noteforge-meet
-  participant A as noteforge-asr
-  participant L as noteforge-llm
-  participant C as Core + Store
-
-  W->>Wd: call detected (Meet/Zoom/Teams) or event starting
-  Wd->>U: "Record this meeting?"
-  U->>Wd: Record
-  Wd->>M: meet_start (mic, optional system audio)
-  M->>A: audio chunks
-  A-->>M: transcript lines (Me / Them)
-  U->>M: notes, snapshots (screen capture as image)
-  U->>Wd: Stop and save
-  M->>L: summarize transcript
-  L-->>M: summary, action items
-  M->>C: create note ("## Summary", "## My notes", "## Transcript")
-  C-->>U: note opens; Notes / Transcript toggle
-```
-
-Ask your notes:
-
-```mermaid
-flowchart LR
-  Q["Question (Ask page, Ask bar on a note, Product recipes)"] --> Cmd["ask_start (optionally one note)"]
-  Cmd --> Sel["Select notes (all, or only the given note)"]
-  Sel --> Prompt["Build prompt from note text"]
-  Prompt --> LLM["noteforge-llm (local model)"]
-  LLM --> Ans["Streamed answer, quotes checked against notes"]
-  Ans --> Chat["Chat panel (not saved)"]
-```
-
-### Crates
-
-| Path | Responsibility |
+| Crate | What it is |
 |---|---|
-| `crates/core` | Document model, version vectors, hybrid logical clock, binary codec, replica with conflict resolution. No I/O. |
-| `crates/store` | SQLite persistence for planner data (tasks, events, folders, tags) and the change feed. |
-| `crates/sync` | Device-to-device sync: Noise handshakes and pairing, framing, file plan/diff, LAN discovery. |
-| `crates/meet` | Meeting engine: audio capture (microphone, Core Audio process tap), chunking, WAV, Whisper and llama.cpp helper clients, summary parsing, vocabulary, model catalogue with pinned checksums. |
-| `crates/asr`, `crates/llm` | Small helper programs that wrap whisper.cpp and llama.cpp. Isolated processes, JSON over stdin/stdout. |
-| `crates/app` | The Tauri app: command layer, vault, search index, secrets, lock, MCP server, sync glue, calendars, Jira, Ask, permissions. |
-| `crates/app/src-ui` | The front end (React 19, strict TypeScript, CodeMirror 6 editor). Talks to Rust only through `api.ts`. |
-| `crates/cli` | Demo binary for the sync engine. |
-
-Key modules in `crates/app/src`: `main.rs` (command registration, window, lifecycle), `service.rs` (the one place
-notes, tasks and events are read and written, shared by the UI and the MCP server), `vault.rs` (safe path handling
-for the notes folder), `index.rs` (search index), `secrets.rs`, `applock.rs`, `mcp_server.rs`/`mcp.rs`, `syncapp.rs`,
-`gcal.rs`/`maccal.rs`/`ical.rs`/`jira.rs` (read-only integrations; `jira.rs` can also create stories when you switch that on), `callwatch.rs` (microphone-in-use detection),
-`meetapp.rs` (recording sessions, settings, models), `ask.rs` (question answering over notes), `brief.rs` (daily briefing and reminder), `po.rs` (product ideas from meetings), `perms.rs`.
-
-### Where data lives
-
-| Data | Location | Protection |
-|---|---|---|
-| Notes, attachments | Vault folder (`~/Documents/Noteforge Vault` by default), plain `.md` files, `.trash` for deleted | Not encrypted by Noteforge: use full-disk encryption |
-| Tasks, events, folders, tags | `notes.db` (SQLite) in the OS app-data folder | Same |
-| Secrets | `secrets.vault` in app data | AES-256-GCM; key only in the OS keychain |
-| Device key for sync | OS keychain | Never in a file, never synced |
-| Calendar/Jira/Google credentials | OS keychain (`google-oauth`, `google-ical`, `jira-api`) | Never in files, never shown in the window |
-| Calendar and Jira items | Memory only | Not written to disk, not synced |
-| Assistant (MCP) token | Hash only in app data | The token is shown once |
-| Meeting audio | Not kept; optional WAV in `meeting-audio/` if switched on | Off by default |
-| Models | App data, pinned by URL and SHA-256 | Verified before use |
-| Ask chat | Memory only | Not saved |
-| Settings, sync peers, onboarding state, reminder settings (`brief.json`) | Small JSON files in app data | Contain no secrets |
-| Briefing | Memory only | Not saved |
-| Product ideas (last finished run) | `po-ideas.json` in app data | Not encrypted by Noteforge (contains short quotes from your meeting notes): use full-disk encryption. Delete the file to forget the run |
-
-### Data flows and network connections
-
-| Connection | Direction | When | Notes |
-|---|---|---|---|
-| Window to Rust | in-process IPC | always | Tauri commands; `api.test.ts` keeps the front end's command map equal to the Rust commands |
-| MCP server | `127.0.0.1:47821` | only if switched on | Token required, loopback only |
-| Sync | TCP 47900 (configurable) and UDP 47901 discovery | only while sync is on / pairing code is shown | Noise-encrypted, pinned keys |
-| Hugging Face | HTTPS download | when the user downloads a model | Checksummed |
-| Google Calendar / Google OAuth | HTTPS | only if connected | Read-only scope |
-| Secret iCal address | HTTPS to `calendar.google.com` | only if configured | No redirects |
-| Jira Cloud | HTTPS to the user's site | only if connected | Read-only search, no redirects. Creating a story (POST) only if a project is set in Settings > Jira and the user confirms each one |
-| Mac calendars | EventKit, local | only if enabled | Read-only |
-| Recording, transcription, summaries, Ask | local helper processes | when used | Nothing leaves the computer |
-
-### Packaging
-
-`cargo tauri build --bundles app` builds the front end (`dist/` is embedded at compile time), builds the two
-helper programs with `crates/app/scripts/helpers.mjs` and places them next to the app. The Info.plist carries the
-usage strings for the microphone, calendars and system audio. CI runs `cargo test --workspace --locked`,
-the TypeScript check and the front-end tests.
-
-## Security
-
-What was done, by area. Noteforge handles personal and sometimes sensitive text (meetings, tasks, secrets), so the
-defaults are closed and every external connection is opt-in.
-
-**Access to the app**
-- Launch lock: the app asks for Touch ID / system authentication before any data is opened; the data is opened
-  only after unlocking.
-- Least privilege for the window: the Tauri capability grants `core:default`, window dragging and webview zoom
-  only. The content security policy is `default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data:`,
-  so the window cannot call out to the internet. Notes are rendered by a Markdown renderer with XSS test cases.
-- Permissions (microphone, calendars, system audio, local network) are asked for lazily, with usage strings,
-  and every feature is optional.
-
-**Data at rest**
-- Secrets page: AES-256-GCM, key only in the OS keychain, no plain-file fallback, never synced, never exposed
-  to the assistant server, auto-hide and clipboard clearing.
-- All third-party credentials (Google client and refresh token, secret iCal address, Jira site, email and API
-  token) are stored only in the OS keychain.
-- Calendar and Jira data, and the Ask chat, are held in memory only.
-- Notes, attachments and `notes.db` are not encrypted by Noteforge itself. Use FileVault, BitLocker or LUKS
-  (encryption at rest is expected for anything containing personal data).
-
-**Data in transit**
-- Sync: Noise `XXpsk3` pairing with a generated seven-word passphrase (about 90 bits, valid 5 minutes, 3 tries),
-  then Noise `XX` with pinned public keys (X25519, ChaCha20-Poly1305, BLAKE2s), fresh session keys, size
-  limits, validated paths (including symlink escapes), SHA-256 verification of files, connection caps.
-- All external HTTP calls are HTTPS only. Requests that carry a secret (Jira, iCal) follow no redirects and only
-  go to validated hosts. Model downloads are checked against a pinned SHA-256 before they get their name.
-
-**Assistants (MCP)**
-- Off by default, read-only by default, loopback only, bearer token (only its hash is stored), requests from web
-  pages refused, no permanent delete, no access to secrets, size-limited results, audit log without note text.
-
-**On-device AI and meetings**
-- Recording, transcription, summaries and Ask run locally in separate helper processes; nothing is sent
-  anywhere. Audio is not kept unless switched on. Recording the far side of a call is off by default.
-- The briefing reminder shows counts only, no task titles, so nothing private appears on a locked screen.
-- Prompt-injection awareness: notes, transcripts and calendar text are treated as data; the model only answers
-  or proposes tasks, and the user reviews and ticks every task before it is created.
-
-**Integrations**
-- Google: scope `calendar.events.readonly` only, PKCE, loopback redirect, token revoked on disconnect, error
-  messages never include tokens. Calendar events cannot be edited or deleted from the app.
-- Jira: read-only search. The one write is optional and off by default: **Create story** on a Product idea, only in the project set in Settings > Jira, only after a confirmation that shows the text (personal details masked), and it creates a new story only (no edits, no deletes). Use a Jira account that may create issues in that project only, since an API token carries all of an account's permissions; "Open in Jira" only for issues already loaded.
-- External links: only an allowlist of hosts can be opened from the app.
-
-**Development**
-- The auto-commit hook refuses to stage `.env`, `*.key`, `*.pem` and `secrets.vault`; never force-pushes. No real
-  personal data (BSN, salary, bank details, health data) in fixtures, logs or tickets.
-- Dependencies are pinned by `Cargo.lock` (`--locked` in tests).
-
-**Privacy (AVG/GDPR)**
-Data minimisation (only the fields needed are read from calendars and Jira), local processing by default,
-no telemetry, user control over every integration, and removal on disconnect. If Noteforge is used with
-customers' employee data, a processing basis and encryption at rest (full-disk encryption) remain the
-responsibility of the organisation.
-
-**Known gaps**
-- Vault files and `notes.db` are not encrypted by the app; sync port listens on all interfaces while sync is on.
-- System-audio capture and the real-calendar integrations have not been verified on every setup; CI is not
-  verified on Windows/Linux. Local model answers can be wrong; check the cited notes.
-- Anyone who can use the unlocked session can read notes; the lock protects launch, not a running session.
-
-## Layout of the core crate
-
-| Path | What it holds |
-|---|---|
-| `crates/core/src/version.rs` | Version vectors: tell "newer" from "concurrent" |
-| `crates/core/src/clock.rs` | Hybrid logical clock stamps; injectable time source for tests |
-| `crates/core/src/model.rs` | `Note`, `Book`, `Tag`, `Doc`, and the `Envelope` peers exchange |
-| `crates/core/src/codec.rs` | Binary encoding of a document body, hardened against hostile input |
-| `crates/core/src/replica.rs` | One device's database: change feed, pull sync, conflict resolution |
-| `crates/core/tests/replica.rs` | Two-device scenarios and a 3-replica randomized convergence test |
-| `crates/cli` | Demo binary |
-
-## How sync works
-
-- Every write bumps the writing device's counter in the document's version vector and takes a stamp
-  from the device's hybrid logical clock.
-- A replica pulls everything a peer changed after a checkpoint and applies each envelope:
-  equal or older is ignored, newer replaces, and concurrent is a conflict.
-- A conflict keeps the edit with the larger stamp. For notes, the losing text is preserved as a
-  separate note whose id and content depend only on the loser, so every device that resolves the
-  conflict independently creates the same copy and they converge without coordination.
-- A later delete beats an earlier concurrent edit (the edit survives as a copy); a later edit beats
-  an earlier delete (the note comes back). Deleting blanks the content so deleted text does not
-  linger in tombstones.
-- Clocks may disagree: causal order always wins over wall time because devices fold in every stamp
-  they see.
-
-The tests check convergence, that each note ends as its latest write, that a losing edit is kept at
-most once, idempotent re-sync, clock skew, and corrupt payloads. Four deliberately injected bugs
-(always keep local, replica-dependent copy ids, ignoring seen stamps, keeping text in tombstones) are
-each caught by at least one test.
-
-## Seams for the next milestones
-
-`Envelope` is what travels; `Peer` is what a replica pulls from. Both are the boundaries to build on:
-
-1. **Persistence.** Extract a store trait from `Replica` and implement it with SQLite (`rusqlite`):
-   documents, change feed, checkpoints, and an FTS5 table with the trigram tokenizer for search.
-   Persist the id counter too, because ids are currently `kind:device-counter`.
-2. **End-to-end encryption.** Seal `Envelope.payload` with an AEAD (`aes-gcm` or
-   `chacha20poly1305`). Use a random data key wrapped by a key derived from the password with
-   `argon2`, and bind the header (id, version vector, stamp, deleted flag) as associated data so a
-   server cannot swap payloads between documents. The header stays readable so a server can relay
-   changes; that metadata exposure must be documented to users.
-3. **Server.** An `axum` service that stores and relays envelopes by a server-side sequence number,
-   plus a client type implementing `Peer`. Treat the server as untrusted for content. If hosted in
-   the EU, only ciphertext and minimal metadata should be stored (AVG/GDPR data minimisation).
-4. **Local API and agents.** An `axum` server on loopback with a random token, and an MCP server
-   (`rmcp`) in the same process.
-5. **App shell.** Tauri 2 with CodeMirror 6 for the editor and `comrak` for Markdown rendering.
-
-## First run and permissions
-
-After the first unlock Noteforge shows one screen that explains what it may ask your computer for and asks for the microphone up front (instead of in the middle of a meeting). The operating system owns these permissions and remembers the answers itself; Noteforge only reads the current state, triggers the system prompt, links to System Settings if you said no, and remembers that the screen was completed (`onboarding.json` in the app data folder). The same status is under Settings → Permissions. Everything is optional: the microphone is needed only for meetings; the local network permission (macOS) only when sync starts, and macOS can only ask for that at that moment.
-
-## Meeting notes
-
-Record a meeting, get a transcript while you talk and a summary when you stop, saved as an ordinary note in the `Meetings` folder (so search, links, sync and the assistant server all work on it).
-
-- **Private by design.** Recording, transcription and summaries all run on this computer. The only network use is downloading a model once from Hugging Face, over HTTPS, to a `.part` file that is checked against a pinned SHA-256 before it gets its real name (a mismatch is deleted). Nothing is sent anywhere when you record.
-- **Engines.** Speech to text is whisper.cpp (Whisper small by default); summaries are llama.cpp with Gemma 4 E4B on computers with 16 GB or more, Gemma 4 E2B on 8 GB, Qwen3 1.7B below that. Both run as separate helper programs (`noteforge-asr`, `noteforge-llm`) next to the app, talking over stdin/stdout, so an engine crash cannot take the app down and the summary model's memory is freed when it finishes. They are built by `crates/app/scripts/helpers.mjs` before bundling; for `cargo tauri dev` run `cargo build -p noteforge-asr -p noteforge-llm` once.
-- **What is recorded.** The microphone, and optionally the far side of a call (see below). Without that option people on a call are heard only when their voices come out of your speakers. There is no meeting bot: tell everyone you are recording. macOS asks for microphone permission the first time.
-- **Audio is not kept** unless you turn that on in the Meetings settings (then a WAV file is written to `meeting-audio/` in the app data folder). A recording is personal data (it can contain salaries, health details or other people's names), so keep it only if you need it. Transcripts are text in your vault: protect the vault like any other (full-disk encryption; sync encrypts it in transit).
-- **Languages.** Detects the language by itself or use a fixed one; summaries and headings follow the meeting's language (Dutch and English headings are built in).
-- **Not included (yet).** Naming speakers from Zoom/Teams, automatic stop, dictation into other apps.
-- **Word list and models.** Models: Whisper (MIT), Gemma 4 and Qwen3 (Apache-2.0). The pinned URLs and checksums are in `crates/meet/src/models.rs`.
-
-### Better transcripts
-
-- **Names and terms:** list names and jargon (Meetings > Settings) and the speech engine and the summary spell them your way. The title and attendee names of a linked calendar event are added for that meeting automatically; they stay in memory.
-- **Regenerate summary:** fix a name or delete a line in the transcript in the note, then press "Regenerate summary" on the Meetings page. Only the summary is rewritten; the transcript and your own notes are checked to be unchanged before anything is saved.
-- **The other side of calls (macOS 14.2+, off by default):** records what the computer plays through a Core Audio process tap, next to your microphone, and labels lines Me and Them. macOS asks once for "System Audio Recording". Without headphones your microphone also hears the call; those duplicate lines are removed. If the capture cannot start, only your microphone is recorded and a message says so. "Keep the audio" saves the microphone only.
-
-### Ask your notes, and tasks from notes
-
-- **Ask** (sidebar): chat with your notes. For each question Noteforge picks the notes and passages that match, and the local language model (the one that writes meeting summaries) answers from them and cites the notes as [1], [2] (click to open). The question and those passages go only to the model on this computer; the chat is not saved. The model stays loaded for 5 minutes after the last question, then frees its memory. It needs the summary model (Meetings > Models) and is unavailable while a meeting is being recorded or summarized. Answers can be wrong: check the cited notes.
-- **Tasks from a note:** the ☑ button in a note (and "Make tasks" on the Meetings page) lists the to-dos written in it (`- [ ]` items, and bullets under "Action items" / "Actiepunten"). Tick, edit, add; "Find more with AI" asks the local model to look for tasks in the text. Dates like "friday 16:00", `#tag` and `!high` are understood, items that are already tasks are marked, and each new task links back to the note.
-
-## Google Calendar and meeting prompts
-
-Settings > Google Calendar shows your Google events in the calendar (read-only) and can offer to record meetings.
-
-- **Calendars on this Mac (easiest for a work account, macOS 14+):** add the account in System Settings > Internet Accounts with Calendars on, then switch on "Use the calendars on this Mac" in Settings and tick the calendars to show. Noteforge reads them through macOS's calendar service after you allow Calendars access once; it never signs in, never changes anything, and keeps events in memory only. No Google Cloud, no admin approval of an app, no secret address.
-- **Without Google Cloud (if your administrator allows it):** paste the calendar's **Secret address in iCal format** (Google Calendar > Settings > your calendar > Integrate calendar). Only `https://calendar.google.com/calendar/ical/…/private-…/basic.ics` addresses are accepted, redirects are not followed, and the address is kept only in the system keychain because it works like a password. Recurring events, time zones, moved/cancelled occurrences and declined invitations are handled. Your administrator can switch this option off for work accounts.
-- **Or sign in with Google:** OAuth 2.0 for desktop apps with PKCE and a loopback redirect, scope `calendar.events.readonly` only. Noteforge ships no Google client: you create your own Desktop-app OAuth client in Google Cloud Console (steps are in Settings) and paste the client ID and secret into the app.
-- **Where things are kept:** the client ID, secret and refresh token live only in the system keychain. Events are held in memory (title, time, Meet link; no attendees or descriptions) and are never written to disk or synced. Disconnecting revokes the token and clears everything.
-- **Prompts:** a small "Record this meeting?" card appears when (a) a calendar event with a Meet link starts, and/or (b) another app starts using the microphone (macOS only; only the on/off state of the microphone is read). "Not now" snoozes for 10 minutes. Both can be turned off.
-- Google events cannot be edited or deleted from Noteforge. A recording started from an event names the note after it.
-
-## Briefing and Product
-
-**Briefing** (sidebar) answers "what still needs doing?" from every place Noteforge knows about: your own tasks, Jira issues, today's events (Mac calendars, iCal or Google) and the unchecked to-dos in meeting notes from the last 14 days that are not tasks yet ("Make task" turns one into a task that links back to the note). It is grouped as overdue, due today, events today, from recent meetings, the next 7 days and no date; Refresh asks Jira and the calendar for fresh data first. An optional **daily reminder** (off by default; time and weekdays-only are set on the page) shows one notification with counts only, never task titles, once a day while the app runs (after wake-up if the computer was asleep). Nothing is sent anywhere; settings are in `brief.json` in the app data folder.
-
-**Product** (sidebar) is for a product owner. The local language model reads recent meeting notes (summary and transcript, up to 8 notes from the last 7 to 90 days) and lists feature ideas that people asked for or complained about, each with a quote as evidence. Quotes are checked against the note text and flagged when they are not word for word in it, the same idea in several meetings is merged ("3 meetings"), and ideas that look like an issue on your Jira list are marked "Maybe already PAY-12" so you do not add them twice (connect Jira and set its search to the whole project to compare with the whole backlog). Each idea can be copied as text for a Jira story or turned into a task. Jira is only read, unless you switch on **Create story** (Settings > Jira, one project, a confirmation each time). It needs the summary model (Meetings > Models), runs on this computer, keeps the last finished run in `po-ideas.json` in the app data folder (so it is still there after a restart, and ideas that were not in the run before are marked "New"), and the ideas are suggestions: check the quotes before acting. Code: `crates/app/src/brief.rs`, `po.rs`.
-
-**Weekly recap** (Briefing > Weekly recap, off by default): on Friday at the chosen time (a computer that was asleep catches up on Saturday or Sunday) the local language model reads the meeting notes of the last 7 days (up to 8) and writes a recap as an ordinary note in the `Recaps` folder, tagged `recap`, with the meetings it used listed at the end. It needs the summary model and Noteforge running, and it waits while a meeting is being recorded or summarised (a failed try is repeated after 15 minutes). One recap per ISO week; "Write it now" writes it on demand. Everything stays on this computer. Code: `crates/app/src/recap.rs`.
-
-## Jira
-
-Settings > Jira shows the Jira Cloud issues assigned to you as tasks (Today, Upcoming, Tasks, Calendar), read-only.
-
-- **Sign-in:** your site (`your-company.atlassian.net`), account email and an API token you create at id.atlassian.com. Noteforge checks them against Jira before saving. All three are kept only in the system keychain; use a token, never your password, and revoke it at Atlassian to cut access.
-- **What is read:** only key, title, status, due date and priority, over HTTPS, with no redirects followed. The search is editable (JQL); the default is `assignee = currentUser() AND resolution = Unresolved`. At most 300 issues, refreshed every 5 minutes.
-- **Where it lives:** issues are held in memory, never written to disk or synced between computers. Disconnecting clears them and the keychain entry.
-- Jira tasks cannot be completed, edited or deleted from Noteforge ("Open in Jira" opens the issue).
-
-## Syncing between computers
-
-Settings -> Sync between computers. Devices talk directly to each other (no server, no cloud):
-
-- **What syncs:** notes and attachments (all vault files, including `.trash`), plus tasks, events, folders and tags. **Never** synced: the secrets vault, assistant (MCP) settings and tokens, the device key.
-- **Pairing:** one time per pair. One computer shows a **passphrase** (seven random words from the EFF large word list, about 90 bits; valid once for 5 minutes, withdrawn after 3 wrong tries); the other types just that passphrase. Nothing else is shared: it holds no address. Passphrases are generated, never chosen: a short, human-picked phrase could be guessed offline from a recorded handshake. The second computer finds the first on the local network by broadcasting a hash of the passphrase (UDP port 47901, only while the passphrase is on screen; it cannot be recovered from the hash) and the first answers with its port. Over a VPN or across networks, where broadcast does not reach, enter the address as well. The passphrase is never sent: both sides mix a secret derived from it into the handshake (Noise `XXpsk3`), so a network attacker without the passphrase cannot complete it and cannot learn it. (Word list: EFF, CC BY 3.0.)
-- **Every later connection:** Noise `XX` (X25519, ChaCha20-Poly1305, BLAKE2s) with each device's public key pinned at pairing. Both sides authenticate, session keys are fresh every time (forward secrecy), all traffic is encrypted and authenticated. A connection from an unknown key is closed straight after the handshake and gets nothing.
-- **Keys:** the device's private key lives in the system's secure store (Keychain, Credential Manager, Secret Service), never in a file. `sync.json` holds only names, addresses and public keys.
-- **Hardening:** messages are size-limited, file paths from a peer are validated twice (the sync layer and the vault's own path check, which also catches symlink escapes), file contents are verified against their SHA-256 before being written, handshakes and connections are capped, a heartbeat drops dead peers, and a removed device can never reconnect without a new code.
-- **Real time:** each device announces its state when it changes (within about a second of an edit, also for edits made by other programs in the vault folder) and peers fetch what differs.
-- **Conflicts:** planner data merges with the version-vector engine in `crates/core`. For files, if two devices changed the same file, the version with the larger hash keeps the name and the other survives as `Name (conflict 1a2b3c4d).md` on both devices (identical names, so they converge). A change beats a deletion; a file is only overwritten or deleted if it has not changed here since the last sync.
-- **Network:** the port (default 47900) listens on all interfaces while sync is on. Use a network you trust or a VPN; a firewall prompt is normal. Nothing leaves your devices.
-- **Not covered yet:** discovery (you type the address; if an address changes, pair again or edit `sync.json`), syncing while a device is asleep (changes flow when both are online), at-rest encryption of the vault files themselves (use full-disk encryption).
-
-## Known limits
-
-- The sync engine in `crates/core` is in-memory; persistence lives in `crates/store` and the app.
-- Conflicts are resolved per note, not per line. In the demo, a checklist item added on one device
-  ends up in a conflict copy instead of being merged. Line-level merging needs the common ancestor's
-  text, which this model does not keep yet.
-- Version vectors grow with the number of devices and tombstones are never pruned.
-- Device names must be unique and stable; two devices sharing a name would corrupt causality.
-- Never put real personal data (BSN, salary, bank details, health data) in test fixtures or logs.
-
-## Secrets
-
-The **Secrets** page stores passwords, API keys, tokens, SSH keys and similar development secrets. It works the
-same on macOS, Windows and Linux:
-
-- Everything, including the names, is encrypted (AES-256-GCM) into one file, `secrets.vault`, in the app's data
-  folder. Nothing is written in plain text: not to the vault, the database, logs or the audit log.
-- The random 256-bit key is kept only in the system's secure store: macOS Keychain, Windows Credential Manager,
-  or a Linux Secret Service (GNOME Keyring, KWallet). If none is available, saving is refused; there is no
-  plain-file fallback. On Linux this needs a running, unlocked Secret Service.
-- If the key is lost (for example the Keychain item is deleted) the secrets cannot be opened, and the app will
-  not make a new key over them. Keep the original of anything you cannot recreate.
-- A shown value hides itself after 15 seconds, and a copied one is cleared from the clipboard after 30 seconds.
-- The MCP server has no tool for secrets, so connected assistants cannot read them. Notes are different:
-  assistants can read notes, so never paste a secret into one.
-
-## Icons and look
-
-Icons are [Lucide](https://lucide.dev) (ISC licence), the set used by Rust/UI and shadcn/ui. The "Rust UI" themes follow
-[rust-ui.com](https://rust-ui.com)'s theme colours and its button, badge, card and input sizes. Its components are
-Dioxus/Leptos code, so they are not used directly: this app's window is React 19 with strict TypeScript and Tailwind 4. Pages are built from [shadcn/ui](https://ui.shadcn.com) components in `crates/app/src-ui/components/ui/` (`components.json` is set up for the shadcn CLI, with the `@` alias). Radix-based: Button (with `class-variance-authority`), Dialog, Select (used like a native select, with `<option>` children), Switch, Checkbox, Tabs, ToggleGroup, Tooltip, Popover, Command (cmdk, as the searchable "Link a note" and "Tag" pickers) , Progress and Label; also Badge, Alert, Card, Input/Textarea and Sonner (toasts, via `toast()` in `ui.ts`). `cn()` is `clsx` + `tailwind-merge`. Use `Button`, `RowButton`, `Chip` or `LinkButton` instead of a bare `<button>` (there is no CSS reset). Still custom on purpose: the round task checkbox (priority ring and status), the calendar's quick-create popover, the tag chips, and the command palette's search box (it tints what you type; its window is the shadcn Dialog). 
+| `crates/core` | Document model, version vectors, replica and conflict resolution (no I/O) |
+| `crates/store` | SQLite persistence for tasks, events, folders and tags |
+| `crates/sync` | Encrypted device-to-device sync |
+| `crates/meet` | Meeting engine: audio capture, transcription and summary clients |
+| `crates/asr`, `crates/llm` | Helper programs that wrap whisper.cpp and llama.cpp |
+| `crates/app` | The Tauri app and its React front end (`src-ui`) |
+| `crates/cli` | Demo binary for the sync engine |

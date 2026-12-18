@@ -76,7 +76,7 @@ flowchart TB
 | `app` | The Tauri app: commands, windows, integrations, UI (`src-ui`). |
 | `cli` | Demo binary for the sync engine. |
 
-See the README for where data lives and every network connection.
+See the [reference](REFERENCE.md) for where data lives and every network connection.
 
 Dependencies: `store`, `sync`, `cli` and `app` depend on `core`; `app` also depends on `meet`, `store` and `sync`. `asr` and `llm` are standalone.
 

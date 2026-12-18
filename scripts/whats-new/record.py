@@ -3,7 +3,7 @@
 
 Needs: the preview running (`cd crates/app && npx vite --port 1420 --strictPort`), Orca's browser CLI, and Pillow.
   NF_PAGE=<orca browser page id> python3 scripts/whats-new/record.py [scenario ...]
-Without names it records every scenario. Each scenario is a function below; add one when you add a feature.
+Without names it records every scenario. `--images` writes the README screenshots (docs/images/*.png) instead. Each scenario is a function below; add one when you add a feature.
 """
 from __future__ import annotations
 import json, os, subprocess, sys, time
@@ -208,9 +208,52 @@ def weekly_recap():
     click_text("Write it now", "button"); wait(1.4); shot(2000)
 
 
+# ---- screenshots for the README (docs/images) ---------------------------------------------------------
+
+def png(name: str, width: int = 1280) -> None:
+    r = json.loads(orca("screenshot", "--page", PAGE, "--json"))
+    img = Image.open(r["result"]["path"]).convert("RGB")
+    img = img.resize((width, round(img.height * width / img.width)), Image.LANCZOS).quantize(colors=160, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    path = os.path.join(OUT, "..", "docs", "images", f"{name}.png")
+    img.save(path, optimize=True)
+    print(f"{name}.png  {os.path.getsize(path) // 1024} KB")
+
+
+def img_notes():
+    start("/?mock#/notes"); run('const {openItem}=await import("/nav.ts"); openItem("note", S.notes.find(x=>x.title==="Meeting notes").id)'); wait(1.4); png("notes")
+
+
+def img_board():
+    start("/?mock#/tasks"); png("board")
+
+
+def img_calendar():
+    start("/?mock#/calendar"); key("w"); wait(.8); png("calendar")
+
+
+def img_meeting():
+    start("/?mock#/notes")
+    run(_sample_note('const {openItem}=await import("/nav.ts"); openItem("note", S.notes.find(x=>x.title.includes("Harbor")).id)'))
+    wait(1.6); click_text("Transcript", ".note-editor .pill-btn"); wait(.8); png("meeting-transcript")
+
+
+def img_product():
+    start("/?mock#/product"); click_text("Find ideas", "button"); wait(2.6); js('document.querySelector("#page")?.scrollTo(0, 99999); 1'); wait(.5); png("product")
+
+
+def img_briefing():
+    start("/?mock#/brief"); png("briefing")
+
+
+IMAGES = {"notes": img_notes, "board": img_board, "calendar": img_calendar, "meeting": img_meeting, "product": img_product, "briefing": img_briefing}
+
 SCENARIOS = {"sidebar-groups": sidebar_groups, "board-done": board_done, "calendar-views": calendar_views, "trash-lid": trash_lid, "trash-restore": trash_restore, "event-done": event_done, "meeting-widget": widget, "ask-bar": ask_bar, "transcript-view": transcript, "action-items": action_items, "product-ideas": product_ideas, "product-jira-story": product_jira, "weekly-recap": weekly_recap}
 
 if __name__ == "__main__":
+    if "--images" in sys.argv:
+        for n in [a for a in sys.argv[1:] if a != "--images"] or IMAGES:
+            IMAGES[n]()
+        raise SystemExit
     for n in (sys.argv[1:] or SCENARIOS):
         SCENARIOS[n]()
         save(n)
