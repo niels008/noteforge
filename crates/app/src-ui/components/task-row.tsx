@@ -7,7 +7,7 @@ import { openItem } from "../nav";
 import { S, subtasksOf } from "../store";
 import { Badge, TagBadge } from "./ui/badge";
 import { Icon } from "./ui/icon";
-import { PriorityPick, StatusLozenge } from "./task-parts";
+import { FolderPick, PriorityPick, StatusLozenge } from "./task-parts";
 
 export interface RowOpts { showDate?: boolean; compact?: boolean }
 
@@ -19,7 +19,6 @@ export function TaskRow({ t, showDate = false, compact = false }: { t: TaskView 
   const subs = subtasksOf(t.id);
   const left = t.status !== "done" ? timeLeft(t.due, t.time) : null;
   const late = t.status !== "done" && isOverdue(t.due, t.time);
-  const book = t.book ? S.bookById.get(t.book) : null;
   const subDone = subs.filter((s) => s.status === "done").length;
   const hasMeta = true; // every task shows its status, so there is always a line under the title
   return (
@@ -36,7 +35,7 @@ export function TaskRow({ t, showDate = false, compact = false }: { t: TaskView 
             {showDate && t.due && <span className="muted">{shortDate(t.due)}</span>}
             {t.time && <span className={late ? "time late" : "time"}>{timeLabel(t.time)}</span>}
             {tagsOf(t.tags).slice(0, 3).map((tg) => <TagBadge key={tg.id} tag={tg} />)}
-            {book && <Badge><Icon name="folder" />{book.name}</Badge>}
+            <FolderPick t={t} />
             {left && <Badge>{left}</Badge>}
             {subs.length > 0 && <Badge>{subDone}/{subs.length}</Badge>}
           </div>
@@ -64,7 +63,6 @@ export function EventRow({ e, showDate = false, compact = false }: { e: EventVie
 /** A task on the board, like a Jira card: title, coloured status, tags and folder, then the tick, date, subtasks and priority icon. */
 export function TaskCard({ t }: { t: TaskView }) {
   const subs = subtasksOf(t.id);
-  const book = t.book ? S.bookById.get(t.book) : null;
   const late = t.status !== "done" && isOverdue(t.due, t.time);
   const parent = t.parent ? S.tasks.find((x) => x.id === t.parent) : undefined;
   return (
@@ -78,7 +76,7 @@ export function TaskCard({ t }: { t: TaskView }) {
         <div className="flex flex-wrap items-center gap-1.5">
           <StatusLozenge t={t} />
           {tagsOf(t.tags).slice(0, 3).map((tg) => <TagBadge key={tg.id} tag={tg} />)}
-          {book && <Badge><Icon name="folder" />{book.name}</Badge>}
+          <FolderPick t={t} />
         </div>
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           {t.due && <span className={late ? "time late" : ""}>{shortDate(t.due)}{t.time ? ` ${timeLabel(t.time)}` : ""}</span>}
