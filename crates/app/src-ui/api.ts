@@ -122,7 +122,7 @@ export interface Commands {
   widget_resize: Cmd<{ height: number }, void>;
   widget_hide: Cmd<{}, void>;
   widget_open: Cmd<{ id: string | null }, void>;
-  ask_start: Cmd<{ question: string; history: AskTurn[] }, void>;
+  ask_start: Cmd<{ question: string; history: AskTurn[]; note?: string | null }, void>;
   ask_status: Cmd<{}, AskStatus>;
   brief_status: Cmd<{}, BriefStatus>;
   brief_set_settings: Cmd<{ enabled: boolean; time: string; weekdaysOnly: boolean }, BriefSettings>;

@@ -1,6 +1,7 @@
 // Meetings: record the microphone, watch the transcript appear, and get a summary note. Everything is
 // recorded, transcribed and summarized on this computer; the only network use is downloading the models once.
 
+import { openAskAbout } from "./AskAbout";
 import { speakerLabel, speakingNow } from "./speaker";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MeetModel } from "./bindings/MeetModel";
@@ -150,6 +151,7 @@ export function MeetingsPage() {
             {recent.map((n) => (
               <div key={n.id} className="flex items-center gap-2">
                 <RowButton className="grow" onClick={() => { go({ page: "notes" }); openItem("note", n.id); }}>{n.title}</RowButton>
+                <Button size="sm" onClick={() => openAskAbout(n.id, n.title)} title="Ask AI questions about this conversation"><Icon name="sparkles" className="size-3.5" />Ask AI</Button>
                 <Button size="sm" onClick={() => openTaskPicker(n.id, n.title)} title="Make tasks from the action items and the transcript">Make tasks</Button>
                 <Button disabled={busy || !summary?.installed} title={summary?.installed ? "Write the summary again from the transcript in the note" : "Download a summary model first"} onClick={() => void regenerate(n.id)}>Regenerate summary</Button>
               </div>

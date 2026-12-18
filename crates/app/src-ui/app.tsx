@@ -19,11 +19,12 @@ import { lockApp } from "./lock";
 import { initResize, showPane, syncPanes, togglePane } from "./resize";
 import { LockScreen } from "./LockScreen";
 import { DialogHost } from "./DialogHost";
+import { AskAboutHost } from "./AskAbout";
 import { CommandPalette, closePalette, openPalette, paletteOpen } from "./CommandPalette";
 import { Sidebar } from "./Sidebar";
 
 const page = $("page"), rail = $("rail"), nav_ = $("nav");
-createRoot($("dialog-root")).render(<><Toaster /><DialogHost /><CommandPalette setTheme={(id) => setTheme(id)} /></>);
+createRoot($("dialog-root")).render(<><Toaster /><DialogHost /><AskAboutHost /><CommandPalette setTheme={(id) => setTheme(id)} /></>);
 if (/Mac/i.test(navigator.platform)) document.body.classList.add("mac");
 
 import { SecretsPage } from "./SecretsPage";

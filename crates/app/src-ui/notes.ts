@@ -1,5 +1,6 @@
 // Notes: the table page and the note editor, which lives in the right-hand panel and can expand.
 
+import { openAskAbout } from "./AskAbout";
 import { flyToTrash } from "./motion";
 import type { BookView, JiraCard, LinkRef, TagView, TaskView } from "./api";
 import { createEditor, FORMAT_TOOLS, type EditorHooks, type NoteEditor } from "./editor";
@@ -74,6 +75,7 @@ function build(): EditorParts {
   const toolbar = h("div", { class: "format-bar", role: "toolbar", "aria-label": "Formatting" },
     ...FORMAT_TOOLS.map((t) => h("button", { type: "button", class: "icon-btn", title: t.label, "aria-label": t.label,
       onmousedown: (e) => e.preventDefault(), onclick: () => editor.format(t.kind) }, icon(t.icon))));
+  const askAi = h("button", { class: "icon-btn", title: "Ask AI about this note", "aria-label": "Ask AI about this note", onclick: async () => { if (ed.id === null) return; await flush(); openAskAbout(ed.id, title.value.trim() || "Untitled"); } }, icon("sparkles"));
   const bookSel = h("select", { class: "pill-select", "aria-label": "Folder", onchange: async () => {
     await flush();
     if (ed.id === null) return;
@@ -102,7 +104,7 @@ function build(): EditorParts {
       e.preventDefault();
       void addImages(files, null);
     } },
-    h("div", { class: "detail-top wrap" }, bookSel, h("span", { class: "spacer" }), mkTasks, pin, expand, trash, close),
+    h("div", { class: "detail-top wrap" }, bookSel, h("span", { class: "spacer" }), askAi, mkTasks, pin, expand, trash, close),
     trashBar, title, tagsBox, toolbar, host, backlinks, linkedTasks, h("div", { class: "note-foot" }, statsEl));
   ed.built = { root, title, editor, bookSel, tagsBox, pin, trash, trashBar, purge, statsEl, expand, backlinks, linkedTasks, toolbar };
   return ed.built;

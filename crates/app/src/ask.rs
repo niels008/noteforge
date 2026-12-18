@@ -296,9 +296,9 @@ pub fn ask_status(a: AskShared) -> AskStatus {
     a.status()
 }
 
-/// Starts answering a question from your notes. The answer is written as it comes: read it with `ask_status`.
+/// Starts answering a question from your notes, or from the one note `note` (a single meeting, for example). The answer is written as it comes: read it with `ask_status`.
 #[tauri::command]
-pub fn ask_start(app: tauri::AppHandle, a: AskShared, question: String, history: Vec<AskTurn>) -> Result<(), String> {
+pub fn ask_start(app: tauri::AppHandle, a: AskShared, question: String, history: Vec<AskTurn>, note: Option<String>) -> Result<(), String> {
     let question = question.trim().to_string();
     if question.is_empty() || question.chars().count() > 2000 {
         return Err("write a question of up to 2000 characters".into());
@@ -313,7 +313,13 @@ pub fn ask_start(app: tauri::AppHandle, a: AskShared, question: String, history:
     let (app2, a2) = (app.clone(), a.inner().clone());
     tauri::async_runtime::spawn_blocking(move || {
         let result = (|| -> Result<(), String> {
-            let docs = docs_of(&app2)?;
+            let mut docs = docs_of(&app2)?;
+            if let Some(id) = &note {
+                docs.retain(|d| &d.id == id);
+                if docs.is_empty() {
+                    return Err("that note was not found".into());
+                }
+            }
             let meet = app2.state::<MeetState>();
             let a3 = a2.clone();
             let q = question.clone();
