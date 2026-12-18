@@ -14,6 +14,8 @@ import { EventRow, TaskRow } from "./components/task-row";
 import { TagEditor } from "./components/tag-editor";
 import { useAutosave } from "./components/use-autosave";
 import { Button } from "./components/ui/button";
+import { DatePicker } from "./components/ui/date-picker";
+import { TimePicker } from "./components/ui/time-picker";
 import { Empty } from "./components/ui/empty";
 import { Field } from "./components/ui/field";
 import { Icon } from "./components/ui/icon";
@@ -138,8 +140,8 @@ function TaskForm({ t }: { t: TaskView }) {
           <Select aria-label="Priority" value={String(t.priority)} onChange={(e) => void save({ priority: Number(e.target.value) })}>{PRIORITIES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select>
           <span className="text-muted-foreground">Due</span>
           <div className="flex flex-wrap gap-2">
-            <Input type="date" className="w-auto min-w-40 grow" aria-label="Due date" value={t.due ?? ""} onChange={(e) => void save({ due: e.target.value || null, time: e.target.value ? t.time : null })} />
-            <Input type="time" className="w-28 shrink-0" aria-label="Time" disabled={!t.due} value={t.time ?? ""} onChange={(e) => void save({ time: e.target.value || null })} />
+            <DatePicker clearable className="w-auto min-w-40 grow" aria-label="Due date" placeholder="No due date" value={t.due} onChange={(d) => void save({ due: d, time: d ? t.time : null })} />
+            <TimePicker clearable className="w-28 shrink-0" aria-label="Time" disabled={!t.due} value={t.time} onChange={(v) => void save({ time: v })} />
           </div>
           <span className="text-muted-foreground">Folder</span>
           <Select aria-label="Folder" value={t.book ?? ""} onChange={(e) => void save({ book: e.target.value || null })}>
@@ -251,14 +253,13 @@ function EventForm({ e }: { e: EventView }) {
       <div className="flex items-center gap-2"><span className="dot-red big" /><span className="grow" /><CloseButton /></div>
       <Input className={TITLE} value={title} placeholder="Event title" aria-label="Title" onChange={(ev) => { setTitle(ev.target.value); text.schedule(); }} />
       <div className="flex flex-wrap gap-2">
-        <Input type="date" required className="w-auto" aria-label="Date" value={e.date} onChange={(ev) => { if (ev.target.value) void save({ date: ev.target.value }); }} />
-        <Input type="time" className="w-auto" aria-label="Start" value={e.start ?? ""} onChange={(ev) => {
+        <DatePicker className="w-auto" aria-label="Date" value={e.date} onChange={(d) => { if (d) void save({ date: d }); }} />
+        <TimePicker clearable className="w-28" aria-label="Start" value={e.start} onChange={(v) => {
           // Moving or clearing the start keeps the end valid: no start means no end.
-          const v = ev.target.value;
           if (!v) void save({ start: null, end: null });
           else void save({ start: v, end: e.end && e.end >= v ? e.end : defaultEnd(v) });
         }} />
-        <Input type="time" className="w-auto" aria-label="End" disabled={!e.start} value={e.end ?? ""} onChange={(ev) => void save({ end: ev.target.value && e.start && ev.target.value >= e.start ? ev.target.value : null })} />
+        <TimePicker clearable className="w-28" aria-label="End" disabled={!e.start} value={e.end} onChange={(v) => void save({ end: v && e.start && v >= e.start ? v : null })} />
       </div>
       <Field label="Folder">
         <Select value={e.book ?? ""} onChange={(ev) => void save({ book: ev.target.value || null })}>

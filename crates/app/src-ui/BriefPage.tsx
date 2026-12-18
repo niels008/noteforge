@@ -2,6 +2,7 @@
 // the to-dos written in recent meeting notes. Optionally a short reminder once a day. All of it is read from
 // what Noteforge already holds on this computer; nothing is sent anywhere.
 
+import { TimePicker } from "./components/ui/time-picker";
 import { useCallback, useEffect, useState } from "react";
 import type { BriefNoteItem } from "./bindings/BriefNoteItem";
 import type { BriefStatus } from "./bindings/BriefStatus";
@@ -15,7 +16,6 @@ import { Badge } from "./components/ui/badge";
 import { Button, Chip, LinkButton, RowButton } from "./components/ui/button";
 import { Card } from "./components/ui/card";
 import { Icon } from "./components/ui/icon";
-import { Input } from "./components/ui/input";
 import { PageHeader } from "./components/ui/page-header";
 import { Switch } from "./components/ui/switch";
 import { Label } from "./components/ui/label";
@@ -127,7 +127,7 @@ export function BriefPage() {
             <span>Show a notification once a day with the counts (no task titles, so nothing private shows on a locked screen). It comes while Noteforge is running; if the computer was asleep, when it wakes.</span>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <Label className="flex items-center gap-2">At <Input aria-label="Reminder time" type="time" className="w-28" value={time} onChange={(e) => setTime(e.target.value)} onBlur={() => { if (time !== st.settings.time && time) void save({ time }); }} /></Label>
+            <Label className="flex items-center gap-2">At <TimePicker aria-label="Reminder time" className="w-28" value={time} onChange={(v) => { if (v) { setTime(v); if (v !== st.settings.time) void save({ time: v }); } }} /></Label>
             <Label className="flex items-center gap-2"><Switch aria-label="Only on weekdays" checked={st.settings.weekdays_only} onCheckedChange={(on) => void save({ weekdaysOnly: on })} /> Only on weekdays</Label>
             <Button onClick={() => void call("brief_test").catch((e) => toast(String(e), true))}>Show a test reminder</Button>
           </div>

@@ -15,6 +15,8 @@ import { openItem } from "./nav";
 import { S, eventsOn, reload, tasksOn } from "./store";
 import { call, toast } from "./ui";
 import { Button } from "./components/ui/button";
+import { DatePicker } from "./components/ui/date-picker";
+import { TimePicker } from "./components/ui/time-picker";
 import { Icon } from "./components/ui/icon";
 import { Input } from "./components/ui/input";
 import { PageHeader } from "./components/ui/page-header";
@@ -110,7 +112,7 @@ function QuickCreate({ q, onClose }: { q: Quick; onClose: () => void }) {
   }, [q]);
 
   useEffect(() => {
-    const outside = (ev: PointerEvent) => { if (!(ev.target instanceof Node && box.current?.contains(ev.target))) onClose(); };
+    const outside = (ev: PointerEvent) => { if (!(ev.target instanceof Node && (box.current?.contains(ev.target) || (ev.target instanceof Element && ev.target.closest("[data-keep-open]"))))) onClose(); };
     const t = setTimeout(() => document.addEventListener("pointerdown", outside, true), 0);
     return () => { clearTimeout(t); document.removeEventListener("pointerdown", outside, true); };
   }, [onClose]);
@@ -136,17 +138,18 @@ function QuickCreate({ q, onClose }: { q: Quick; onClose: () => void }) {
   return (
     <div ref={box} className="quick-create" role="dialog" aria-label="New event"
       onKeyDown={(ev) => {
+        if (!(ev.target instanceof Node && box.current?.contains(ev.target))) return; // keys inside the date and time pickers are theirs
         if (ev.key === "Escape") { ev.stopPropagation(); onClose(); }
         else if (ev.key === "Enter" && !(ev.target instanceof HTMLButtonElement)) { ev.preventDefault(); void save(false); }
       }}>
       <Input className="qc-title h-auto rounded-none border-0 bg-transparent px-0 shadow-none" placeholder="Add title" aria-label="Title" autoComplete="off" maxLength={200} autoFocus value={title} onChange={(e) => setTitle(e.target.value)} />
       <div className="qc-row">
-        <Input type="date" aria-label="Date" value={date} onChange={(e) => setDate(e.target.value)} />
+        <DatePicker aria-label="Date" value={date} onChange={(d) => { if (d) setDate(d); }} />
         <Label className="qc-allday"><Checkbox aria-label="All day" checked={allDay} onCheckedChange={setAllDay} />All day</Label>
       </div>
       <span className="qc-times" hidden={allDay}>
-        <Input type="time" step={900} aria-label="Start" value={start} onChange={(e) => setStart(e.target.value)} />–
-        <Input type="time" step={900} aria-label="End" value={end} onChange={(e) => setEnd(e.target.value)} />
+        <TimePicker aria-label="Start" className="w-24" value={start} onChange={(v) => { if (v) setStart(v); }} />–
+        <TimePicker aria-label="End" className="w-24" value={end} onChange={(v) => { if (v) setEnd(v); }} />
       </span>
       <div className="qc-actions"><Button onClick={() => void save(true)}>More options</Button><Button variant="default" onClick={() => void save(false)}>Save</Button></div>
     </div>
