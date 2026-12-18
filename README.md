@@ -1,8 +1,8 @@
 # noteforge
 
-A Rust core for a local-first, offline-capable Markdown note app. This first milestone is the part
-that is hardest to get right and easiest to test: the document model and device-to-device sync with
-deterministic conflict handling. It uses only the standard library.
+A local-first, offline-capable Markdown note app and planner in Rust (Tauri 2). It started as the part that is
+hardest to get right, the document model and device-to-device sync with deterministic conflict handling, and now
+includes the desktop app, an assistant (MCP) server, meeting notes, calendars, Jira and on-device AI.
 
 ```
 cargo test --workspace      # core, store and app tests
@@ -63,7 +63,150 @@ only connect assistants you trust. Tools: `get_overview`, `search_notes`, `read_
 `list_tasks`, `list_events`, and with changes allowed `create_note`, `update_note`, `trash_note`, `create_task`,
 `update_task`, `create_event`, `update_event`.
 
-## Layout
+## Architecture
+
+Noteforge is a local-first desktop app. Everything runs on the user's computer; there is no Noteforge server.
+The only outbound connections are the ones the user turns on (model download, calendar, Jira) and
+device-to-device sync.
+
+```
+                          ┌────────────────────────── Noteforge.app (Tauri 2) ──────────────────────────┐
+ React 19 + Tailwind 4    │  Rust backend (crates/app)                                                   │
+ window (src-ui)  ──IPC──▶│  commands (main.rs) ─▶ service.rs ─▶ vault.rs (notes as .md) + store (SQLite)│
+ strict TS, CSP locked    │        │                  │                                                  │
+                          │        │                  ├─ index.rs   search / links / tags               │
+                          │        │                  ├─ secrets.rs AES-256-GCM vault, key in OS keychain│
+                          │        │                  ├─ applock.rs launch lock (Touch ID / system auth) │
+                          │        │                  ├─ mcp_server.rs  127.0.0.1:47821 (assistants)     │
+                          │        │                  ├─ syncapp.rs ─▶ crates/sync (Noise, TCP 47900)    │
+                          │        │                  ├─ gcal.rs / maccal.rs / ical.rs   calendars       │
+                          │        │                  ├─ jira.rs, callwatch.rs, perms.rs                 │
+                          │        │                  └─ meetapp.rs, ask.rs ─▶ crates/meet               │
+                          └────────┼─────────────────────────────────────────────────────────────────────┘
+                                   │ stdin/stdout JSON, separate processes
+                          noteforge-asr (whisper.cpp)      noteforge-llm (llama.cpp)
+```
+
+### Crates
+
+| Path | Responsibility |
+|---|---|
+| `crates/core` | Document model, version vectors, hybrid logical clock, binary codec, replica with conflict resolution. No I/O. |
+| `crates/store` | SQLite persistence for planner data (tasks, events, folders, tags) and the change feed. |
+| `crates/sync` | Device-to-device sync: Noise handshakes and pairing, framing, file plan/diff, LAN discovery. |
+| `crates/meet` | Meeting engine: audio capture (microphone, Core Audio process tap), chunking, WAV, Whisper and llama.cpp helper clients, summary parsing, vocabulary, model catalogue with pinned checksums. |
+| `crates/asr`, `crates/llm` | Small helper programs that wrap whisper.cpp and llama.cpp. Isolated processes, JSON over stdin/stdout. |
+| `crates/app` | The Tauri app: command layer, vault, search index, secrets, lock, MCP server, sync glue, calendars, Jira, Ask, permissions. |
+| `crates/app/src-ui` | The front end (React 19, strict TypeScript, CodeMirror 6 editor). Talks to Rust only through `api.ts`. |
+| `crates/cli` | Demo binary for the sync engine. |
+
+Key modules in `crates/app/src`: `main.rs` (command registration, window, lifecycle), `service.rs` (the one place
+notes, tasks and events are read and written, shared by the UI and the MCP server), `vault.rs` (safe path handling
+for the notes folder), `index.rs` (search index), `secrets.rs`, `applock.rs`, `mcp_server.rs`/`mcp.rs`, `syncapp.rs`,
+`gcal.rs`/`maccal.rs`/`ical.rs`/`jira.rs` (read-only integrations), `callwatch.rs` (microphone-in-use detection),
+`meetapp.rs` (recording sessions, settings, models), `ask.rs` (question answering over notes), `perms.rs`.
+
+### Where data lives
+
+| Data | Location | Protection |
+|---|---|---|
+| Notes, attachments | Vault folder (`~/Documents/Noteforge Vault` by default), plain `.md` files, `.trash` for deleted | Not encrypted by Noteforge: use full-disk encryption |
+| Tasks, events, folders, tags | `notes.db` (SQLite) in the OS app-data folder | Same |
+| Secrets | `secrets.vault` in app data | AES-256-GCM; key only in the OS keychain |
+| Device key for sync | OS keychain | Never in a file, never synced |
+| Calendar/Jira/Google credentials | OS keychain (`google-oauth`, `google-ical`, `jira-api`) | Never in files, never shown in the window |
+| Calendar and Jira items | Memory only | Not written to disk, not synced |
+| Assistant (MCP) token | Hash only in app data | The token is shown once |
+| Meeting audio | Not kept; optional WAV in `meeting-audio/` if switched on | Off by default |
+| Models | App data, pinned by URL and SHA-256 | Verified before use |
+| Ask chat | Memory only | Not saved |
+| Settings, sync peers, onboarding state | Small JSON files in app data | Contain no secrets |
+
+### Data flows and network connections
+
+| Connection | Direction | When | Notes |
+|---|---|---|---|
+| Window to Rust | in-process IPC | always | Tauri commands; `api.test.ts` keeps the front end's command map equal to the Rust commands |
+| MCP server | `127.0.0.1:47821` | only if switched on | Token required, loopback only |
+| Sync | TCP 47900 (configurable) and UDP 47901 discovery | only while sync is on / pairing code is shown | Noise-encrypted, pinned keys |
+| Hugging Face | HTTPS download | when the user downloads a model | Checksummed |
+| Google Calendar / Google OAuth | HTTPS | only if connected | Read-only scope |
+| Secret iCal address | HTTPS to `calendar.google.com` | only if configured | No redirects |
+| Jira Cloud | HTTPS to the user's site | only if connected | Read-only search, no redirects |
+| Mac calendars | EventKit, local | only if enabled | Read-only |
+| Recording, transcription, summaries, Ask | local helper processes | when used | Nothing leaves the computer |
+
+### Packaging
+
+`cargo tauri build --bundles app` builds the front end (`dist/` is embedded at compile time), builds the two
+helper programs with `crates/app/scripts/helpers.mjs` and places them next to the app. The Info.plist carries the
+usage strings for the microphone, calendars and system audio. CI runs `cargo test --workspace --locked`,
+the TypeScript check and the front-end tests.
+
+## Security
+
+What was done, by area. Noteforge handles personal and sometimes sensitive text (meetings, tasks, secrets), so the
+defaults are closed and every external connection is opt-in.
+
+**Access to the app**
+- Launch lock: the app asks for Touch ID / system authentication before any data is opened; the data is opened
+  only after unlocking.
+- Least privilege for the window: the Tauri capability grants `core:default`, window dragging and webview zoom
+  only. The content security policy is `default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data:`,
+  so the window cannot call out to the internet. Notes are rendered by a Markdown renderer with XSS test cases.
+- Permissions (microphone, calendars, system audio, local network) are asked for lazily, with usage strings,
+  and every feature is optional.
+
+**Data at rest**
+- Secrets page: AES-256-GCM, key only in the OS keychain, no plain-file fallback, never synced, never exposed
+  to the assistant server, auto-hide and clipboard clearing.
+- All third-party credentials (Google client and refresh token, secret iCal address, Jira site, email and API
+  token) are stored only in the OS keychain.
+- Calendar and Jira data, and the Ask chat, are held in memory only.
+- Notes, attachments and `notes.db` are not encrypted by Noteforge itself. Use FileVault, BitLocker or LUKS
+  (encryption at rest is expected for anything containing personal data).
+
+**Data in transit**
+- Sync: Noise `XXpsk3` pairing with a generated seven-word passphrase (about 90 bits, valid 5 minutes, 3 tries),
+  then Noise `XX` with pinned public keys (X25519, ChaCha20-Poly1305, BLAKE2s), fresh session keys, size
+  limits, validated paths (including symlink escapes), SHA-256 verification of files, connection caps.
+- All external HTTP calls are HTTPS only. Requests that carry a secret (Jira, iCal) follow no redirects and only
+  go to validated hosts. Model downloads are checked against a pinned SHA-256 before they get their name.
+
+**Assistants (MCP)**
+- Off by default, read-only by default, loopback only, bearer token (only its hash is stored), requests from web
+  pages refused, no permanent delete, no access to secrets, size-limited results, audit log without note text.
+
+**On-device AI and meetings**
+- Recording, transcription, summaries and Ask run locally in separate helper processes; nothing is sent
+  anywhere. Audio is not kept unless switched on. Recording the far side of a call is off by default.
+- Prompt-injection awareness: notes, transcripts and calendar text are treated as data; the model only answers
+  or proposes tasks, and the user reviews and ticks every task before it is created.
+
+**Integrations**
+- Google: scope `calendar.events.readonly` only, PKCE, loopback redirect, token revoked on disconnect, error
+  messages never include tokens. Calendar events cannot be edited or deleted from the app.
+- Jira: read-only search; issues cannot be changed from the app; "Open in Jira" only for issues already loaded.
+- External links: only an allowlist of hosts can be opened from the app.
+
+**Development**
+- The auto-commit hook refuses to stage `.env`, `*.key`, `*.pem` and `secrets.vault`; never force-pushes. No real
+  personal data (BSN, salary, bank details, health data) in fixtures, logs or tickets.
+- Dependencies are pinned by `Cargo.lock` (`--locked` in tests).
+
+**Privacy (AVG/GDPR)**
+Data minimisation (only the fields needed are read from calendars and Jira), local processing by default,
+no telemetry, user control over every integration, and removal on disconnect. If Noteforge is used with
+customers' employee data, a processing basis and encryption at rest (full-disk encryption) remain the
+responsibility of the organisation.
+
+**Known gaps**
+- Vault files and `notes.db` are not encrypted by the app; sync port listens on all interfaces while sync is on.
+- System-audio capture and the real-calendar integrations have not been verified on every setup; CI is not
+  verified on Windows/Linux. Local model answers can be wrong; check the cited notes.
+- Anyone who can use the unlocked session can read notes; the lock protects launch, not a running session.
+
+## Layout of the core crate
 
 | Path | What it holds |
 |---|---|
@@ -124,10 +267,10 @@ Record a meeting, get a transcript while you talk and a summary when you stop, s
 
 - **Private by design.** Recording, transcription and summaries all run on this computer. The only network use is downloading a model once from Hugging Face, over HTTPS, to a `.part` file that is checked against a pinned SHA-256 before it gets its real name (a mismatch is deleted). Nothing is sent anywhere when you record.
 - **Engines.** Speech to text is whisper.cpp (Whisper small by default); summaries are llama.cpp with Gemma 4 E4B on computers with 16 GB or more, Gemma 4 E2B on 8 GB, Qwen3 1.7B below that. Both run as separate helper programs (`noteforge-asr`, `noteforge-llm`) next to the app, talking over stdin/stdout, so an engine crash cannot take the app down and the summary model's memory is freed when it finishes. They are built by `crates/app/scripts/helpers.mjs` before bundling; for `cargo tauri dev` run `cargo build -p noteforge-asr -p noteforge-llm` once.
-- **What is recorded.** The microphone only. People on a call are heard when their voices come out of your speakers. There is no meeting bot: tell everyone you are recording. macOS asks for microphone permission the first time.
+- **What is recorded.** The microphone, and optionally the far side of a call (see below). Without that option people on a call are heard only when their voices come out of your speakers. There is no meeting bot: tell everyone you are recording. macOS asks for microphone permission the first time.
 - **Audio is not kept** unless you turn that on in the Meetings settings (then a WAV file is written to `meeting-audio/` in the app data folder). A recording is personal data (it can contain salaries, health details or other people's names), so keep it only if you need it. Transcripts are text in your vault: protect the vault like any other (full-disk encryption; sync encrypts it in transit).
 - **Languages.** Detects the language by itself or use a fixed one; summaries and headings follow the meeting's language (Dutch and English headings are built in).
-- **Not included (yet).** Recording the far side of a call directly (system audio), naming speakers from Zoom/Teams, call detection and automatic stop, dictation into other apps, asking questions across meetings.
+- **Not included (yet).** Naming speakers from Zoom/Teams, automatic stop, dictation into other apps.
 - **Word list and models.** Models: Whisper (MIT), Gemma 4 and Qwen3 (Apache-2.0). The pinned URLs and checksums are in `crates/meet/src/models.rs`.
 
 ### Better transcripts
@@ -177,14 +320,12 @@ Settings -> Sync between computers. Devices talk directly to each other (no serv
 
 ## Known limits
 
-- Everything is in memory; there is no persistence, networking, encryption, or UI yet.
+- The sync engine in `crates/core` is in-memory; persistence lives in `crates/store` and the app.
 - Conflicts are resolved per note, not per line. In the demo, a checklist item added on one device
   ends up in a conflict copy instead of being merged. Line-level merging needs the common ancestor's
   text, which this model does not keep yet.
 - Version vectors grow with the number of devices and tombstones are never pruned.
 - Device names must be unique and stable; two devices sharing a name would corrupt causality.
-- Only the standard library could be used while building this, so the crates named above were not
-  compiled against; treat their usage as the plan, not as verified code.
 - Never put real personal data (BSN, salary, bank details, health data) in test fixtures or logs.
 
 ## Secrets
