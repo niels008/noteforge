@@ -4,7 +4,7 @@
 interface Sample { title: string; summary: string; lines: string[] }
 
 const SAMPLES: Sample[] = [
-  { title: "Sample: Customer call – Harbor Logistics",
+  { title: "Sample meeting – Customer call, Harbor Logistics",
     summary: "Harbor Logistics likes the planner but is blocked on exports and approvals.",
     lines: [
       "Me: Thanks for joining. How has the first month with the planner been?",
@@ -13,7 +13,7 @@ const SAMPLES: Sample[] = [
       "Me: Understood, export and mobile approvals. Anything else?",
       "Them: Notifications are too noisy. We would like to turn off the daily digest per team.",
       "Me: I will pass that on and come back next week." ] },
-  { title: "Sample: Support sync – recurring complaints",
+  { title: "Sample meeting – Support sync, recurring complaints",
     summary: "Support sees the same three themes in tickets: slow reports, missing audit trail, confusing roles.",
     lines: [
       "Them: Three customers this week said the monthly report takes minutes to load. They find it unusable above 500 employees.",
@@ -21,7 +21,7 @@ const SAMPLES: Sample[] = [
       "Them: Yes. Another thing: people ask who changed a rota entry. There is no audit trail in the UI, only in the logs.",
       "Them: And the role names are confusing. Customers do not understand the difference between manager and planner.",
       "Me: Decision: we investigate the report speed first, and I will draft a story for an audit trail view." ] },
-  { title: "Sample: Sales feedback – lost deal",
+  { title: "Sample meeting – Sales feedback, lost deal",
     summary: "A prospect chose a competitor because of single sign-on and a public API.",
     lines: [
       "Them: We lost the Delta Retail deal. They said they could not go live without single sign-on with their own identity provider.",
@@ -38,13 +38,16 @@ export function sampleBody(s: Sample): string {
   return `> Recorded sample · ${s.lines.length} min · made-up example for trying Noteforge\n\n## Summary\n${s.summary}\n\n## Transcript\n\n${lines}\n`;
 }
 
-/** Creates the sample notes; returns how many. */
+/** Creates the sample notes in the Meetings folder (where recorded meetings go, and where the Product page looks); returns how many. */
 export async function addSampleMeetings(): Promise<number> {
   const { call } = await import("./ui"); // loaded on use, so the pure helpers above work without a window
+  const { S } = await import("./store");
+  const book = S.side.books.find((b) => b.name === "Meetings" && b.parent === null)?.id ?? await call("create_book", { name: "Meetings", parent: null });
+  const tags = [await call("create_tag", { name: "meeting" }), await call("create_tag", { name: "sample" })]; // tags are set by id
   for (const s of SAMPLES) {
-    const n = await call("create_note", { book: null, tag: null, status: null });
+    const n = await call("create_note", { book, tag: null, status: null });
     await call("update_note", { id: n.id, title: s.title, body: sampleBody(s), pinned: false });
-    await call("set_note_tags", { id: n.id, tags: ["sample"] });
+    await call("set_note_tags", { id: n.id, tags });
   }
   return SAMPLES.length;
 }

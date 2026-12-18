@@ -211,8 +211,8 @@ const handlers: Handlers = {
   po_cancel: () => { po.phase = "idle"; },
   po_status: () => {
     if (po.phase === "running" && Date.now() - po.started > 1500) { po.phase = "idle"; po.done = true; }
-    const idea = { title: "Bulk PDF export of payslips", why: "HR admins want to download all payslips of a month at once.", quote: "customers keep asking whether they can export the payslips as a PDF in bulk", quote_found: true, sources: [{ id: notes[0]?.id ?? "x", title: notes[0]?.title ?? "Payroll migration" }], similar_key: jira.connected ? "PAY-12" : null, similar_title: jira.connected ? "Export payslips to PDF" : null };
-    return { phase: po.phase, progress: po.phase === "running" ? "Reading 1 of 2: Payroll migration" : "", ideas: po.done ? [idea, { ...idea, title: "Single sign-on with Microsoft", why: "IT wants one login.", quote: "we need SSO", quote_found: false, similar_key: null, similar_title: null }] : [], notes_read: po.done ? [idea.sources[0]!] : [], jira_issues: jira.connected ? 2 : 0, error: null, job: po.job, done: po.done };
+    const idea = { title: "Bulk PDF export of payslips", why: "HR admins want to download all payslips of a month at once.", quote: "customers keep asking whether they can export the payslips as a PDF in bulk", quote_found: true, sources: [{ id: notes[0]?.id ?? "x", title: notes[0]?.title ?? "Payroll migration" }], similar_key: jira.connected ? "PAY-12" : null, similar_title: jira.connected ? "Export payslips to PDF" : null, is_new: false };
+    return { phase: po.phase, progress: po.phase === "running" ? "Reading 1 of 2: Payroll migration" : "", ideas: po.done ? [idea, { ...idea, title: "Single sign-on with Microsoft", why: "IT wants one login.", quote: "we need SSO", quote_found: false, similar_key: null, similar_title: null, is_new: false }] : [], notes_read: po.done ? [idea.sources[0]!] : [], jira_issues: jira.connected ? 2 : 0, error: null, job: po.job, done: po.done, saved_ms: po.done ? Date.now() - 3600_000 : null };
   },
   jira_status: () => jiraState(),
   jira_issue: ({ url }) => {

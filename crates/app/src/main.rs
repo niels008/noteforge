@@ -550,7 +550,7 @@ fn open_data(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     ask::spawn_watcher(app.clone());
     app.manage(Arc::new(brief::BriefState::open(&dir)));
     brief::spawn_watcher(app.clone());
-    app.manage(Arc::new(po::PoState::default()));
+    app.manage(Arc::new(po::PoState::open(&dir)));
     app.manage(secrets::Secrets::open(&dir, Box::new(secrets::OsKeyStore::new())));
     // Tell the window to reload when an assistant changed something.
     let handle = app.clone();

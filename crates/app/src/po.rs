@@ -1,7 +1,9 @@
 //! Product ideas for a product owner: the local language model reads your recent meeting notes and
 //! transcripts and lists feature ideas that people asked for or complained about. Ideas that are already on
 //! your Jira list (the issues loaded in Settings > Jira) are marked, so you do not add them twice.
-//! The text goes to the model on this computer and nowhere else; results stay in memory.
+//! The text goes to the model on this computer and nowhere else. The last finished run is kept in `po-ideas.json`
+//! in the app data folder (same protection as the notes: use full-disk encryption), so the page is not empty
+//! after a restart and the next run can mark ideas that are new.
 //! Jira is only read: turning an idea into a story is done by copying it or making a task.
 
 use std::collections::HashSet;
@@ -9,7 +11,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use noteforge_meet::summary;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
 use tauri::{Manager, State};
 use ts_rs::TS;
 
@@ -24,14 +27,14 @@ const MAX_IDEAS_PER_CHUNK: usize = 8;
 
 const SYSTEM: &str = "You help a product owner. From a meeting transcript or notes, find product feature ideas: things users, customers or colleagues ask for, complain about, or wish they could do, and problems that a new capability would solve. Output ONLY lines in this exact format, one per idea:\nIDEA: <short feature name> | <who needs it and why, in one sentence> | <a short exact quote from the text>\nDo not list tasks for people, bugs that are already being fixed, or topics that were only discussed. Write in the language of the text, but copy the quote exactly as written. If there are no ideas, output nothing.";
 
-#[derive(Clone, Serialize, PartialEq, Debug, TS)]
+#[derive(Clone, Serialize, Deserialize, PartialEq, Debug, TS)]
 #[ts(export)]
 pub struct PoSource {
     pub id: String,
     pub title: String,
 }
 
-#[derive(Clone, Serialize, Debug, TS)]
+#[derive(Clone, Serialize, Deserialize, Debug, TS)]
 #[ts(export)]
 pub struct PoIdea {
     pub title: String,
@@ -44,6 +47,9 @@ pub struct PoIdea {
     /// A Jira issue on your list that looks like the same thing.
     pub similar_key: Option<String>,
     pub similar_title: Option<String>,
+    /// Not in the previous saved run (always false when there was no previous run).
+    #[serde(default)]
+    pub is_new: bool,
 }
 
 // ---- reading what the model wrote ----------------------------------------------------------------------
@@ -133,7 +139,7 @@ fn merge(found: Vec<(Raw, PoSource)>) -> Vec<PoIdea> {
                 }
             }
             None => out.push((
-                PoIdea { title: raw.title, why: raw.why, quote: raw.quote, quote_found: raw.quote_found, sources: vec![src], similar_key: None, similar_title: None },
+                PoIdea { title: raw.title, why: raw.why, quote: raw.quote, quote_found: raw.quote_found, sources: vec![src], similar_key: None, similar_title: None, is_new: false },
                 t,
             )),
         }
@@ -153,6 +159,36 @@ fn mark_known(ideas: &mut [PoIdea], issues: &[(String, String)]) {
             idea.similar_key = Some(issues[k].0.clone());
             idea.similar_title = Some(issues[k].1.clone());
         }
+    }
+}
+
+/// Marks the ideas that were not in the previous run (nothing is marked when there was no previous run).
+fn mark_new(ideas: &mut [PoIdea], previous: &[String]) {
+    if previous.is_empty() {
+        return;
+    }
+    let old: Vec<HashSet<String>> = previous.iter().map(|t| tokens(t)).collect();
+    for idea in ideas {
+        let t = tokens(&idea.title);
+        idea.is_new = !previous.iter().zip(&old).any(|(p, tp)| plain(p) == plain(&idea.title) || { let (n, r) = overlap(&t, tp); n >= 2 && r >= 0.6 });
+    }
+}
+
+/// What is kept between runs.
+#[derive(Serialize, Deserialize, Default)]
+struct Saved {
+    saved_ms: u64,
+    ideas: Vec<PoIdea>,
+    notes_read: Vec<PoSource>,
+}
+
+fn load_saved(path: &PathBuf) -> Option<Saved> {
+    serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
+}
+
+fn save_saved(path: &PathBuf, s: &Saved) {
+    if let Ok(text) = serde_json::to_string(s) {
+        let _ = std::fs::write(path, text); // a failed save only means the page is empty after a restart
     }
 }
 
@@ -193,6 +229,9 @@ pub struct PoStatus {
     pub job: u64,
     /// A finished run exists (so the page can tell "no ideas found" from "not run yet").
     pub done: bool,
+    /// When the shown run was saved (milliseconds since 1970), if it was.
+    #[ts(type = "number | null")]
+    pub saved_ms: Option<u64>,
 }
 
 #[derive(Default)]
@@ -205,19 +244,35 @@ struct Job {
     error: Option<String>,
     n: u64,
     done: bool,
+    saved_ms: Option<u64>,
+    loaded: bool,
 }
 
 #[derive(Default)]
 pub struct PoState {
     job: Mutex<Job>,
     cancel: AtomicBool,
+    path: Option<PathBuf>,
 }
 
 pub type PoShared<'a> = State<'a, Arc<PoState>>;
 
 impl PoState {
+    pub fn open(dir: &std::path::Path) -> PoState {
+        PoState { path: Some(dir.join("po-ideas.json")), ..PoState::default() }
+    }
+
     fn status(&self) -> PoStatus {
-        let j = self.job.lock().unwrap();
+        let mut j = self.job.lock().unwrap();
+        if !j.loaded && j.n == 0 {
+            j.loaded = true; // the saved run of an earlier session, shown until a new run starts
+            if let Some(s) = self.path.as_ref().and_then(load_saved) {
+                j.ideas = s.ideas;
+                j.notes_read = s.notes_read;
+                j.saved_ms = Some(s.saved_ms);
+                j.done = true;
+            }
+        }
         PoStatus {
             phase: if j.running { "running" } else { "idle" }.into(),
             progress: j.progress.clone(),
@@ -227,6 +282,7 @@ impl PoState {
             error: j.error.clone(),
             job: j.n,
             done: j.done,
+            saved_ms: j.saved_ms,
         }
     }
 }
@@ -270,12 +326,13 @@ pub fn po_start(app: tauri::AppHandle, p: PoShared, a: AskShared, days: u32) -> 
             (key, title)
         })
         .collect();
+    let previous: Vec<String> = p.path.as_ref().and_then(load_saved).map(|s| s.ideas.into_iter().map(|i| i.title).collect()).unwrap_or_default();
     {
         let mut j = p.job.lock().unwrap();
         if j.running {
             return Err("already looking for ideas".into());
         }
-        *j = Job { running: true, progress: "Loading the model…".into(), jira_issues: issues.len(), n: j.n + 1, ..Job::default() };
+        *j = Job { running: true, progress: "Loading the model…".into(), jira_issues: issues.len(), n: j.n + 1, loaded: true, ..Job::default() };
     }
     p.cancel.store(false, Ordering::SeqCst);
     let (app2, p2, a2) = (app.clone(), p.inner().clone(), a.inner().clone());
@@ -304,6 +361,7 @@ pub fn po_start(app: tauri::AppHandle, p: PoShared, a: AskShared, days: u32) -> 
                 }
                 let mut ideas = merge(found.clone());
                 mark_known(&mut ideas, &issues);
+                mark_new(&mut ideas, &previous);
                 let mut j = p2.job.lock().unwrap();
                 j.ideas = ideas;
                 j.notes_read.push(src);
@@ -313,6 +371,13 @@ pub fn po_start(app: tauri::AppHandle, p: PoShared, a: AskShared, days: u32) -> 
         let mut j = p2.job.lock().unwrap();
         j.running = false;
         j.done = result.is_ok();
+        if result.is_ok() && !p2.cancel.load(Ordering::SeqCst) {
+            let now = chrono::Utc::now().timestamp_millis().max(0) as u64;
+            j.saved_ms = Some(now);
+            if let Some(path) = &p2.path {
+                save_saved(path, &Saved { saved_ms: now, ideas: j.ideas.clone(), notes_read: j.notes_read.clone() });
+            }
+        }
         j.progress = if p2.cancel.load(Ordering::SeqCst) { "Stopped".into() } else { String::new() };
         if let Err(e) = result {
             j.error = Some(e);
@@ -324,6 +389,26 @@ pub fn po_start(app: tauri::AppHandle, p: PoShared, a: AskShared, days: u32) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ideas_missing_from_the_previous_run_are_new_and_a_run_is_saved_and_loaded() {
+        let idea = |t: &str| PoIdea { title: t.into(), why: String::new(), quote: String::new(), quote_found: false, sources: vec![], similar_key: None, similar_title: None, is_new: false };
+        let mut ideas = vec![idea("Export schedules to Excel"), idea("Single sign-on with own identity provider")];
+        mark_new(&mut ideas, &["Excel export of schedules".to_string(), "Export schedules to Excel".to_string()]);
+        assert_eq!((ideas[0].is_new, ideas[1].is_new), (false, true));
+        let mut none = vec![idea("Anything")];
+        mark_new(&mut none, &[]);
+        assert!(!none[0].is_new, "no previous run: nothing is new");
+
+        let dir = std::env::temp_dir().join(format!("nf-po-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = PoState::open(&dir);
+        assert!(!p.status().done);
+        save_saved(p.path.as_ref().unwrap(), &Saved { saved_ms: 5, ideas, notes_read: vec![PoSource { id: "a".into(), title: "A".into() }] });
+        let again = PoState::open(&dir).status();
+        assert!(again.done && again.ideas.len() == 2 && again.saved_ms == Some(5) && again.notes_read.len() == 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     fn src(id: &str) -> PoSource {
         PoSource { id: id.into(), title: id.into() }

@@ -42,6 +42,7 @@ function Idea({ i }: { i: PoIdea }) {
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="grow font-semibold">{i.title}</h2>
         {i.sources.length > 1 && <Badge>{i.sources.length} meetings</Badge>}
+        {i.is_new && <Badge variant="green">New</Badge>}
         {i.similar_key && <span title={i.similar_title ?? ""}><Badge variant="amber">Maybe already {i.similar_key}</Badge></span>}
       </div>
       {i.why && <div>{i.why}</div>}
@@ -120,7 +121,7 @@ export function ProductPage() {
         {st?.error && <Alert variant="destructive">{st.error}</Alert>}
         {st && (st.done || st.ideas.length > 0) && !running && (
           <div className="text-sm text-muted-foreground">
-            {st.ideas.length === 0 ? "No feature ideas found." : `${st.ideas.length} idea${st.ideas.length === 1 ? "" : "s"}`} from {st.notes_read.length} meeting note{st.notes_read.length === 1 ? "" : "s"}{st.jira_issues > 0 ? `, compared with ${st.jira_issues} Jira issues` : ""}.
+            {st.ideas.length === 0 ? "No feature ideas found." : `${st.ideas.length} idea${st.ideas.length === 1 ? "" : "s"}`} from {st.notes_read.length} meeting note{st.notes_read.length === 1 ? "" : "s"}{st.jira_issues > 0 ? `, compared with ${st.jira_issues} Jira issues` : ""}.{st.saved_ms ? ` Saved run from ${new Date(st.saved_ms).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}; ideas marked New were not in the run before it.` : ""}
           </div>
         )}
         {st?.ideas.map((i) => <Idea key={i.title} i={i} />)}

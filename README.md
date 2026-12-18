@@ -221,7 +221,8 @@ for the notes folder), `index.rs` (search index), `secrets.rs`, `applock.rs`, `m
 | Models | App data, pinned by URL and SHA-256 | Verified before use |
 | Ask chat | Memory only | Not saved |
 | Settings, sync peers, onboarding state, reminder settings (`brief.json`) | Small JSON files in app data | Contain no secrets |
-| Briefing and product ideas | Memory only | Not saved |
+| Briefing | Memory only | Not saved |
+| Product ideas (last finished run) | `po-ideas.json` in app data | Not encrypted by Noteforge (contains short quotes from your meeting notes): use full-disk encryption. Delete the file to forget the run |
 
 ### Data flows and network connections
 
@@ -401,7 +402,7 @@ Settings > Google Calendar shows your Google events in the calendar (read-only) 
 
 **Briefing** (sidebar) answers "what still needs doing?" from every place Noteforge knows about: your own tasks, Jira issues, today's events (Mac calendars, iCal or Google) and the unchecked to-dos in meeting notes from the last 14 days that are not tasks yet ("Make task" turns one into a task that links back to the note). It is grouped as overdue, due today, events today, from recent meetings, the next 7 days and no date; Refresh asks Jira and the calendar for fresh data first. An optional **daily reminder** (off by default; time and weekdays-only are set on the page) shows one notification with counts only, never task titles, once a day while the app runs (after wake-up if the computer was asleep). Nothing is sent anywhere; settings are in `brief.json` in the app data folder.
 
-**Product** (sidebar) is for a product owner. The local language model reads recent meeting notes (summary and transcript, up to 8 notes from the last 7 to 90 days) and lists feature ideas that people asked for or complained about, each with a quote as evidence. Quotes are checked against the note text and flagged when they are not word for word in it, the same idea in several meetings is merged ("3 meetings"), and ideas that look like an issue on your Jira list are marked "Maybe already PAY-12" so you do not add them twice (connect Jira and set its search to the whole project to compare with the whole backlog). Each idea can be copied as text for a Jira story or turned into a task. Jira is only read, never written. It needs the summary model (Meetings > Models), runs on this computer, keeps results in memory only, and the ideas are suggestions: check the quotes before acting. Code: `crates/app/src/brief.rs`, `po.rs`.
+**Product** (sidebar) is for a product owner. The local language model reads recent meeting notes (summary and transcript, up to 8 notes from the last 7 to 90 days) and lists feature ideas that people asked for or complained about, each with a quote as evidence. Quotes are checked against the note text and flagged when they are not word for word in it, the same idea in several meetings is merged ("3 meetings"), and ideas that look like an issue on your Jira list are marked "Maybe already PAY-12" so you do not add them twice (connect Jira and set its search to the whole project to compare with the whole backlog). Each idea can be copied as text for a Jira story or turned into a task. Jira is only read, never written. It needs the summary model (Meetings > Models), runs on this computer, keeps the last finished run in `po-ideas.json` in the app data folder (so it is still there after a restart, and ideas that were not in the run before are marked "New"), and the ideas are suggestions: check the quotes before acting. Code: `crates/app/src/brief.rs`, `po.rs`.
 
 ## Jira
 

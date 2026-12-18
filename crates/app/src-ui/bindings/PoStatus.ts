@@ -14,4 +14,8 @@ progress: string, ideas: Array<PoIdea>, notes_read: Array<PoSource>, jira_issues
 /**
  * A finished run exists (so the page can tell "no ideas found" from "not run yet").
  */
-done: boolean, };
+done: boolean, 
+/**
+ * When the shown run was saved (milliseconds since 1970), if it was.
+ */
+saved_ms: number | null, };

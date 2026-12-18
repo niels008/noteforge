@@ -13,4 +13,8 @@ sources: Array<PoSource>,
 /**
  * A Jira issue on your list that looks like the same thing.
  */
-similar_key: string | null, similar_title: string | null, };
+similar_key: string | null, similar_title: string | null, 
+/**
+ * Not in the previous saved run (always false when there was no previous run).
+ */
+is_new: boolean, };
