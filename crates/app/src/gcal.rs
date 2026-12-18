@@ -651,6 +651,16 @@ impl Gcal {
         Ok(all)
     }
 
+    /// A number that changes when the list of events changes (so the window knows to reload).
+    pub fn fingerprint(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        for e in &self.inner.lock().unwrap().events {
+            (&e.id, &e.title, e.start_ms, e.end_ms).hash(&mut h);
+        }
+        h.finish()
+    }
+
     /// The Google events as read-only calendar entries (ids start with `g:`).
     pub fn event_views(&self) -> Vec<EventView> {
         self.inner.lock().unwrap().events.iter().map(|e| EventView {
@@ -704,7 +714,7 @@ impl Gcal {
     pub fn tick(&self, recording: bool, mic_in_use: Option<bool>) -> Option<MeetPrompt> {
         let due = {
             let i = self.inner.lock().unwrap();
-            (i.prefs.mac_on || i.ical.is_some() || i.creds.as_ref().is_some_and(|c| !c.refresh_token.is_empty())) && (i.refresh_now || i.synced.is_none_or(|t| t.elapsed() > REFRESH_EVERY))
+            (i.prefs.mac_on || i.ical.is_some() || i.creds.as_ref().is_some_and(|c| !c.refresh_token.is_empty())) && (i.refresh_now || i.synced.is_none_or(|t| t.elapsed() > if i.prefs.mac_on { Duration::from_secs(60) } else { REFRESH_EVERY }))
         };
         if due {
             self.inner.lock().unwrap().refresh_now = false;
@@ -826,7 +836,12 @@ pub fn spawn_watcher(app: tauri::AppHandle) {
             g.mac_reload(); // the list of this Mac's calendars, once at start
         }
         let recording = app.try_state::<crate::meetapp::MeetState>().is_none_or(|m| m.is_busy());
-        if let Some(p) = g.tick(recording, crate::callwatch::input_in_use()) {
+        let before = g.fingerprint();
+        let prompt = g.tick(recording, crate::callwatch::input_in_use());
+        if g.fingerprint() != before {
+            let _ = app.emit("data-changed", ()); // the events changed: the window reloads its lists
+        }
+        if let Some(p) = prompt {
             notify(&app, &p);
             let _ = app.emit("meet-prompt", ());
         }
