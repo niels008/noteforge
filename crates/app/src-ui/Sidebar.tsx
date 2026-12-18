@@ -141,8 +141,8 @@ export function Sidebar() {
     <>
       {GROUPS.map((g) => (
         <Fragment key={g.label}>
-          <GroupHead label={g.label} />
-          {g.pages.map((id) => {
+          <GroupHead label={g.label} open={isOpen(g.label)} onToggle={() => toggle(g.label)} />
+          {isOpen(g.label) && g.pages.map((id) => {
             const [, label, icon] = MAIN.find((m) => m[0] === id)!;
             return <NavRow key={id} icon={icon} label={label} route={{ page: id }} count={id === "today" ? dueCount || null : null} />;
           })}
