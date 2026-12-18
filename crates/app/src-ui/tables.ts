@@ -126,3 +126,12 @@ export function setWidths(m: TableModel, widths: number[]): TableModel {
   if (widths.length === columns(m)) r.widths = widths.map((w) => Math.max(3, Math.round(w)));
   return r;
 }
+
+/** The table without the lines after it that are plain text. In Markdown a table runs on until a blank line, so a line typed right under
+ *  the last row is read as one more row; here a table ends at its last line with a `|`, and what comes after stays text. */
+export function trimTableSource(source: string): string {
+  const lines = source.split("\n");
+  let last = lines.length - 1;
+  while (last > 1 && !(lines[last] as string).includes("|")) last--;
+  return lines.slice(0, last + 1).join("\n");
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deleteColumn, deleteRow, duplicateRow, insertColumn, insertRow, moveColumn, moveRow, newTable, parseTable, serializeTable, setAlign, setWidths, splitRow } from "./tables";
+import { deleteColumn, deleteRow, duplicateRow, insertColumn, insertRow, moveColumn, moveRow, newTable, parseTable, serializeTable, setAlign, setWidths, splitRow, trimTableSource } from "./tables";
 
 const SRC = "| Name | Qty |\n| :--- | ---: |\n| Tea | 2 |\n| Milk | 1 |";
 
@@ -69,5 +69,14 @@ describe("tables", () => {
     expect(deleteColumn(m, 0).rows[1]).toEqual(["2"]);
     expect(deleteColumn(deleteColumn(m, 0), 0).rows[0]).toEqual(["Qty"]);
     expect(setAlign(m, 0, "center").align[0]).toBe("center");
+  });
+});
+
+describe("trimTableSource", () => {
+  it("leaves lines without a pipe after the table out of it", () => {
+    expect(trimTableSource("| a |\n| --- |\n| 1 |\nsomething")).toBe("| a |\n| --- |\n| 1 |");
+    expect(trimTableSource("| a |\n| --- |\n| 1 |\nx\ny")).toBe("| a |\n| --- |\n| 1 |");
+    expect(trimTableSource("| a |\n| --- |\n| 1 |")).toBe("| a |\n| --- |\n| 1 |");
+    expect(trimTableSource("| a |\n| --- |\n| 1 |\n| 2 |\nnote")).toBe("| a |\n| --- |\n| 1 |\n| 2 |");
   });
 });

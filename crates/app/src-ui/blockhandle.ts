@@ -8,6 +8,7 @@ import { type EditorState } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, keymap, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
 import { moveLines, toggleLinePrefix, wordCount, type TextEdit } from "./editing";
 import { icon } from "./icons";
+import { trimTableSource } from "./tables";
 
 const ITEM = /^(\s*)([-*+]|\d+\.)\s/;
 
@@ -16,7 +17,10 @@ export function blockRange(state: EditorState, n: number): [number, number] {
   const line = state.doc.line(n);
   const tree = syntaxTree(state);
   for (let node: typeof tree.topNode | null = tree.resolve(line.from, 1); node; node = node.parent) {
-    if (node.name === "FencedCode" || node.name === "Table" || node.name === "CodeBlock") return [state.doc.lineAt(node.from).number, state.doc.lineAt(node.to).number];
+    if (node.name === "FencedCode" || node.name === "Table" || node.name === "CodeBlock") {
+      const end = node.name === "Table" ? node.from + trimTableSource(state.sliceDoc(node.from, node.to)).length : node.to; // text under a table is not part of it
+      return [state.doc.lineAt(node.from).number, state.doc.lineAt(end).number];
+    }
   }
   const m = ITEM.exec(line.text);
   if (!m) return [n, n];

@@ -12,7 +12,7 @@ import { Decoration, type DecorationSet, drawSelection, dropCursor, EditorView, 
 import type { LinkRef } from "./api";
 import { blockHandle } from "./blockhandle";
 import { focusTableCell, TableWidget } from "./tablewidget";
-import { newTable, parseTable, serializeTable } from "./tables";
+import { newTable, parseTable, serializeTable, trimTableSource } from "./tables";
 import { removeEmbed, findEmbeds, jiraLinkInLine } from "./embeds";
 import { continueList, indentLines, toggleLinePrefix, toggleWrap, type TextEdit } from "./editing";
 import { render as renderMarkdown } from "./markdown";
@@ -66,7 +66,7 @@ const markBehind = (state: EditorState, pos: number): boolean => state.selection
 /** A rendered block (table, code) replaces its source only while the cursor is elsewhere. */
 function renderedBlock(state: EditorState, name: string, from: number, to: number, parent: string | undefined): boolean {
   // A table is always the editable grid (never its Markdown) while it is a table we can read; code blocks open when the cursor is in them.
-  if (name === "Table" && parent === "Document" && parseTable(state.sliceDoc(from, to))) return true;
+  if (name === "Table" && parent === "Document" && parseTable(trimTableSource(state.sliceDoc(from, to)))) return true;
   return (name === "Table" || name === "FencedCode") && parent === "Document" && !touches(state, from, to);
 }
 
@@ -209,12 +209,15 @@ function blockDecorations(state: EditorState): DecorationSet {
   syntaxTree(state).iterate({ enter: (n) => {
     const parent = n.node.parent?.name;
     if (!renderedBlock(state, n.name, n.from, n.to, parent)) return;
-    const source = state.sliceDoc(n.from, n.to);
+    const grid0 = n.name === "Table" && parseTable(trimTableSource(state.sliceDoc(n.from, n.to))) !== null;
+    // The grid covers the table's own lines; text typed right under it is not a row (see trimTableSource).
+    const end = grid0 ? n.from + trimTableSource(state.sliceDoc(n.from, n.to)).length : n.to;
+    const source = state.sliceDoc(n.from, end);
     const lang = n.name === "FencedCode" ? (/^\s*(?:```+|~~~+)\s*([\w+#-]*)/.exec(source)?.[1] ?? "") : "";
-    const grid = n.name === "Table" && parseTable(source) !== null;
-    out.push(Decoration.replace({ widget: grid ? new TableWidget(source, !state.readOnly) : new BlockWidget(source, n.name === "Table" ? "table" : "code", lang), block: true }).range(n.from, n.to));
+    const grid = grid0;
+    out.push(Decoration.replace({ widget: grid ? new TableWidget(source, !state.readOnly) : new BlockWidget(source, n.name === "Table" ? "table" : "code", lang), block: true }).range(n.from, end));
     if (grid && !state.readOnly) {
-      if (n.to >= state.doc.length) out.push(Decoration.widget({ widget: new EdgeWidget(true), side: 1, block: true }).range(state.doc.length));
+      if (end >= state.doc.length) out.push(Decoration.widget({ widget: new EdgeWidget(true), side: 1, block: true }).range(state.doc.length));
       if (n.from === 0) out.push(Decoration.widget({ widget: new EdgeWidget(false), side: -1, block: true }).range(0));
     }
     return false;
@@ -248,9 +251,15 @@ function livePreview(hooks: EditorHooks): Extension {
       const line = (pos: number, cls: string, attrs?: Record<string, string>) => out.push(Decoration.line({ class: cls, attributes: attrs }).range(lineOf(pos).from));
 
       for (const { from, to } of view.visibleRanges) {
+        let tableEnd: number | null = null;
         syntaxTree(state).iterate({ from, to, enter: (n) => {
           const name = n.name, parent = n.node.parent?.name;
-          if (renderedBlock(state, name, n.from, n.to, parent)) return false; // drawn as a widget
+          if (renderedBlock(state, name, n.from, n.to, parent)) {
+            // Drawn as a widget. Text typed right under a table belongs to the table node for Markdown, but is a normal line here: style it.
+            if (name === "Table") { tableEnd = n.from + trimTableSource(state.sliceDoc(n.from, n.to)).length; return tableEnd < n.to; }
+            return false;
+          }
+          if (tableEnd !== null && n.from < tableEnd) return false; // inside the grid
           const heading = /^ATXHeading([1-6])$/.exec(name);
           if (heading) line(n.from, "cm-h cm-h" + heading[1]);
           else if (name === "HeaderMark") {

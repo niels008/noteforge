@@ -6,7 +6,7 @@ import { syntaxTree } from "@codemirror/language";
 import { type EditorView, WidgetType } from "@codemirror/view";
 import { popMenu } from "./popmenu";
 import { icon } from "./icons";
-import { type Align, columns, deleteColumn, deleteRow, duplicateRow, insertColumn, insertRow, moveColumn, moveRow, parseTable, serializeTable, setAlign, setWidths, type TableModel } from "./tables";
+import { type Align, columns, deleteColumn, deleteRow, duplicateRow, insertColumn, insertRow, moveColumn, moveRow, parseTable, serializeTable, setAlign, setWidths, trimTableSource, type TableModel } from "./tables";
 
 /** Where to put the caret in the next table that gets drawn (after adding a row, a column or a new table). */
 let pending: { row: number; col: number } | null = null;
@@ -109,7 +109,7 @@ export class TableWidget extends WidgetType {
     /** The part of the text this table occupies. */
     const range = (): { from: number; to: number } | null => {
       const at = view.posAtDOM(wrap);
-      for (let n: ReturnType<ReturnType<typeof syntaxTree>["resolve"]> | null = syntaxTree(view.state).resolve(at, 1); n; n = n.parent) if (n.name === "Table") return { from: n.from, to: n.to };
+      for (let n: ReturnType<ReturnType<typeof syntaxTree>["resolve"]> | null = syntaxTree(view.state).resolve(at, 1); n; n = n.parent) if (n.name === "Table") return { from: n.from, to: n.from + trimTableSource(view.state.sliceDoc(n.from, n.to)).length };
       return null;
     };
     const commit = (m: TableModel, focus?: { row: number; col: number }, type = false): void => {
@@ -133,7 +133,14 @@ export class TableWidget extends WidgetType {
     const leave = (after: boolean): void => {
       const r = range();
       if (!r) return;
-      const pos = after ? Math.min(view.state.doc.length, r.to + 1) : Math.max(0, r.from - 1);
+      const tail = view.state.sliceDoc(r.to, Math.min(view.state.doc.length, r.to + 2));
+      // Below the table: the line after its blank separator; at the end of the note make that blank line and a line to write on.
+      if (after && (tail === "" || tail === "\n")) {
+        view.dispatch({ changes: { from: r.to, insert: tail === "" ? "\n\n" : "\n" }, selection: { anchor: r.to + 2 }, userEvent: "input", scrollIntoView: true });
+        view.focus();
+        return;
+      }
+      const pos = after ? Math.min(view.state.doc.length, r.to + (tail === "\n\n" ? 2 : 1)) : Math.max(0, r.from - 1);
       view.dispatch({ selection: { anchor: pos }, scrollIntoView: true });
       view.focus();
     };
