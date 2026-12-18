@@ -3,6 +3,8 @@
 import { createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { AskBar } from "./components/ask-bar";
+import { TranscriptView } from "./components/transcript-view";
+import { hasTranscript } from "./transcript";
 import { flyToTrash } from "./motion";
 import type { BookView, JiraCard, LinkRef, TagView, TaskView } from "./api";
 import { createEditor, FORMAT_TOOLS, type EditorHooks, type NoteEditor } from "./editor";
@@ -36,6 +38,9 @@ interface EditorParts {
   root: HTMLDivElement;
   title: HTMLInputElement;
   editor: NoteEditor;
+  host: HTMLDivElement;
+  transDock: HTMLDivElement;
+  transBtn: HTMLButtonElement;
   bookSel: HTMLSelectElement;
   tagsBox: HTMLDivElement;
   pin: HTMLButtonElement;
@@ -78,6 +83,8 @@ function build(): EditorParts {
     ...FORMAT_TOOLS.map((t) => h("button", { type: "button", class: "icon-btn", title: t.label, "aria-label": t.label,
       onmousedown: (e) => e.preventDefault(), onclick: () => editor.format(t.kind) }, icon(t.icon))));
   const askDock = h("div", { class: "ask-dock" });
+  const transDock = h("div", { class: "transcript-dock", hidden: true });
+  const transBtn = h("button", { type: "button", class: "pill-btn", hidden: true, "aria-pressed": "false", onclick: () => { showTranscript = !showTranscript; paintTranscript(); } }, "Transcript");
   const bookSel = h("select", { class: "pill-select", "aria-label": "Folder", onchange: async () => {
     await flush();
     if (ed.id === null) return;
@@ -106,13 +113,15 @@ function build(): EditorParts {
       e.preventDefault();
       void addImages(files, null);
     } },
-    h("div", { class: "detail-top wrap" }, bookSel, h("span", { class: "spacer" }), mkTasks, pin, expand, trash, close),
-    trashBar, title, tagsBox, toolbar, host, backlinks, linkedTasks, h("div", { class: "note-foot" }, statsEl), askDock);
-  ed.built = { root, title, editor, bookSel, tagsBox, pin, trash, trashBar, purge, statsEl, expand, backlinks, linkedTasks, toolbar };
+    h("div", { class: "detail-top wrap" }, bookSel, h("span", { class: "spacer" }), transBtn, mkTasks, pin, expand, trash, close),
+    trashBar, title, tagsBox, toolbar, host, transDock, backlinks, linkedTasks, h("div", { class: "note-foot" }, statsEl), askDock);
+  ed.built = { root, title, editor, bookSel, tagsBox, pin, trash, trashBar, purge, statsEl, expand, backlinks, linkedTasks, toolbar, host, transDock, transBtn };
   return ed.built;
 }
 
 let askRoot: Root | null = null;
+let transRoot: Root | null = null;
+let showTranscript = false;
 const parts = (): EditorParts => ed.built || build();
 
 function stats(): void {
@@ -339,7 +348,27 @@ export async function loadNote(id: string): Promise<void> {
   renderTags();
   paintPin();
   stats();
+  showTranscript = false;
+  paintTranscript();
   if (untitled && !n.trashed) requestAnimationFrame(() => p.title.focus());
+}
+
+/** A meeting note gets a Notes / Transcript toggle: the transcript shows as chat bubbles instead of the editor. */
+function paintTranscript() {
+  const p = parts();
+  const body = p.editor.text();
+  const has = hasTranscript(body);
+  if (!has) showTranscript = false;
+  p.transBtn.hidden = !has;
+  p.transBtn.textContent = showTranscript ? "Notes" : "Transcript";
+  p.transBtn.setAttribute("aria-pressed", String(showTranscript));
+  p.host.hidden = showTranscript;
+  p.toolbar.hidden = showTranscript || ed.trashed;
+  p.transDock.hidden = !showTranscript;
+  if (showTranscript) {
+    transRoot ??= createRoot(p.transDock);
+    transRoot.render(createElement(TranscriptView, { body, onCopied: () => toast("Transcript copied") }));
+  }
 }
 
 export function noteDetail(id: string): HTMLDivElement[] {
