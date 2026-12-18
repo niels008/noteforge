@@ -238,6 +238,15 @@ fn token_request(form: &[(&str, &str)]) -> Result<TokenReply, String> {
     Ok(r)
 }
 
+/// What Google's sign-in error codes mean, in plain words (work accounts hit these most).
+fn sign_in_error(code: &str) -> String {
+    match code {
+        "access_denied" => "access was not allowed. With a work account, your Google Workspace administrator may have to approve this app (or you must be a test user of it)".into(),
+        "admin_policy_enforced" | "org_internal" => "your Google Workspace administrator does not allow this app. Ask them to allow your OAuth client, or create it inside your company's Google Cloud project".into(),
+        other => format!("Google returned: {}", other.chars().take(60).collect::<String>()),
+    }
+}
+
 fn parse_events(json: &str) -> Result<(Vec<GEvent>, Option<String>, Option<String>), String> {
     let v: serde_json::Value = serde_json::from_str(json).map_err(|_| "Google sent an unexpected reply".to_string())?;
     if let Some(e) = v.get("error") {
@@ -247,6 +256,10 @@ fn parse_events(json: &str) -> Result<(Vec<GEvent>, Option<String>, Option<Strin
     let mut out = Vec::new();
     for it in v.get("items").and_then(|i| i.as_array()).into_iter().flatten() {
         if it.get("status").and_then(|s| s.as_str()) == Some("cancelled") {
+            continue;
+        }
+        // Workspace "working location" entries (Home, Office) are not meetings
+        if it.get("eventType").and_then(|s| s.as_str()) == Some("workingLocation") {
             continue;
         }
         // an event you declined is not on your calendar
@@ -465,7 +478,7 @@ impl Gcal {
                 "{EVENTS_URL}?singleEvents=true&orderBy=startTime&maxResults=500&timeMin={}&timeMax={}&fields={}",
                 pct(&min),
                 pct(&max),
-                pct("summary,nextPageToken,items(id,summary,status,start,end,hangoutLink,location,conferenceData/entryPoints(uri),attendees(self,responseStatus))")
+                pct("summary,nextPageToken,items(id,summary,status,eventType,start,end,hangoutLink,location,conferenceData/entryPoints(uri),attendees(self,responseStatus))")
             );
             if let Some(p) = &page {
                 url.push_str(&format!("&pageToken={}", pct(p)));
@@ -635,7 +648,7 @@ fn wait_for_code(listener: &TcpListener, state: &str) -> Result<String, String> 
         }
         if let Some(e) = get("error") {
             reply(&mut s, false);
-            return Err(if e == "access_denied" { "you did not allow access".into() } else { format!("Google returned: {e}") });
+            return Err(sign_in_error(&e));
         }
         return match get("code") {
             Some(c) if !c.is_empty() => {
@@ -835,6 +848,10 @@ mod tests {
 
     #[test]
     fn api_errors_are_reported_not_parsed_as_events() {
+        assert!(sign_in_error("admin_policy_enforced").contains("administrator"));
+        assert!(!sign_in_error("weird code").contains("administrator"));
+        let wl = r#"{"items":[{"id":"w","summary":"Home","eventType":"workingLocation","start":{"date":"2026-12-21"},"end":{"date":"2026-12-22"}},{"id":"m","summary":"Standup","start":{"date":"2026-12-21"},"end":{"date":"2026-12-22"}}]}"#;
+        assert_eq!(parse_events(wl).unwrap().0.len(), 1);
         assert!(parse_events(r#"{"error":{"message":"Calendar API has not been used in project 1"}}"#).unwrap_err().contains("Calendar API has not been used"));
         assert!(parse_events("not json").is_err());
     }

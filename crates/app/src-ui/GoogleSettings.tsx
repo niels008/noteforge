@@ -41,6 +41,7 @@ export function GoogleCard() {
               <li>Enable the <b>Google Calendar API</b> for it.</li>
               <li>OAuth consent screen: choose <b>Internal</b> for a Workspace account, otherwise <b>External</b> and add yourself as a test user. Add only the scope <code>calendar.events.readonly</code>.</li>
               <li>Credentials → Create credentials → OAuth client ID → type <b>Desktop app</b>.</li>
+              <li>For your <b>work</b> calendar: do this in your company\u2019s Google Cloud project with the work account and pick <b>Internal</b>, then sign in with the work account when the browser opens. If your administrator blocks it, ask them to allow the client.</li>
               <li>Paste the client ID and secret above. Never share them or put them in a file.</li>
             </ol>
           </details>
