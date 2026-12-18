@@ -3,7 +3,8 @@
 
 import { useEffect, useRef } from "react";
 import type { LinkRef } from "../api";
-import { createEditor, type NoteEditor } from "../editor";
+import { createEditor, type FormatKind, type NoteEditor } from "../editor";
+import { Icon } from "./ui/icon";
 import { richTextHooks } from "../notes";
 import { cn } from "./ui/cn";
 
@@ -16,6 +17,17 @@ interface Props {
   label: string;
   className?: string;
 }
+
+const TOOLS: { kind: FormatKind; icon: string; label: string }[] = [
+  { kind: "heading", icon: "heading", label: "Heading" },
+  { kind: "bold", icon: "bold", label: "Bold (⌘B)" },
+  { kind: "italic", icon: "italic", label: "Italic (⌘I)" },
+  { kind: "code", icon: "code", label: "Code" },
+  { kind: "bullet", icon: "list", label: "Bullet list" },
+  { kind: "check", icon: "square-check-big", label: "Checklist" },
+  { kind: "up", icon: "arrow-up", label: "Move line up (⌥↑)" },
+  { kind: "down", icon: "arrow-down", label: "Move line down (⌥↓)" },
+];
 
 export function RichText({ value, onChange, onBlur, noteNames, placeholder, label, className }: Props) {
   const host = useRef<HTMLDivElement>(null);
@@ -45,6 +57,12 @@ export function RichText({ value, onChange, onBlur, noteNames, placeholder, labe
 
   return (
     <div className={cn("rich-text min-h-32 rounded-md border border-input bg-transparent px-3 py-2 focus-within:ring-2 focus-within:ring-ring/50", className)} title={placeholder}>
+      <div className="mb-1 flex flex-wrap gap-0.5 border-b border-border pb-1" role="toolbar" aria-label={`${label} formatting`}>
+        {TOOLS.map((t) => (
+          <button key={t.kind} type="button" title={t.label} aria-label={t.label} className="inline-flex size-7 items-center justify-center rounded-md border-0 bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground"
+            onMouseDown={(e) => e.preventDefault()} onClick={() => editor.current?.format(t.kind)}><Icon name={t.icon} className="size-4" /></button>
+        ))}
+      </div>
       <div ref={host} className="note-panes" />
     </div>
   );

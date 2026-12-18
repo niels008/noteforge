@@ -66,3 +66,21 @@ export function wordCount(text: string): number {
   const m = text.match(/\S+/g);
   return m ? m.length : 0;
 }
+
+const MARK = /^(\s*)(#{1,6}\s+|[-*]\s+\[[ xX]\]\s+|[-*]\s+|\d+\.\s+)?/;
+
+/** Turns every line touched by the selection into a heading / bullet / checkbox line (`prefix`), or back into plain text when they all already are. */
+export function toggleLinePrefix(value: string, start: number, end: number, prefix: string): TextEdit {
+  const from = value.lastIndexOf("\n", start - 1) + 1;
+  const nl = value.indexOf("\n", end);
+  const to = nl === -1 ? value.length : nl;
+  const lines = value.slice(from, to).split("\n");
+  const all = lines.every((l) => !l.trim() || (MARK.exec(l)?.[2] ?? "") === prefix);
+  const out = lines.map((l) => {
+    const m = MARK.exec(l) as RegExpExecArray;
+    if (!l.trim() && lines.length > 1) return l;
+    return m[1] + (all ? "" : prefix) + l.slice(m[0].length);
+  });
+  const text = out.join("\n");
+  return { value: value.slice(0, from) + text + value.slice(to), start: from, end: from + text.length };
+}

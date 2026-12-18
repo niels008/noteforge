@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { continueList, indentLines, toggleWrap, wordCount } from "./editing";
+import { continueList, indentLines, toggleLinePrefix, toggleWrap, wordCount } from "./editing";
 
 describe("continueList", () => {
   it("starts the next bullet", () => {
@@ -49,4 +49,16 @@ describe("indentLines", () => {
 it("counts words", () => {
   expect(wordCount("  one two\nthree ")).toBe(3);
   expect(wordCount("")).toBe(0);
+});
+
+describe("toggleLinePrefix", () => {
+  it("makes the touched lines bullets and back", () => {
+    const a = toggleLinePrefix("one\ntwo\nthree", 0, 7, "- ");
+    expect(a.value).toBe("- one\n- two\nthree");
+    expect(toggleLinePrefix(a.value, a.start, a.end, "- ").value).toBe("one\ntwo\nthree");
+  });
+  it("replaces another marker and keeps indentation", () => {
+    expect(toggleLinePrefix("  1. item", 4, 4, "- [ ] ").value).toBe("  - [ ] item");
+    expect(toggleLinePrefix("# Title", 0, 0, "## ").value).toBe("## Title");
+  });
 });

@@ -4,14 +4,14 @@
 // links are interactive. Nothing here changes the stored text except what you type or click.
 
 import { autocompletion, type Completion, type CompletionContext } from "@codemirror/autocomplete";
-import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, moveLineDown, moveLineUp } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { indentUnit, syntaxTree } from "@codemirror/language";
 import { EditorState, StateField, type Extension, type Range } from "@codemirror/state";
 import { Decoration, type DecorationSet, drawSelection, dropCursor, EditorView, keymap, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
 import type { LinkRef } from "./api";
 import { removeEmbed, findEmbeds } from "./embeds";
-import { continueList, indentLines, toggleWrap, type TextEdit } from "./editing";
+import { continueList, indentLines, toggleLinePrefix, toggleWrap, type TextEdit } from "./editing";
 import { render as renderMarkdown } from "./markdown";
 
 /** What the editor needs from the note page around it. */
@@ -34,7 +34,11 @@ export interface NoteEditor {
   load(text: string, readOnly: boolean): void;
   insert(text: string, at: number | null): void;
   focus(): void;
+  /** A toolbar action on the selection: inline marks, a heading / list / checkbox on the touched lines, or moving those lines. */
+  format(kind: FormatKind): void;
 }
+
+export type FormatKind = "bold" | "italic" | "code" | "heading" | "bullet" | "check" | "up" | "down";
 
 // ---- helpers -----------------------------------------------------------------------------------
 
@@ -278,10 +282,40 @@ function applyEdit(view: EditorView, r: TextEdit | null): boolean {
 
 const imageFiles = (data: DataTransfer | null | undefined): File[] => [...(data?.files ?? [])].filter((f) => /^image\/(png|jpeg|gif|webp)$/.test(f.type));
 
+// The "/" menu (as in Notion): type / and pick a block. `text` replaces the "/word"; the caret goes `caret` characters in from its start.
+const BLOCKS: { label: string; detail: string; text: string; caret?: number }[] = [
+  { label: "Heading 1", detail: "#", text: "# " },
+  { label: "Heading 2", detail: "##", text: "## " },
+  { label: "Heading 3", detail: "###", text: "### " },
+  { label: "Bulleted list", detail: "-", text: "- " },
+  { label: "Numbered list", detail: "1.", text: "1. " },
+  { label: "To-do list", detail: "[ ]", text: "- [ ] " },
+  { label: "Quote", detail: ">", text: "> " },
+  { label: "Code block", detail: "```", text: "```\n\n```", caret: 4 },
+  { label: "Table", detail: "|", text: "| Column | Column |\n| --- | --- |\n|  |  |", caret: 2 },
+  { label: "Divider", detail: "---", text: "---\n" },
+];
+
+function slashMenu(ctx: CompletionContext) {
+  const m = ctx.matchBefore(/\/[A-Za-z0-9 ]*$/);
+  if (!m) return null;
+  const before = m.from === 0 ? "\n" : ctx.state.sliceDoc(m.from - 1, m.from);
+  if (!/\s/.test(before)) return null; // "and/or" and URLs are not commands
+  const typed = m.text.slice(1).toLowerCase();
+  const options: Completion[] = BLOCKS.filter((b) => b.label.toLowerCase().includes(typed)).map((b) => ({
+    label: b.label,
+    detail: b.detail,
+    apply: (view: EditorView, _c: Completion, from: number, to: number) => {
+      view.dispatch({ changes: { from, to, insert: b.text }, selection: { anchor: from + (b.caret ?? b.text.length) }, userEvent: "input.complete" });
+    },
+  }));
+  return options.length ? { from: m.from, options, filter: false } : null;
+}
+
 function noteLinks(hooks: EditorHooks) {
   return autocompletion({
     icons: false,
-    override: [(ctx: CompletionContext) => {
+    override: [slashMenu, (ctx: CompletionContext) => {
       const m = ctx.matchBefore(/\[\[[^\]\n|#]*$/);
       if (!m) return null;
       const typed = m.text.slice(2).toLowerCase();
@@ -349,5 +383,16 @@ export function createEditor(parent: HTMLElement, hooks: EditorHooks): NoteEdito
       view.dispatch({ changes: { from, to, insert: text }, selection: { anchor: from + text.length }, userEvent: "input.paste" });
     },
     focus: () => view.focus(),
+    format: (kind) => {
+      const s = view.state.selection.main;
+      const doc = view.state.doc.toString();
+      view.focus();
+      if (kind === "up") moveLineUp(view);
+      else if (kind === "down") moveLineDown(view);
+      else if (kind === "bold") applyEdit(view, toggleWrap(doc, s.from, s.to, "**"));
+      else if (kind === "italic") applyEdit(view, toggleWrap(doc, s.from, s.to, "*"));
+      else if (kind === "code") applyEdit(view, toggleWrap(doc, s.from, s.to, "`"));
+      else applyEdit(view, toggleLinePrefix(doc, s.from, s.to, kind === "heading" ? "## " : kind === "bullet" ? "- " : "- [ ] "));
+    },
   };
 }
