@@ -1,4 +1,4 @@
-// The floating meeting widget: a small always-on-top window (like Granola's) that appears when a call starts.
+// The floating meeting widget: a small always-on-top window that appears when a call starts.
 // It asks "Record this meeting?", then shows the timer and a notes box while recording, and offers the saved note.
 // It runs in its own window, so it talks to the app only through the same commands the main window uses.
 

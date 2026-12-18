@@ -1,4 +1,4 @@
-// The "Ask anything" bar at the bottom of a note, like Granola's: one rounded field with a quick prompt inside it.
+// The "Ask anything" bar at the bottom of a note: one rounded field with a quick prompt inside it.
 // Asking opens a chat panel above the bar, answered only from this note by the language model on this computer
 // (nothing leaves it, the chat is not saved).
 

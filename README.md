@@ -365,7 +365,7 @@ After the first unlock Noteforge shows one screen that explains what it may ask 
 
 ## Meeting notes
 
-Record a meeting, get a transcript while you talk and a summary when you stop, saved as an ordinary note in the `Meetings` folder (so search, links, sync and the assistant server all work on it). Inspired by [Yogurt](https://github.com/FrigadeHQ/yogurt) (MIT); this is a Rust reimplementation of the idea, not its code.
+Record a meeting, get a transcript while you talk and a summary when you stop, saved as an ordinary note in the `Meetings` folder (so search, links, sync and the assistant server all work on it).
 
 - **Private by design.** Recording, transcription and summaries all run on this computer. The only network use is downloading a model once from Hugging Face, over HTTPS, to a `.part` file that is checked against a pinned SHA-256 before it gets its real name (a mismatch is deleted). Nothing is sent anywhere when you record.
 - **Engines.** Speech to text is whisper.cpp (Whisper small by default); summaries are llama.cpp with Gemma 4 E4B on computers with 16 GB or more, Gemma 4 E2B on 8 GB, Qwen3 1.7B below that. Both run as separate helper programs (`noteforge-asr`, `noteforge-llm`) next to the app, talking over stdin/stdout, so an engine crash cannot take the app down and the summary model's memory is freed when it finishes. They are built by `crates/app/scripts/helpers.mjs` before bundling; for `cargo tauri dev` run `cargo build -p noteforge-asr -p noteforge-llm` once.

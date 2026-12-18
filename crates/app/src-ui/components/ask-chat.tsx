@@ -65,7 +65,7 @@ export function AskChat({ noteId = null, examples, placeholder, onOpen, initial,
   const started = useRef(false);
   useEffect(() => { if (initial && !started.current) { started.current = true; void send(initial); } }); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The start screen, like Granola's Chat: a greeting, one large rounded field, and recipes (ready-made questions) below it.
+  // The start screen: a greeting, one large rounded field, and recipes (ready-made questions) below it.
   if (home && turns.length === 0 && !busy) {
     return (
       <div className="mx-auto mt-[6vh] flex w-full max-w-2xl flex-col gap-5">

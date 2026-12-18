@@ -1,4 +1,4 @@
-// The Transcript view of a meeting note, like Granola's: chat bubbles per speaker, minutes in the left gutter,
+// The Transcript view of a meeting note: chat bubbles per speaker, minutes in the left gutter,
 // a search box and a copy button. Read-only; it is the same text as under "## Transcript" in the note.
 
 import { useMemo, useState } from "react";
