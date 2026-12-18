@@ -136,6 +136,11 @@ Record a meeting, get a transcript while you talk and a summary when you stop, s
 - **Regenerate summary:** fix a name or delete a line in the transcript in the note, then press "Regenerate summary" on the Meetings page. Only the summary is rewritten; the transcript and your own notes are checked to be unchanged before anything is saved.
 - **The other side of calls (macOS 14.2+, off by default):** records what the computer plays through a Core Audio process tap, next to your microphone, and labels lines Me and Them. macOS asks once for "System Audio Recording". Without headphones your microphone also hears the call; those duplicate lines are removed. If the capture cannot start, only your microphone is recorded and a message says so. "Keep the audio" saves the microphone only.
 
+### Ask your notes, and tasks from notes
+
+- **Ask** (sidebar): chat with your notes. For each question Noteforge picks the notes and passages that match, and the local language model (the one that writes meeting summaries) answers from them and cites the notes as [1], [2] (click to open). The question and those passages go only to the model on this computer; the chat is not saved. The model stays loaded for 5 minutes after the last question, then frees its memory. It needs the summary model (Meetings > Models) and is unavailable while a meeting is being recorded or summarized. Answers can be wrong: check the cited notes.
+- **Tasks from a note:** the ☑ button in a note (and "Make tasks" on the Meetings page) lists the to-dos written in it (`- [ ]` items, and bullets under "Action items" / "Actiepunten"). Tick, edit, add; "Find more with AI" asks the local model to look for tasks in the text. Dates like "friday 16:00", `#tag` and `!high` are understood, items that are already tasks are marked, and each new task links back to the note.
+
 ## Google Calendar and meeting prompts
 
 Settings > Google Calendar shows your Google events in the calendar (read-only) and can offer to record meetings.

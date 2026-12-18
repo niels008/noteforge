@@ -154,6 +154,16 @@ impl MeetState {
     }
 
     /// A meeting is starting, recording or being written up.
+    /// The summary model's file and whether it is a Qwen model (which needs "/no_think"), if it is installed.
+    pub fn llm_path(&self) -> Result<(PathBuf, bool), String> {
+        let settings = self.settings.lock().unwrap().clone();
+        let m = models::find(&settings.llm).ok_or("unknown summary model")?;
+        if !models::is_installed(&self.models_dir(), m) {
+            return Err("download a summary model first (Meetings > Models)".into());
+        }
+        Ok((models::path(&self.models_dir(), m), m.id.starts_with("qwen3")))
+    }
+
     pub fn is_busy(&self) -> bool {
         *self.phase.lock().unwrap() != "idle"
     }

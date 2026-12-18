@@ -7,6 +7,7 @@ import type { MeetStatus } from "./bindings/MeetStatus";
 import type { NoteSummary } from "./bindings/NoteSummary";
 import { call, toast } from "./ui";
 import { go, openItem } from "./nav";
+import { openTaskPicker } from "./TasksFromNote";
 import { Button } from "./components/ui/button";
 import { Card } from "./components/ui/card";
 import { Icon } from "./components/ui/icon";
@@ -144,6 +145,7 @@ export function MeetingsPage() {
             {recent.map((n) => (
               <div key={n.id} className="flex items-center gap-2">
                 <button className="grow rounded px-1 py-1 text-left hover:bg-muted" onClick={() => { go({ page: "notes" }); openItem("note", n.id); }}>{n.title}</button>
+                <Button onClick={() => openTaskPicker(n.id, n.title)} title="Make tasks from the action items and the transcript">Make tasks</Button>
                 <Button disabled={busy || !summary?.installed} title={summary?.installed ? "Write the summary again from the transcript in the note" : "Download a summary model first"} onClick={() => void regenerate(n.id)}>Regenerate summary</Button>
               </div>
             ))}

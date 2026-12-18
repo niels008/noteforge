@@ -1,0 +1,475 @@
+//! Talk to your notes, and make tasks from them. Everything runs on this computer: the question and the
+//! passages of your notes that match it go to the local language model (the same one that writes meeting
+//! summaries) and nowhere else. Nothing about a chat is kept after you close it.
+
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use noteforge_meet::llm::Llm;
+use noteforge_meet::summary;
+use serde::{Deserialize, Serialize};
+use tauri::{Emitter, Manager, State};
+use ts_rs::TS;
+
+use crate::meetapp::MeetState;
+use crate::service::Notes;
+
+const IDLE_UNLOAD: Duration = Duration::from_secs(300);
+const MAX_NOTES: usize = 8;
+const MAX_CONTEXT_CHARS: usize = 30_000;
+const MAX_HISTORY_TURNS: usize = 6;
+
+// ---- finding tasks in a note --------------------------------------------------------------------------
+
+/// The to-dos written in a note: unchecked checkboxes (`- [ ] …`) anywhere, and plain bullets under an
+/// "Action items" / "Actiepunten" / "To do" heading. Checked items and duplicates are skipped.
+pub fn action_items(body: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut in_actions = false;
+    for raw in body.lines() {
+        let l = raw.trim();
+        if let Some(h) = l.strip_prefix("## ").or_else(|| l.strip_prefix("### ")) {
+            let h = h.trim().to_lowercase();
+            in_actions = ["action items", "actiepunten", "acties", "to do", "to-do", "todo", "next steps", "vervolgstappen"].iter().any(|k| h == *k);
+            continue;
+        }
+        let item = if let Some(rest) = l.strip_prefix("- [ ]").or_else(|| l.strip_prefix("* [ ]")) {
+            Some(rest)
+        } else if in_actions && !l.contains("[x]") && !l.contains("[X]") {
+            l.strip_prefix("- ").or_else(|| l.strip_prefix("* ")).or_else(|| l.strip_prefix("• "))
+        } else {
+            None
+        };
+        let Some(item) = item else { continue };
+        let item = item.trim().trim_matches('*').trim();
+        let none = ["none", "geen", "n/a", "-"];
+        if item.chars().count() < 3 || none.contains(&item.to_lowercase().as_str()) {
+            continue;
+        }
+        let item: String = item.chars().take(300).collect();
+        if !out.iter().any(|o| o.eq_ignore_ascii_case(&item)) {
+            out.push(item);
+        }
+    }
+    out
+}
+
+// ---- finding the right notes ---------------------------------------------------------------------------
+
+pub struct Doc {
+    pub id: String,
+    pub title: String,
+    pub body: String,
+    pub modified: u64,
+}
+
+#[derive(Clone, Serialize, TS)]
+#[ts(export)]
+pub struct AskSource {
+    /// The number the answer cites it by: [1], [2]…
+    pub n: u32,
+    pub id: String,
+    pub title: String,
+    #[serde(skip)]
+    #[ts(skip)]
+    pub text: String,
+}
+
+const STOP: &[&str] = &[
+    "the", "and", "for", "are", "was", "what", "which", "who", "how", "when", "where", "why", "did", "does", "with", "about", "from", "that", "this", "have", "has", "had", "you", "your", "can", "could", "would", "should", "all", "any", "tell", "show", "give", "find", "last", "next", "met", "een", "het", "de", "van", "voor", "dat", "dit", "wat", "wie", "waar", "wanneer", "waarom", "hoe", "welke", "met", "over", "zijn", "was", "waren", "heb", "heeft", "hebben", "kan", "kun", "kunnen", "moet", "mijn", "onze", "ons", "alle", "geef", "laat", "zien", "vertel", "naar", "ook", "nog", "maar", "als", "dan", "bij", "aan", "uit", "per", "wij", "we", "ik", "je", "jij", "is", "op", "in", "te", "er", "en", "of", "to", "of", "me", "my", "our", "do", "be", "it", "on", "in", "at", "is", "an", "a",
+];
+
+fn terms(question: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for w in question.split(|c: char| !c.is_alphanumeric()) {
+        let w = w.to_lowercase();
+        if w.chars().count() >= 2 && !STOP.contains(&w.as_str()) && !out.contains(&w) {
+            out.push(w);
+        }
+    }
+    out
+}
+
+fn hits(hay: &str, t: &str) -> usize {
+    hay.matches(t).count()
+}
+
+/// The notes that best match the question, each reduced to its best passages, within `budget` characters.
+pub fn retrieve(docs: &[Doc], question: &str, budget: usize) -> Vec<AskSource> {
+    let ts = terms(question);
+    let mut scored: Vec<(f64, &Doc)> = docs
+        .iter()
+        .map(|d| {
+            let (title, body) = (d.title.to_lowercase(), d.body.to_lowercase());
+            let mut s = 0.0;
+            let mut distinct = 0;
+            for t in &ts {
+                let (th, bh) = (hits(&title, t), hits(&body, t));
+                if th + bh > 0 {
+                    distinct += 1;
+                }
+                s += th as f64 * 5.0 + (bh.min(8) as f64);
+            }
+            (s + distinct as f64 * 3.0, d)
+        })
+        .collect();
+    if ts.is_empty() || scored.iter().all(|(s, _)| *s <= 0.0) {
+        // nothing to match on ("summarize my week"): the most recent notes
+        scored = docs.iter().map(|d| (d.modified as f64 / 1e15, d)).collect();
+    }
+    scored.retain(|(s, _)| *s > 0.0);
+    scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal).then(b.1.modified.cmp(&a.1.modified)));
+    scored.truncate(MAX_NOTES);
+    let per = (budget / scored.len().max(1)).clamp(1200, 6000);
+    scored
+        .into_iter()
+        .enumerate()
+        .map(|(i, (_, d))| AskSource { n: i as u32 + 1, id: d.id.clone(), title: d.title.clone(), text: passages(&d.body, &ts, per) })
+        .collect()
+}
+
+/// The parts of a note most about the question, kept in their original order, at most `max` characters.
+fn passages(body: &str, ts: &[String], max: usize) -> String {
+    if body.chars().count() <= max {
+        return body.trim().to_string();
+    }
+    // paragraphs of roughly 500 characters, cut at line ends
+    let mut paras: Vec<String> = Vec::new();
+    let mut cur = String::new();
+    for l in body.lines() {
+        if !cur.is_empty() && cur.len() + l.len() > 500 {
+            paras.push(std::mem::take(&mut cur));
+        }
+        if !l.trim().is_empty() {
+            cur.push_str(l);
+            cur.push('\n');
+        }
+    }
+    if !cur.is_empty() {
+        paras.push(cur);
+    }
+    let mut ranked: Vec<(usize, usize)> = paras
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            let low = p.to_lowercase();
+            (i, ts.iter().map(|t| if low.contains(t.as_str()) { 10 + hits(&low, t).min(5) } else { 0 }).sum::<usize>() + if i == 0 { 1 } else { 0 })
+        })
+        .collect();
+    ranked.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    let mut chosen: Vec<usize> = Vec::new();
+    let mut used = 0;
+    for (i, s) in ranked {
+        if s == 0 && !chosen.is_empty() {
+            break;
+        }
+        if used + paras[i].len() > max {
+            continue;
+        }
+        used += paras[i].len();
+        chosen.push(i);
+    }
+    chosen.sort_unstable();
+    chosen.iter().map(|&i| paras[i].trim().to_string()).collect::<Vec<_>>().join("\n…\n")
+}
+
+#[derive(Clone, Deserialize, TS)]
+#[ts(export)]
+pub struct AskTurn {
+    /// "user" or "assistant".
+    pub role: String,
+    pub text: String,
+}
+
+const SYSTEM: &str = "You are the assistant inside the user's private notes app. Answer ONLY from the numbered note excerpts you are given. Cite the notes you used like [1] or [2][3] right after the claim. If the notes do not contain the answer, say so plainly and do not guess. Answer in the language of the question. Be concise and concrete; use short bullet lists for lists of facts.";
+
+pub fn build_prompt(sources: &[AskSource], history: &[AskTurn], question: &str) -> String {
+    let mut s = String::new();
+    if sources.is_empty() {
+        s.push_str("(No notes matched this question.)\n\n");
+    } else {
+        s.push_str("Note excerpts:\n\n");
+        for x in sources {
+            s.push_str(&format!("[{}] {}\n{}\n\n", x.n, x.title, x.text));
+        }
+    }
+    let recent: Vec<&AskTurn> = history.iter().rev().take(MAX_HISTORY_TURNS).collect::<Vec<_>>().into_iter().rev().collect();
+    if !recent.is_empty() {
+        s.push_str("The conversation so far:\n");
+        for t in recent {
+            let who = if t.role == "user" { "User" } else { "Assistant" };
+            s.push_str(&format!("{who}: {}\n", t.text.chars().take(800).collect::<String>()));
+        }
+        s.push('\n');
+    }
+    s.push_str(&format!("Question: {}", question.trim()));
+    s
+}
+
+// ---- the running assistant -----------------------------------------------------------------------------
+
+#[derive(Clone, Serialize, TS)]
+#[ts(export)]
+pub struct AskStatus {
+    /// "idle", "thinking" (loading the model, searching) or "answering".
+    pub phase: String,
+    pub answer: String,
+    pub sources: Vec<AskSource>,
+    pub error: Option<String>,
+    /// Counts up with every question, so the window can tell a new answer from the last one.
+    #[ts(type = "number")]
+    pub job: u64,
+}
+
+#[derive(Default)]
+struct Job {
+    phase: &'static str,
+    answer: String,
+    sources: Vec<AskSource>,
+    error: Option<String>,
+    n: u64,
+}
+
+pub struct AskState {
+    llm: Mutex<Option<(Llm, Instant)>>,
+    job: Mutex<Job>,
+}
+
+impl AskState {
+    pub fn new() -> AskState {
+        AskState { llm: Mutex::new(None), job: Mutex::new(Job { phase: "idle", ..Job::default() }) }
+    }
+
+    fn status(&self) -> AskStatus {
+        let j = self.job.lock().unwrap();
+        AskStatus { phase: j.phase.to_string(), answer: j.answer.clone(), sources: j.sources.clone(), error: j.error.clone(), job: j.n }
+    }
+
+    /// Runs `f` with the model (started on first use, kept loaded for a few minutes so follow-up questions are quick).
+    fn with_llm<T>(&self, meet: &MeetState, f: impl FnOnce(&mut Llm) -> Result<T, String>) -> Result<T, String> {
+        if meet.is_busy() {
+            return Err("wait until the current meeting or summary is finished".into());
+        }
+        let (path, _) = meet.llm_path()?;
+        let mut guard = self.llm.lock().unwrap();
+        if guard.is_none() {
+            *guard = Some((Llm::start(&path)?, Instant::now()));
+        }
+        let (llm, used) = guard.as_mut().unwrap();
+        let r = f(llm);
+        *used = Instant::now();
+        if r.is_err() {
+            *guard = None; // a failed run may have left the helper in a bad state: start fresh next time
+        }
+        r
+    }
+
+    /// Frees the model's memory when nobody has asked anything for a while.
+    pub fn unload_if_idle(&self) {
+        if let Ok(mut g) = self.llm.try_lock() {
+            if g.as_ref().is_some_and(|(_, t)| t.elapsed() > IDLE_UNLOAD) {
+                *g = None;
+            }
+        }
+    }
+}
+
+pub fn spawn_watcher(app: tauri::AppHandle) {
+    std::thread::spawn(move || loop {
+        std::thread::sleep(Duration::from_secs(30));
+        if let Some(a) = app.try_state::<Arc<AskState>>() {
+            a.unload_if_idle();
+        }
+    });
+}
+
+fn docs_of(app: &tauri::AppHandle) -> Result<Vec<Doc>, String> {
+    let notes = app.state::<Arc<Mutex<Notes>>>();
+    let g = notes.lock().map_err(|_| "internal state is unavailable".to_string())?;
+    Ok(g.search_docs().into_iter().map(|(id, title, body, modified)| Doc { id, title, body, modified }).collect())
+}
+
+pub type AskShared<'a> = State<'a, Arc<AskState>>;
+
+#[tauri::command]
+pub fn ask_status(a: AskShared) -> AskStatus {
+    a.status()
+}
+
+/// Starts answering a question from your notes. The answer is written as it comes: read it with `ask_status`.
+#[tauri::command]
+pub fn ask_start(app: tauri::AppHandle, a: AskShared, question: String, history: Vec<AskTurn>) -> Result<(), String> {
+    let question = question.trim().to_string();
+    if question.is_empty() || question.chars().count() > 2000 {
+        return Err("write a question of up to 2000 characters".into());
+    }
+    {
+        let mut j = a.job.lock().unwrap();
+        if j.phase != "idle" {
+            return Err("still answering the last question".into());
+        }
+        *j = Job { phase: "thinking", n: j.n + 1, ..Job::default() };
+    }
+    let (app2, a2) = (app.clone(), a.inner().clone());
+    tauri::async_runtime::spawn_blocking(move || {
+        let result = (|| -> Result<(), String> {
+            let docs = docs_of(&app2)?;
+            let meet = app2.state::<MeetState>();
+            let a3 = a2.clone();
+            let q = question.clone();
+            let h = history.clone();
+            let qwen = meet_is_qwen(&app2);
+            a2.with_llm(&meet, move |llm| {
+                let budget = (llm.n_ctx as usize).saturating_sub(3500).max(2000) * 3;
+                let sources = retrieve(&docs, &q, budget.min(MAX_CONTEXT_CHARS));
+                {
+                    let mut j = a3.job.lock().unwrap();
+                    j.sources = sources.clone();
+                    j.phase = "answering";
+                }
+                let user = build_prompt(&sources, &h, &q);
+                let no_think = if qwen { "\n/no_think" } else { "" };
+                let mut raw = String::new();
+                let mut shown = 0usize;
+                llm.complete(SYSTEM, &format!("{user}{no_think}"), 900, &mut |t| {
+                    raw.push_str(t);
+                    let clean = summary::strip_think(&raw);
+                    if (clean.len() > shown && !raw.contains("<think>")) || raw.contains("</think>") {
+                        a3.job.lock().unwrap().answer = clean.clone();
+                        shown = clean.len();
+                    }
+                })
+                .map(|_| ())
+            })
+        })();
+        let mut j = a2.job.lock().unwrap();
+        j.phase = "idle";
+        if let Err(e) = result {
+            j.error = Some(e);
+        }
+    });
+    Ok(())
+}
+
+fn meet_is_qwen(app: &tauri::AppHandle) -> bool {
+    app.state::<MeetState>().llm_path().map(|(_, q)| q).unwrap_or(false)
+}
+
+/// The to-dos written in a note (see `action_items`).
+#[tauri::command]
+pub fn note_tasks(app: tauri::AppHandle, id: String) -> Result<Vec<String>, String> {
+    let notes = app.state::<Arc<Mutex<Notes>>>();
+    let body = notes.lock().map_err(|_| "internal state is unavailable".to_string())?.get(&id)?.body;
+    Ok(action_items(&body))
+}
+
+/// Asks the local model to find the tasks in a note (a transcript, say) that nobody wrote down as a to-do.
+#[tauri::command]
+pub async fn note_tasks_ai(app: tauri::AppHandle, a: AskShared<'_>, id: String) -> Result<Vec<String>, String> {
+    let a2 = a.inner().clone();
+    let app2 = app.clone();
+    let _ = app.emit("ask-busy", ());
+    tauri::async_runtime::spawn_blocking(move || -> Result<Vec<String>, String> {
+        let notes = app2.state::<Arc<Mutex<Notes>>>();
+        let body = notes.lock().map_err(|_| "internal state is unavailable".to_string())?.get(&id)?.body;
+        let meet = app2.state::<MeetState>();
+        a2.with_llm(&meet, |llm| {
+            let budget = (llm.n_ctx as usize).saturating_sub(3500).max(2000) * 3;
+            let text: String = body.chars().take(budget.min(MAX_CONTEXT_CHARS)).collect();
+            let sys = "You find tasks in meeting notes and transcripts. Output ONLY a list, one task per line, each line starting with \"- [ ] \". A task is something a person must still do after the meeting; do not list topics that were only discussed, things already done, or general remarks. Include the owner and the deadline in brackets when the text says them, like \"- [ ] Send the offer (Anna, Friday)\". Write each task in the language of the notes. If there are no tasks, output nothing.";
+            let r = llm.complete(sys, &format!("{text}\n\nList the tasks."), 700, &mut |_| {})?;
+            Ok(action_items(&summary::strip_think(&r)))
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn action_items_come_from_checkboxes_and_the_action_section_but_not_from_done_items() {
+        let body = "## Summary\n- not a task\n\n## Action items\n- [ ] Send the offer (Anna, Friday)\n- Call the bank\n- [x] Done thing\n\n## Notes\n- [ ] Book a room\n- [ ] send the offer (anna, friday)\n\n## Actiepunten\n- Geen\n* **Plan de release**\n";
+        assert_eq!(action_items(body), ["Send the offer (Anna, Friday)", "Call the bank", "Book a room", "Plan de release"]);
+        assert!(action_items("just text, no tasks").is_empty());
+    }
+
+    fn doc(id: &str, title: &str, body: &str, modified: u64) -> Doc {
+        Doc { id: id.into(), title: title.into(), body: body.into(), modified }
+    }
+
+    #[test]
+    fn the_notes_about_the_question_are_found_and_numbered() {
+        let docs = vec![
+            doc("a", "Grocery list", "milk, eggs, bread", 3),
+            doc("b", "Payroll migration kickoff", "We decided to go live on 1 April. Testing is 90% done.", 2),
+            doc("c", "Holiday", "Beach and sun", 1),
+        ];
+        let s = retrieve(&docs, "When do we go live with the payroll migration?", 10_000);
+        assert_eq!(s[0].id, "b");
+        assert_eq!(s[0].n, 1);
+        assert!(s[0].text.contains("1 April"));
+        assert!(s.iter().all(|x| x.id != "a"), "unrelated notes are not sent to the model");
+    }
+
+    #[test]
+    fn a_question_without_matching_words_uses_the_most_recent_notes() {
+        let docs = vec![doc("old", "Old", "x", 1), doc("new", "New", "y", 9)];
+        let s = retrieve(&docs, "summarize my week", 10_000);
+        assert_eq!(s[0].id, "new");
+    }
+
+    #[test]
+    fn long_notes_are_reduced_to_the_passages_about_the_question() {
+        let mut body = String::new();
+        for i in 0..200 {
+            body.push_str(&format!("Filler line number {i} about nothing in particular at all.\n"));
+        }
+        body.push_str("The budget for the Nmbrs integration is 40k euro.\n");
+        for i in 0..200 {
+            body.push_str(&format!("More filler {i} without any relevant content here.\n"));
+        }
+        let docs = vec![doc("big", "Long meeting", &body, 1)];
+        let s = retrieve(&docs, "what is the budget for the nmbrs integration", 3000);
+        assert!(s[0].text.contains("40k euro"));
+        assert!(s[0].text.len() <= 6100);
+    }
+
+    #[test]
+    fn the_prompt_has_numbered_sources_recent_history_and_the_question() {
+        let src = vec![AskSource { n: 1, id: "b".into(), title: "Kickoff".into(), text: "Go live 1 April".into() }];
+        let hist: Vec<AskTurn> = (0..10).map(|i| AskTurn { role: if i % 2 == 0 { "user".into() } else { "assistant".into() }, text: format!("turn {i}") }).collect();
+        let p = build_prompt(&src, &hist, " When? ");
+        assert!(p.contains("[1] Kickoff\nGo live 1 April"));
+        assert!(p.contains("turn 9") && !p.contains("turn 3"));
+        assert!(p.ends_with("Question: When?"));
+        assert!(build_prompt(&[], &[], "x").contains("No notes matched"));
+    }
+
+    /// Real model, real helper: `NOTEFORGE_HELPER_DIR=target/release NF_LLM=/path/model.gguf cargo test -p noteforge-app -- --ignored ask_real`
+    #[test]
+    #[ignore]
+    fn ask_real_model_answers_from_the_notes_and_finds_tasks() {
+        let Ok(model) = std::env::var("NF_LLM") else { return };
+        let mut llm = Llm::start(std::path::Path::new(&model)).expect("model starts");
+        let docs = vec![
+            doc("n1", "Payroll migration kickoff", "## Summary\nWe decided to go live on 1 April if the two blocking bugs are fixed.\n\n## Action items\n- [ ] Fix the rounding bug (Anna, 12 March)\n- [ ] Book the test environment (Bram)\n", 5),
+            doc("n2", "Groceries", "milk, eggs, bread", 4),
+            doc("n3", "Offsite planning", "Venue: the old harbour. Budget 4000 euro. Date: 20 June.", 3),
+        ];
+        let q = "Wanneer gaan we live met de payroll migratie?";
+        let src = retrieve(&docs, q, 20_000);
+        assert_eq!(src[0].id, "n1");
+        let ans = llm.complete(SYSTEM, &build_prompt(&src, &[], q), 300, &mut |_| {}).unwrap();
+        let ans = summary::strip_think(&ans);
+        println!("ANSWER: {ans}");
+        assert!(ans.to_lowercase().contains("april"), "{ans}");
+        assert!(ans.contains("[1]"), "cites the note: {ans}");
+        let tasks = llm.complete("You find tasks. Output ONLY lines starting with \"- [ ] \".", "Anna sends the offer on Friday. Bram will book the room. We talked about the weather.\n\nList the tasks.", 200, &mut |_| {}).unwrap();
+        let found = action_items(&summary::strip_think(&tasks));
+        println!("TASKS: {found:?}");
+        assert!(found.len() >= 2);
+    }
+}

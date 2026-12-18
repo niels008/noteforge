@@ -6,6 +6,8 @@
 // Tauri turns Rust's snake_case argument names into camelCase on the JavaScript side (allow_write -> allowWrite).
 
 import type { BookView } from "./bindings/BookView";
+import type { AskStatus } from "./bindings/AskStatus";
+import type { AskTurn } from "./bindings/AskTurn";
 import type { EventInput } from "./bindings/EventInput";
 import type { EventView } from "./bindings/EventView";
 import type { Filter } from "./bindings/Filter";
@@ -111,6 +113,10 @@ export interface Commands {
   meet_prompt: Cmd<{}, MeetPrompt | null>;
   meet_prompt_dismiss: Cmd<{}, void>;
   open_external: Cmd<{ url: string }, void>;
+  ask_start: Cmd<{ question: string; history: AskTurn[] }, void>;
+  ask_status: Cmd<{}, AskStatus>;
+  note_tasks: Cmd<{ id: string }, string[]>;
+  note_tasks_ai: Cmd<{ id: string }, string[]>;
   jira_status: Cmd<{}, JiraStatus>;
   jira_connect: Cmd<{ site: string; email: string; token: string }, JiraStatus>;
   jira_disconnect: Cmd<{}, JiraStatus>;

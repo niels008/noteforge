@@ -8,6 +8,7 @@ import { render as renderMarkdown } from "./markdown";
 import { closeItem, go, openItem, renameItem } from "./nav";
 import { S, reload } from "./store";
 import { ask, call, h, toast } from "./ui";
+import { openTaskPicker } from "./TasksFromNote";
 
 // ---- the table ----------------------------------------------------------------------------------
 
@@ -77,6 +78,7 @@ function build(): EditorParts {
   } });
   const tagsBox = h("div", { class: "chips-edit" });
   const pin = h("button", { class: "icon-btn", title: "Pin as favorite", "aria-label": "Pin as favorite", "aria-pressed": "false", onclick: async () => { ed.pinned = !ed.pinned; ed.dirty = true; await flush(); paintPin(); } });
+  const mkTasks = h("button", { class: "icon-btn", title: "Make tasks from this note", "aria-label": "Make tasks from this note", onclick: async () => { if (ed.id === null) return; await flush(); openTaskPicker(ed.id, title.value.trim() || "Untitled"); } }, "☑");
   const expand = h("button", { class: "icon-btn", title: "Expand", "aria-label": "Expand", onclick: () => setWide(!ed.wide) }, "⤢");
   const trash = h("button", { class: "icon-btn", title: "Move to trash", "aria-label": "Move to trash", onclick: trashNote }, "🗑");
   const close = h("button", { class: "round-sm", title: "Close", "aria-label": "Close", onclick: () => { setWide(false); closeItem(); } }, "✕");
@@ -95,7 +97,7 @@ function build(): EditorParts {
       e.preventDefault();
       void addImages(files, null);
     } },
-    h("div", { class: "detail-top wrap" }, bookSel, h("span", { class: "spacer" }), pin, expand, trash, close),
+    h("div", { class: "detail-top wrap" }, bookSel, h("span", { class: "spacer" }), mkTasks, pin, expand, trash, close),
     trashBar, title, tagsBox, host, backlinks, linkedTasks, h("div", { class: "note-foot" }, statsEl));
   ed.built = { root, title, editor, bookSel, tagsBox, pin, trash, trashBar, purge, statsEl, expand, backlinks, linkedTasks };
   return ed.built;

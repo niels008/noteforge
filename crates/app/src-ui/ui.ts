@@ -107,6 +107,6 @@ export function tagChip(tag: { name: string; color?: string | null }, extra: Pro
 // ---- navigation icons ---------------------------------------------------------------------------
 
 // Navigation icons (Lucide). Each read makes a fresh element, so one icon can be used in several places.
-export const NAV_ICONS = { today: "sun", upcoming: "calendar-days", calendar: "calendar", notes: "file-text", tasks: "square-check-big", events: "calendar-clock", folder: "folder", tag: "tag", trash: "trash-2", star: "star", fire: "flame", graph: "network", secrets: "lock-keyhole", meetings: "mic" } as const;
+export const NAV_ICONS = { today: "sun", upcoming: "calendar-days", calendar: "calendar", notes: "file-text", tasks: "square-check-big", events: "calendar-clock", folder: "folder", tag: "tag", trash: "trash-2", star: "star", fire: "flame", graph: "network", secrets: "lock-keyhole", meetings: "mic", ask: "sparkles" } as const;
 export const ICON = {} as { readonly [K in keyof typeof NAV_ICONS]: SVGSVGElement };
 for (const [k, v] of Object.entries(NAV_ICONS)) Object.defineProperty(ICON, k, { get: () => icon(v), enumerable: true });

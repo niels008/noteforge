@@ -52,6 +52,7 @@ const JTASKS: TaskView[] = [
   { id: "j:PAY-15", title: "PAY-15 Update the release checklist", notes: "Jira · To Do\nhttps://demo.atlassian.net/browse/PAY-15", status: "todo", priority: 0, due: null, time: null, parent: null, book: null, tags: [], readonly: true },
 ];
 let promptGone = false;
+const ask = { job: 0, phase: "idle", question: "", started: 0, answer: "", sources: [] as { n: number; id: string; title: string }[] };
 const macCals = [{ id: "c1", title: "niels@work", account: "Google (work)" }, { id: "c2", title: "Birthdays", account: "iCloud" }];
 const gcal = { macOn: false, macSel: ["c1", "c2"], configured: false, ical: false, connected: false, connecting: false, prompt_event: true, prompt_mic: true };
 const gcalState = (): Result<"gcal_status"> => ({ ...gcal, synced_ms: gcal.connected ? Date.now() : 0, events: gcal.connected ? 1 : 0, error: null, mic_supported: true, mac_supported: true, mac_on: gcal.macOn, mac_access: gcal.macOn ? "granted" : "undetermined", mac_calendars: gcal.macOn ? macCals.map((c) => ({ ...c, selected: gcal.macSel.includes(c.id) })) : [] });
@@ -62,7 +63,7 @@ const sync = { enabled: false, name: "My Mac", offer: false, devices: [] as { id
 const perms = { microphone: "undetermined", onboarded: !location.search.includes("onboard"), platform: "macos" };
 
 // ---- meetings (simulated: no microphone or models in the browser) ----
-const meet = { phase: "idle", startedAt: 0, installed: new Set<string>(["whisper-small-q5_1"]), settings: { language: "auto", keep_audio: false, vocabulary: "", system_audio: false, asr: "whisper-small-q5_1", llm: "gemma-4-e4b" }, download: null as { id: string; done: number; total: number; error: string | null } | null, lines: [] as { start_ms: number; text: string; speaker: string }[] };
+const meet = { phase: "idle", startedAt: 0, installed: new Set<string>(["whisper-small-q5_1", "gemma-4-e4b"]), settings: { language: "auto", keep_audio: false, vocabulary: "", system_audio: false, asr: "whisper-small-q5_1", llm: "gemma-4-e4b" }, download: null as { id: string; done: number; total: number; error: string | null } | null, lines: [] as { start_ms: number; text: string; speaker: string }[] };
 const MEET_MODELS = [
   { id: "whisper-small-q5_1", name: "Whisper small", kind: "speech", bytes: 190_085_487, license: "MIT" },
   { id: "whisper-base-q5_1", name: "Whisper base (faster, less accurate)", kind: "speech", bytes: 59_707_625, license: "MIT" },
@@ -176,6 +177,16 @@ const handlers: Handlers = {
   meet_cancel_download: () => { meet.download = null; },
   meet_dismiss_error: () => {},
   meet_remove_model: ({ id }) => { meet.installed.delete(id); return meetState(); },
+  note_tasks: ({ id }) => { const n = notes.find((x) => x.id === id); return n ? [...n.body.matchAll(/^- \[ \] (.+)$/gm)].map((m) => m[1] ?? "") : []; },
+  note_tasks_ai: () => ["Send the offer to the customer (Anna, friday)", "Book the test environment"],
+  ask_start: ({ question }) => { ask.job++; ask.phase = "answering"; ask.question = question; ask.started = Date.now(); },
+  ask_status: () => {
+    if (ask.phase === "idle") return { phase: "idle", answer: ask.answer, sources: ask.sources, error: null, job: ask.job };
+    const full = "We decided to go live on 1 April if the two blocking bugs are fixed [1].";
+    const shown = Math.min(full.length, Math.floor((Date.now() - ask.started) / 25));
+    if (shown >= full.length) { ask.phase = "idle"; ask.answer = full; ask.sources = [{ n: 1, id: notes[0]?.id ?? "x", title: notes[0]?.title ?? "Payroll migration" }]; }
+    return { phase: ask.phase, answer: ask.phase === "idle" ? full : full.slice(0, shown), sources: ask.phase === "idle" ? ask.sources : [], error: null, job: ask.job };
+  },
   jira_status: () => jiraState(),
   jira_connect: ({ site, email }) => { jira.connected = true; jira.site = "https://" + site.replace(/^https:\/\//, ""); jira.email = email; return jiraState(); },
   jira_disconnect: () => { jira.connected = false; return jiraState(); },

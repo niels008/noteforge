@@ -477,6 +477,11 @@ impl Notes {
         out
     }
 
+    /// (id, title, body, modified) of every live note, for searching by the local assistant.
+    pub fn search_docs(&self) -> Vec<(String, String, String, u64)> {
+        self.notes_all().into_iter().filter(|n| !n.trashed).map(|n| (n.id, n.title, n.body, n.modified)).collect()
+    }
+
     /// Live notes, pinned first and then most recently edited. `filter` picks the view (the trash is
     /// its own view; everything else hides trashed notes). The query may use operators, see [`parse_query`].
     pub fn list(&self, filter: &Filter, query: Option<&str>) -> Vec<NoteSummary> {
