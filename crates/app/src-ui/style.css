@@ -665,3 +665,7 @@ button.lozenge:focus-visible { outline: 2px solid var(--ring-ui); outline-offset
 
 /* The rich text field draws its own focus ring on the wrapper; the editor text needs no second outline. */
 .rich-text .cm-content:focus-visible, :root[data-theme^="ui"] .rich-text .cm-content:focus-visible { outline: none; }
+
+/* Formatting toolbar above the note text. */
+.format-bar { display: flex; flex-wrap: wrap; gap: 2px; padding: 2px 0 6px; margin-bottom: 4px; border-bottom: 1px solid var(--border, var(--line, rgba(128,128,128,.25))); }
+.format-bar .icon-btn svg { width: 16px; height: 16px; }

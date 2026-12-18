@@ -40,6 +40,18 @@ export interface NoteEditor {
 
 export type FormatKind = "bold" | "italic" | "code" | "heading" | "bullet" | "check" | "up" | "down";
 
+/** The formatting toolbar, shared by the note panel and the task / event descriptions. */
+export const FORMAT_TOOLS: { kind: FormatKind; icon: string; label: string }[] = [
+  { kind: "heading", icon: "heading", label: "Heading" },
+  { kind: "bold", icon: "bold", label: "Bold (⌘B)" },
+  { kind: "italic", icon: "italic", label: "Italic (⌘I)" },
+  { kind: "code", icon: "code", label: "Code" },
+  { kind: "bullet", icon: "list", label: "Bullet list" },
+  { kind: "check", icon: "square-check-big", label: "Checklist" },
+  { kind: "up", icon: "arrow-up", label: "Move line up (⌥↑)" },
+  { kind: "down", icon: "arrow-down", label: "Move line down (⌥↓)" },
+];
+
 // ---- helpers -----------------------------------------------------------------------------------
 
 const touches = (state: EditorState, from: number, to: number): boolean => state.selection.ranges.some((r) => r.from <= to && r.to >= from);

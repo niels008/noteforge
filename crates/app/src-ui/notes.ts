@@ -1,7 +1,7 @@
 // Notes: the table page and the note editor, which lives in the right-hand panel and can expand.
 
 import type { BookView, LinkRef, TagView, TaskView } from "./api";
-import { createEditor, type EditorHooks, type NoteEditor } from "./editor";
+import { createEditor, FORMAT_TOOLS, type EditorHooks, type NoteEditor } from "./editor";
 import { icon } from "./icons";
 import { wordCount } from "./editing";
 import { render as renderMarkdown } from "./markdown";
@@ -42,6 +42,7 @@ interface EditorParts {
   expand: HTMLButtonElement;
   backlinks: HTMLDivElement;
   linkedTasks: HTMLDivElement;
+  toolbar: HTMLDivElement;
 }
 interface EditorState {
   built: EditorParts | null;
@@ -69,6 +70,9 @@ function build(): EditorParts {
     addImages: (files, at) => void addImages(files, at),
     hydrate: (el) => void hydrateEmbeds(el),
   });
+  const toolbar = h("div", { class: "format-bar", role: "toolbar", "aria-label": "Formatting" },
+    ...FORMAT_TOOLS.map((t) => h("button", { type: "button", class: "icon-btn", title: t.label, "aria-label": t.label,
+      onmousedown: (e) => e.preventDefault(), onclick: () => editor.format(t.kind) }, icon(t.icon))));
   const bookSel = h("select", { class: "pill-select", "aria-label": "Folder", onchange: async () => {
     await flush();
     if (ed.id === null) return;
@@ -98,8 +102,8 @@ function build(): EditorParts {
       void addImages(files, null);
     } },
     h("div", { class: "detail-top wrap" }, bookSel, h("span", { class: "spacer" }), mkTasks, pin, expand, trash, close),
-    trashBar, title, tagsBox, host, backlinks, linkedTasks, h("div", { class: "note-foot" }, statsEl));
-  ed.built = { root, title, editor, bookSel, tagsBox, pin, trash, trashBar, purge, statsEl, expand, backlinks, linkedTasks };
+    trashBar, title, tagsBox, toolbar, host, backlinks, linkedTasks, h("div", { class: "note-foot" }, statsEl));
+  ed.built = { root, title, editor, bookSel, tagsBox, pin, trash, trashBar, purge, statsEl, expand, backlinks, linkedTasks, toolbar };
   return ed.built;
 }
 
@@ -297,6 +301,7 @@ export async function loadNote(id: string): Promise<void> {
   p.title.readOnly = n.trashed;
   p.root.classList.toggle("is-trashed", n.trashed);
   p.trashBar.hidden = !n.trashed;
+  p.toolbar.hidden = n.trashed; // a trashed note is read-only
   p.pin.hidden = p.trash.hidden = n.trashed;
   disarmPurge();
   renderBookSelect();
