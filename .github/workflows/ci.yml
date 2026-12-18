@@ -39,6 +39,11 @@ jobs:
       # Tauri embeds dist/ at compile time, so the front end must be built before cargo compiles the app.
       - run: npm run build
         working-directory: crates/app
+      # The app's build script checks that the bundled helper programs exist (they are built for real by the build job).
+      # The tests never start them, so empty placeholders are enough here.
+      - name: Placeholder helper programs
+        run: node -e "const fs=require('fs');const e=process.platform==='win32'?'.exe':'';fs.mkdirSync('helpers',{recursive:true});for(const n of ['noteforge-asr','noteforge-llm'])fs.writeFileSync('helpers/'+n+e,'')"
+        working-directory: crates/app
       - run: cargo test --workspace --locked
 
   build:
