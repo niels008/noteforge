@@ -128,6 +128,16 @@ function build(): EditorParts {
 let askRoot: Root | null = null;
 let transRoot: Root | null = null;
 let showTranscript = false;
+let focusQuote: string | null = null; // a quote to find in the transcript of the note that is about to open
+
+/** Opens a note in its Transcript view at the line that holds this quote (falls back to the plain note). */
+export function openNoteAtQuote(id: string, quote: string): void {
+  focusQuote = quote;
+  go({ page: "notes" });
+  openItem("note", id);
+  if (ed.id === id) { showTranscript = hasTranscript(parts().editor.text()); paintTranscript(); focusQuote = null; } // already open: no reload happens
+  else window.setTimeout(() => { focusQuote = null; }, 5000); // in case the note never loads
+}
 const parts = (): EditorParts => ed.built || build();
 
 function stats(): void {
@@ -354,8 +364,9 @@ export async function loadNote(id: string): Promise<void> {
   renderTags();
   paintPin();
   stats();
-  showTranscript = false;
+  showTranscript = focusQuote !== null && hasTranscript(p.editor.text());
   paintTranscript();
+  focusQuote = null; // used once
   if (untitled && !n.trashed) requestAnimationFrame(() => p.title.focus());
 }
 
@@ -377,7 +388,7 @@ function paintTranscript() {
   p.transDock.hidden = !showTranscript;
   if (showTranscript) {
     transRoot ??= createRoot(p.transDock);
-    transRoot.render(createElement(TranscriptView, { body, noteId: ed.id ?? "", onCopied: () => toast("Transcript copied") }));
+    transRoot.render(createElement(TranscriptView, { body, noteId: ed.id ?? "", highlight: focusQuote ?? undefined, onCopied: () => toast("Transcript copied") }));
   }
 }
 

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import type { PoIdea } from "./bindings/PoIdea";
 import type { PoStatus } from "./bindings/PoStatus";
 import { go, openItem } from "./nav";
+import { openNoteAtQuote } from "./notes";
 import { addLink } from "./tasklinks";
 import { createTaskFromText } from "./tasks";
 import { call, toast } from "./ui";
@@ -52,7 +53,7 @@ function Idea({ i, mask, onStatus }: { i: PoIdea; mask: boolean; onStatus: (s: P
         {i.similar_key && <span title={i.similar_title ?? ""}><Badge variant="amber">Maybe already {i.similar_key}</Badge></span>}
       </div>
       {i.why && <div>{i.why}</div>}
-      {i.quote && <blockquote className="border-l-2 border-border pl-3 text-muted-foreground">“{i.quote}”{!i.quote_found && <span className="ml-2 text-xs">(not found word for word: check the note)</span>}</blockquote>}
+      {i.quote && <blockquote className="border-l-2 border-border pl-3 text-muted-foreground">“{i.quote}”{!i.quote_found && <span className="ml-2 text-xs">(not found word for word: check the note)</span>}{i.quote_found && i.sources[0] && <button type="button" className="ml-2 cursor-pointer border-0 bg-transparent p-0 text-xs text-foreground underline" onClick={() => openNoteAtQuote(i.sources[0]!.id, i.quote)}>Show in transcript</button>}</blockquote>}
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <Select aria-label="Decision" className="h-8 w-32" value={i.status} onChange={(e) => void call("po_set_status", { title: i.title, status: e.target.value }).then(() => call("po_status")).then(onStatus)}>
           <option value="">Open</option><option value="planned">Planned</option><option value="done">Done</option><option value="rejected">Rejected</option>

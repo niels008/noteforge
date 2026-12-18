@@ -13,7 +13,7 @@ const KEY = (id: string) => `nf.speakers.${id}`;
 type Names = { me?: string; them?: string };
 const loadNames = (id: string): Names => { try { return JSON.parse(localStorage.getItem(KEY(id)) ?? "{}") as Names; } catch { return {}; } };
 
-export function TranscriptView({ body, noteId, onCopied }: { body: string; noteId: string; onCopied: () => void }) {
+export function TranscriptView({ body, noteId, highlight, onCopied }: { body: string; noteId: string; highlight?: string; onCopied: () => void }) {
   const [names, setNames] = useState<Names>(() => loadNames(noteId));
   const label = (w: "me" | "them" | null) => (w === "me" ? names.me || "You" : w === "them" ? names.them || "Others" : "Speaker");
   async function rename(w: "me" | "them") {
@@ -32,6 +32,8 @@ export function TranscriptView({ body, noteId, onCopied }: { body: string; noteI
     const text = all.map((t) => `${minuteLabel(t.start)} ${label(t.who)}: ${t.lines.join(" ")}`).join("\n");
     void navigator.clipboard.writeText(text).then(onCopied);
   };
+  const hl = highlight?.trim().toLowerCase().slice(0, 50);
+  const hit = hl ? shown.findIndex((t) => t.lines.join(" ").toLowerCase().includes(hl)) : -1;
   let lastMinute = -1;
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
@@ -48,7 +50,7 @@ export function TranscriptView({ body, noteId, onCopied }: { body: string; noteI
           const showMinute = minute !== lastMinute;
           lastMinute = minute;
           return (
-            <div key={i} className={cn("flex gap-3 py-1.5", t.who === "me" && "flex-row")}>
+            <div key={i} ref={i === hit ? (el) => el?.scrollIntoView({ block: "center" }) : undefined} className={cn("flex gap-3 rounded-lg py-1.5", i === hit && "bg-amber-200/20 ring-1 ring-amber-400/50")}>
               <span className="w-10 flex-none pt-2 text-right text-xs text-muted-foreground tabular-nums">{showMinute ? minuteLabel(t.start) : ""}</span>
               <div className="flex max-w-[80%] flex-col gap-0.5">
                 {t.who ? <button type="button" title="Rename this speaker" className="w-fit cursor-pointer border-0 bg-transparent px-1 text-xs text-muted-foreground hover:text-foreground hover:underline" onClick={() => void rename(t.who as "me" | "them")}>{label(t.who)}</button> : <span className="px-1 text-xs text-muted-foreground">Speaker</span>}
