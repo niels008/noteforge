@@ -1,4 +1,4 @@
-// Calendar page, modelled on Google Calendar: day / 3 days / week time grids over a full 24 hours and a
+// Calendar page, modelled on Google Calendar: day / 4 days / work week / week time grids over a full 24 hours and a
 // month grid. Drag on empty time to create an event, drag an event to move it, drag its bottom edge to
 // resize it. Events are tinted blocks sized by duration; timed tasks are neutral cards; untimed items sit
 // in the all-day strip.
@@ -22,7 +22,7 @@ import { Select } from "./components/ui/select";
 import { Checkbox } from "./components/ui/checkbox";
 import { Label } from "./components/ui/label";
 
-type CalView = "day" | "3days" | "week" | "month";
+type CalView = "day" | "4days" | "workweek" | "week" | "month";
 type EventBlock = { kind: "event"; e: EventView; id: string; start: number; end: number };
 type TaskBlock = { kind: "task"; t: TaskView; id: string; start: number; end: number };
 type Block = EventBlock | TaskBlock;
@@ -36,7 +36,7 @@ interface Quick { date: string; start: number | null; end: number | null; rect: 
 
 const PX = 56; // pixels per hour
 const LAST_MIN = DAY_MIN - 1; // 23:59 is the latest time an event can end
-const VIEWS: [CalView, string][] = [["day", "Day"], ["3days", "3 days"], ["week", "Week"], ["month", "Month"]];
+const VIEWS: [CalView, string][] = [["day", "Day"], ["week", "Week"], ["month", "Month"], ["4days", "4 days"], ["workweek", "Work week"]];
 const isView = (v: string | null): v is CalView => VIEWS.some(([id]) => id === v);
 const savedView = localStorage.getItem("nf.calView");
 const cal: { view: CalView; anchor: string | null } = { view: isView(savedView) ? savedView : "week", anchor: null };
@@ -51,7 +51,8 @@ const label = (e: { start: string | null; end: string | null }) => `${timeLabel(
 const visibleDays = (): string[] => {
   const a = anchorDay();
   if (cal.view === "day") return [a];
-  if (cal.view === "3days") return [0, 1, 2].map((i) => addDays(a, i));
+  if (cal.view === "4days") return [0, 1, 2, 3].map((i) => addDays(a, i));
+  if (cal.view === "workweek") return Array.from({ length: 5 }, (_, i) => addDays(startOfWeek(a), i));
   return Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(a), i));
 };
 
@@ -60,7 +61,7 @@ function step(dir: number) {
   if (cal.view === "month") {
     const d = new Date(Number(a.slice(0, 4)), Number(a.slice(5, 7)) - 1 + dir, 1);
     cal.anchor = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`;
-  } else cal.anchor = addDays(a, dir * (cal.view === "day" ? 1 : cal.view === "3days" ? 3 : 7));
+  } else cal.anchor = addDays(a, dir * (cal.view === "day" ? 1 : cal.view === "4days" ? 4 : 7));
   void reload("page");
 }
 function setView(v: CalView) { cal.view = v; localStorage.setItem("nf.calView", v); void reload("page"); }
@@ -390,10 +391,12 @@ export function CalendarPage() {
   return (
     <>
       <PageHeader title={title} sub={sub ?? undefined}>
-        <Button title="Go to today (T)" onClick={() => { cal.anchor = S.today; void reload("page"); }}>Today</Button>
-        <Button aria-label="Previous (K)" title="Previous (K)" onClick={() => step(-1)}><Icon name="chevron-left" /></Button>
-        <Button aria-label="Next (J)" title="Next (J)" onClick={() => step(1)}><Icon name="chevron-right" /></Button>
-        <Select className="w-auto" aria-label="Calendar view" value={cal.view} onChange={(e) => { if (isView(e.target.value)) setView(e.target.value); }}>
+        <Button size="sm" title="Go to today (T)" onClick={() => { cal.anchor = S.today; void reload("page"); }}>Today</Button>
+        <div className="flex">
+          <Button size="sm" className="w-8 rounded-r-none px-0" aria-label="Previous (K)" title="Previous (K)" onClick={() => step(-1)}><Icon name="chevron-left" /></Button>
+          <Button size="sm" className="-ml-px w-8 rounded-l-none px-0" aria-label="Next (J)" title="Next (J)" onClick={() => step(1)}><Icon name="chevron-right" /></Button>
+        </div>
+        <Select className="h-8 w-auto" aria-label="Calendar view" value={cal.view} onChange={(e) => { if (isView(e.target.value)) setView(e.target.value); }}>
           {VIEWS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </Select>
       </PageHeader>
@@ -407,7 +410,7 @@ export function CalendarPage() {
 export function calendarKey(e: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey">): boolean {
   if (e.ctrlKey || e.metaKey || e.altKey) return false;
   const k = e.key.toLowerCase();
-  const views: Record<string, CalView> = { d: "day", "1": "day", w: "week", "7": "week", m: "month", "3": "3days" };
+  const views: Record<string, CalView> = { d: "day", "1": "day", w: "week", "7": "week", m: "month", "4": "4days", "5": "workweek" };
   const view = views[k];
   if (view) setView(view);
   else if (k === "t") { cal.anchor = S.today; void reload("page"); }

@@ -21,7 +21,7 @@ import { PermissionRows, usePermissions } from "./PermissionRows";
 import { Card } from "./components/ui/card";
 
 const THEMES: [string, string, string][] = [["ui", "Light", "Clean and neutral, white cards"], ["ui-dark", "Dark", "The same look, in the dark"]];
-const SHORTCUTS: [string, string][] = [["⌘K / Ctrl+K", "Search or create anything"], ["⌘N / Ctrl+N", "New task"], ["⇧⌘N / Ctrl+Shift+N", "New note"], ["⌘F / Ctrl+F", "Search notes"], ["⌘S / Ctrl+S", "Save now"], ["⌘L / Ctrl+L", "Lock Noteforge"], ["⌘B / ⌘I", "Bold / italic"], ["⌘Z / ⇧⌘Z", "Undo / redo"], ["⌘[ and ⌘]", "Back and forward"], ["⌘, / Ctrl+,", "Settings"], ["D W M 3", "Calendar: day, week, month, 3 days"], ["T  J  K", "Calendar: today, next, previous"], ["C", "Calendar: new event"], ["Esc", "Close the side panel"]];
+const SHORTCUTS: [string, string][] = [["⌘K / Ctrl+K", "Search or create anything"], ["⌘N / Ctrl+N", "New task"], ["⇧⌘N / Ctrl+Shift+N", "New note"], ["⌘F / Ctrl+F", "Search notes"], ["⌘S / Ctrl+S", "Save now"], ["⌘L / Ctrl+L", "Lock Noteforge"], ["⌘B / ⌘I", "Bold / italic"], ["⌘Z / ⇧⌘Z", "Undo / redo"], ["⌘[ and ⌘]", "Back and forward"], ["⌘, / Ctrl+,", "Settings"], ["D W M 4 5", "Calendar: day, week, month, 4 days, work week"], ["T  J  K", "Calendar: today, next, previous"], ["C", "Calendar: new event"], ["Esc", "Close the side panel"]];
 
 const H = ({ children }: { children: string }) => <h3 className="settings-h">{children}</h3>;
 const errText = (e: unknown) => String(e);
