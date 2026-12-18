@@ -1,8 +1,6 @@
 // Made-up meeting notes (fictional people and a fictional product) so the Product tab can be tried without real recordings.
 // Same layout as a recorded meeting, tagged "sample" so they are easy to find and delete.
 
-import { call } from "./ui";
-
 interface Sample { title: string; summary: string; lines: string[] }
 
 const SAMPLES: Sample[] = [
@@ -42,6 +40,7 @@ export function sampleBody(s: Sample): string {
 
 /** Creates the sample notes; returns how many. */
 export async function addSampleMeetings(): Promise<number> {
+  const { call } = await import("./ui"); // loaded on use, so the pure helpers above work without a window
   for (const s of SAMPLES) {
     const n = await call("create_note", { book: null, tag: null, status: null });
     await call("update_note", { id: n.id, title: s.title, body: sampleBody(s), pinned: false });
