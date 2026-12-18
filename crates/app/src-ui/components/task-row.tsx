@@ -7,7 +7,7 @@ import { openItem } from "../nav";
 import { S, subtasksOf } from "../store";
 import { Badge, TagBadge } from "./ui/badge";
 import { Icon } from "./ui/icon";
-import { PriorityMark, StatusLozenge } from "./task-parts";
+import { PriorityPick, StatusLozenge } from "./task-parts";
 
 export interface RowOpts { showDate?: boolean; compact?: boolean }
 
@@ -32,7 +32,7 @@ export function TaskRow({ t, showDate = false, compact = false }: { t: TaskView 
         {hasMeta && (
           <div className="meta">
             <StatusLozenge t={t} />
-            <PriorityMark priority={t.priority} text />
+            <PriorityPick t={t} text />
             {showDate && t.due && <span className="muted">{shortDate(t.due)}</span>}
             {t.time && <span className={late ? "time late" : "time"}>{timeLabel(t.time)}</span>}
             {tagsOf(t.tags).slice(0, 3).map((tg) => <TagBadge key={tg.id} tag={tg} />)}
@@ -84,7 +84,7 @@ export function TaskCard({ t }: { t: TaskView }) {
           {t.due && <span className={late ? "time late" : ""}>{shortDate(t.due)}{t.time ? ` ${timeLabel(t.time)}` : ""}</span>}
           {subs.length > 0 && <span>{subs.filter((s) => s.status === "done").length}/{subs.length} subtasks</span>}
           <span className="grow" />
-          <PriorityMark priority={t.priority} />
+          <PriorityPick t={t} />
         </div>
       </div>
     </div>

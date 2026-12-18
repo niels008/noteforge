@@ -757,3 +757,8 @@ button.lozenge:focus-visible { outline: 2px solid var(--ring-ui); outline-offset
 .nav-group .nav-fold .icon { width: 12px; height: 12px; transition: transform .12s; }
 .nav-group .nav-fold[aria-expanded="true"] .icon { transform: rotate(90deg); }
 .nav-group { padding-top: 12px; }
+
+.prio-btn { background: none; border: none; padding: 2px 4px; border-radius: 6px; cursor: pointer; font: inherit; display: inline-flex; align-items: center; gap: 4px; }
+.prio-btn:hover { background: var(--chip); }
+.prio-btn.prio-empty { color: var(--muted); opacity: 0; }
+.item:hover .prio-btn.prio-empty, .prio-btn.prio-empty:focus-visible, .prio-btn.prio-empty[data-state="open"] { opacity: 1; }

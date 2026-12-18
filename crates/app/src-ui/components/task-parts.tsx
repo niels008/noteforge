@@ -44,3 +44,26 @@ export function PriorityMark({ priority, text = false }: { priority: number; tex
   const mark = <span className={cn("prio", `p${priority}`)} aria-label={label}><Icon name={PRIORITY_ICON[priority] ?? "equal"} />{text && label}</span>;
   return text ? mark : <Tip text={label} side="top">{mark}</Tip>;
 }
+
+/** The priority of a task as a Jira-style picker: click it to choose No priority, Low, Medium or High. Jira tasks are read-only. */
+export function PriorityPick({ t, text = false }: { t: TaskView; text?: boolean }) {
+  if (t.readonly) return <PriorityMark priority={t.priority} text={text} />;
+  const label = `${PRIORITY_LABEL[t.priority] ?? "No priority"}${t.priority > 0 ? " priority" : ""}`;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button type="button" className={cn("prio prio-btn", t.priority > 0 ? `p${t.priority}` : "prio-empty")} aria-label={`Priority: ${label}. Change`}
+          onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+          {t.priority > 0 ? <><Icon name={PRIORITY_ICON[t.priority] ?? "equal"} />{text && label}</> : <>{text ? "Set priority" : <Icon name="equal" />}</>}
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" onClick={(e) => e.stopPropagation()}>
+        {[3, 2, 1, 0].map((p) => (
+          <DropdownMenuItem key={p} onSelect={() => { if (p !== t.priority) void saveTask(t, { priority: p }); }}>
+            <span className={cn("prio", p > 0 && `p${p}`)}>{p > 0 && <Icon name={PRIORITY_ICON[p] ?? "equal"} />}{PRIORITY_LABEL[p]}</span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
