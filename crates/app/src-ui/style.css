@@ -748,3 +748,7 @@ button.lozenge:focus-visible { outline: 2px solid var(--ring-ui); outline-offset
 .tbl-resize { position: absolute; top: 0; z-index: 2; width: 8px; cursor: col-resize; touch-action: none; }
 .tbl-resize::after { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; border-radius: 1px; background: #3b82f6; opacity: 0; transition: opacity .12s; }
 .tbl-resize:hover::after, .tbl-resize.dragging::after { opacity: 1; }
+
+/* The strip under (or above) a table at the edge of a note: click it to start writing there. */
+.tbl-edge { height: 32px; cursor: text; border-radius: 8px; }
+.tbl-edge:hover { background: color-mix(in srgb, var(--row) 60%, transparent); }

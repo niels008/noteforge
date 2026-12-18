@@ -137,6 +137,27 @@ class JiraWidget extends WidgetType {
   override ignoreEvent(): boolean { return false; }
 }
 
+/** At the very end (or start) of a note a table has no line after (before) it to click into: this strip adds one when you click it, as in Notion. */
+class EdgeWidget extends WidgetType {
+  constructor(readonly after: boolean) { super(); }
+  override eq(o: EdgeWidget): boolean { return o.after === this.after; }
+  override toDOM(view: EditorView): HTMLElement {
+    const el = document.createElement("div");
+    el.className = "tbl-edge";
+    el.title = this.after ? "Click to write below the table" : "Click to write above the table";
+    el.setAttribute("role", "button");
+    el.setAttribute("aria-label", el.title);
+    el.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      const at = this.after ? view.state.doc.length : 0;
+      view.dispatch({ changes: { from: at, insert: "\n" }, selection: { anchor: this.after ? at + 1 : 0 }, userEvent: "input", scrollIntoView: true });
+      view.focus();
+    });
+    return el;
+  }
+  override ignoreEvent(): boolean { return false; }
+}
+
 /** A table or code block drawn with the same renderer as the old preview, shown until you click into it. */
 class BlockWidget extends WidgetType {
   constructor(readonly source: string, readonly kind: "table" | "code", readonly lang: string) { super(); }
@@ -191,6 +212,10 @@ function blockDecorations(state: EditorState): DecorationSet {
     const lang = n.name === "FencedCode" ? (/^\s*(?:```+|~~~+)\s*([\w+#-]*)/.exec(source)?.[1] ?? "") : "";
     const grid = n.name === "Table" && parseTable(source) !== null;
     out.push(Decoration.replace({ widget: grid ? new TableWidget(source, !state.readOnly) : new BlockWidget(source, n.name === "Table" ? "table" : "code", lang), block: true }).range(n.from, n.to));
+    if (grid && !state.readOnly) {
+      if (n.to >= state.doc.length) out.push(Decoration.widget({ widget: new EdgeWidget(true), side: 1, block: true }).range(state.doc.length));
+      if (n.from === 0) out.push(Decoration.widget({ widget: new EdgeWidget(false), side: -1, block: true }).range(0));
+    }
     return false;
   } });
   return Decoration.set(out, true);
