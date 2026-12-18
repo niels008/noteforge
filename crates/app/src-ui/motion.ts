@@ -36,3 +36,29 @@ export async function flyToTrash(id: string): Promise<void> {
   ).finished.catch(() => {});
   bin.classList.remove("bump"); void bin.offsetWidth; bin.classList.add("bump");
 }
+
+const CONFETTI = ["#3fb870", "#f5c542", "#4c9aff", "#ff6b81", "#b48cff", "#ff9f43"];
+
+/** A small burst of confetti from the card or row of a task that has just been completed. Nothing happens when animations are off. */
+export function celebrate(id: string): void {
+  if (motionReduced()) return;
+  const el = document.querySelector<HTMLElement>(`.item[data-id="${CSS.escape(id)}"], .task-card[data-id="${CSS.escape(id)}"]`);
+  if (!el) return;
+  const r = el.getBoundingClientRect();
+  const ox = r.left + Math.min(r.width - 24, Math.max(24, r.width * 0.8)), oy = r.top + 10;
+  el.animate([{ transform: "scale(1)" }, { transform: "scale(1.035)", offset: .35 }, { transform: "scale(1)" }], { duration: 420, easing: "cubic-bezier(.3, 1.6, .5, 1)" });
+  for (let i = 0; i < 18; i++) {
+    const p = document.createElement("i");
+    const size = 5 + Math.random() * 5;
+    Object.assign(p.style, { position: "fixed", left: `${ox}px`, top: `${oy}px`, width: `${size}px`, height: `${size * (Math.random() < .5 ? 1 : .45)}px`, background: CONFETTI[i % CONFETTI.length], borderRadius: Math.random() < .4 ? "50%" : "1px", pointerEvents: "none", zIndex: "90" });
+    p.setAttribute("aria-hidden", "true");
+    document.body.appendChild(p);
+    const angle = -Math.PI / 2 + (Math.random() - .5) * Math.PI * 1.3; // mostly upwards, fanning out
+    const speed = 50 + Math.random() * 90;
+    const dx = Math.cos(angle) * speed, dy = Math.sin(angle) * speed;
+    p.animate(
+      [{ transform: "translate(0,0) rotate(0)", opacity: 1 }, { transform: `translate(${dx}px, ${dy}px) rotate(${Math.random() * 360}deg)`, opacity: 1, offset: .45 }, { transform: `translate(${dx * 1.25}px, ${dy + 90}px) rotate(${Math.random() * 720}deg)`, opacity: 0 }],
+      { duration: 750 + Math.random() * 350, easing: "cubic-bezier(.2, .6, .4, 1)", fill: "forwards" },
+    ).finished.then(() => p.remove(), () => p.remove());
+  }
+}

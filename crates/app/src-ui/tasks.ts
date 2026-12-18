@@ -5,6 +5,7 @@ import { dayLabel } from "./dates";
 import { parse } from "./quickadd";
 import { S, eventsOn, reload, tasksOn } from "./store";
 import type { EventView, TaskInput, TaskView } from "./api";
+import { celebrate } from "./motion";
 import { call, toast } from "./ui";
 
 // ---- saving -------------------------------------------------------------------------------------
@@ -18,6 +19,7 @@ export async function saveTask(t: TaskView, patch: Partial<TaskInput>, from = ""
   if (t.readonly) { toast("This task comes from Jira: change it there", true); return; }
   await call("update_task", { id: t.id, input: inputFrom(t, patch) });
   await reload(from);
+  if (patch.status === "done" && t.status !== "done") setTimeout(() => celebrate(t.id), 240); // after the card has glided to its new place
 }
 
 // Creates a task from typed text ("call Anna friday 16:00 #work !high"). Unknown #tags are created.
