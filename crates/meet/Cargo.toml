@@ -1,0 +1,12 @@
+[package]
+name = "noteforge-meet"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Local meeting notes: microphone capture, model downloads, and the link to the on-device transcription and summary helpers"
+
+[dependencies]
+cpal = "0.18.2"
+serde_json = "1.0.157"
+sha2 = "0.11.3"
+ureq = "3.6.0"
