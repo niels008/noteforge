@@ -752,3 +752,8 @@ button.lozenge:focus-visible { outline: 2px solid var(--ring-ui); outline-offset
 /* The strip under (or above) a table at the edge of a note: click it to start writing there. */
 .tbl-edge { height: 32px; cursor: text; border-radius: 8px; }
 .tbl-edge:hover { background: color-mix(in srgb, var(--row) 60%, transparent); }
+
+.nav-group .nav-fold { display: flex; align-items: center; gap: 4px; padding: 0; font-size: 12px; font-weight: 600; }
+.nav-group .nav-fold .icon { width: 12px; height: 12px; transition: transform .12s; }
+.nav-group .nav-fold[aria-expanded="true"] .icon { transform: rotate(90deg); }
+.nav-group { padding-top: 12px; }

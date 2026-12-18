@@ -1,6 +1,6 @@
 // The left sidebar: main pages, favourites, recent notes, folders and tags.
 
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import type { BookView, TagView } from "./api";
 import { go, nav, openItem } from "./nav";
 import { emptyTrash, setNotesTab } from "./notes";
@@ -13,6 +13,13 @@ import { Tip } from "./components/ui/tooltip";
 export const MAIN: [Page, string, string][] = [
   ["today", "Today", NAV_ICONS.today], ["upcoming", "Upcoming", NAV_ICONS.upcoming], ["calendar", "Calendar", NAV_ICONS.calendar], ["notes", "Notes", NAV_ICONS.notes], ["meetings", "Meetings", NAV_ICONS.meetings], ["ask", "Ask", NAV_ICONS.ask], ["brief", "Briefing", NAV_ICONS.brief], ["product", "Product", NAV_ICONS.product],
   ["graph", "Graph", NAV_ICONS.graph], ["secrets", "Secrets", NAV_ICONS.secrets], ["tasks", "Tasks", NAV_ICONS.tasks], ["events", "Events", NAV_ICONS.events],
+];
+
+// The main pages in groups: what you do today, what you know, and the work tools.
+const GROUPS: { label: string; pages: Page[] }[] = [
+  { label: "Plan", pages: ["today", "upcoming", "calendar", "tasks", "events"] },
+  { label: "Knowledge", pages: ["notes", "meetings", "ask", "graph"] },
+  { label: "Work", pages: ["brief", "product", "secrets"] },
 ];
 
 const isRoute = (r: Route) => JSON.stringify(nav.route) === JSON.stringify(r);
@@ -44,8 +51,11 @@ function NavRow({ icon, dot, label, count, route, onClick, actions = [], depth =
   );
 }
 
-const GroupHead = ({ label, onAdd, addTitle }: { label: string; onAdd?: () => void; addTitle?: string }): ReactNode => (
-  <div className="nav-group"><span>{label}</span>{onAdd && <Tip text={addTitle ?? "Add"}><button aria-label={addTitle} onClick={onAdd}><Icon name="plus" /></button></Tip>}</div>
+const GroupHead = ({ label, onAdd, addTitle, open, onToggle }: { label: string; onAdd?: () => void; addTitle?: string; open?: boolean; onToggle?: () => void }): ReactNode => (
+  <div className="nav-group">
+    {onToggle
+      ? <button className="nav-fold" aria-expanded={open} onClick={onToggle}><Icon name="chevron-right" /><span>{label}</span></button>
+      : <span>{label}</span>}{onAdd && <Tip text={addTitle ?? "Add"}><button aria-label={addTitle} onClick={onAdd}><Icon name="plus" /></button></Tip>}</div>
 );
 
 // ---- folder and tag actions -----------------------------------------------------------------------
@@ -107,7 +117,17 @@ function Folders({ parent, depth, kids }: { parent: string | null; depth: number
   );
 }
 
+const FOLDED_KEY = "noteforge.sidebar.folded";
+const loadFolded = (): string[] => { try { return JSON.parse(localStorage.getItem(FOLDED_KEY) ?? "[]"); } catch { return []; } };
+
 export function Sidebar() {
+  const [folded, setFolded] = useState<string[]>(loadFolded);
+  const isOpen = (k: string) => !folded.includes(k);
+  const toggle = (k: string) => setFolded((f) => {
+    const next = f.includes(k) ? f.filter((x) => x !== k) : [...f, k];
+    try { localStorage.setItem(FOLDED_KEY, JSON.stringify(next)); } catch { /* storage unavailable */ }
+    return next;
+  });
   const today = S.today;
   const dueCount = S.tasks.filter((t) => !t.parent && t.status !== "done" && t.due && t.due <= today).length + S.events.filter((e) => e.date === today).length;
   const recent = S.recent.filter((n) => !n.pinned).slice(0, 4);
@@ -119,23 +139,30 @@ export function Sidebar() {
   const openNote = (id: string) => () => { go({ page: "notes" }); openItem("note", id); };
   return (
     <>
-      {MAIN.map(([id, label, icon]) => <NavRow key={id} icon={icon} label={label} route={{ page: id }} count={id === "today" ? dueCount || null : null} />)}
+      {GROUPS.map((g) => (
+        <Fragment key={g.label}>
+          <GroupHead label={g.label} />
+          {g.pages.map((id) => {
+            const [, label, icon] = MAIN.find((m) => m[0] === id)!;
+            return <NavRow key={id} icon={icon} label={label} route={{ page: id }} count={id === "today" ? dueCount || null : null} />;
+          })}
+        </Fragment>
+      ))}
 
-      {S.favorites.length > 0 && <GroupHead label="Favorites" />}
-      {S.favorites.slice(0, 6).map((n) => <NavRow key={n.id} icon={NAV_ICONS.star} label={n.title || "Untitled"} active={nav.item?.id === n.id} onClick={openNote(n.id)} />)}
-      {recent.length > 0 && <GroupHead label="Recent" />}
-      {recent.map((n) => <NavRow key={n.id} icon={NAV_ICONS.notes} label={n.title || "Untitled"} active={nav.item?.id === n.id} onClick={openNote(n.id)} />)}
+      {(S.favorites.length > 0 || recent.length > 0) && <GroupHead label="Notes" open={isOpen("notes")} onToggle={() => toggle("notes")} />}
+      {isOpen("notes") && S.favorites.slice(0, 6).map((n) => <NavRow key={n.id} icon={NAV_ICONS.star} label={n.title || "Untitled"} active={nav.item?.id === n.id} onClick={openNote(n.id)} />)}
+      {isOpen("notes") && recent.map((n) => <NavRow key={n.id} icon={NAV_ICONS.notes} label={n.title || "Untitled"} active={nav.item?.id === n.id} onClick={openNote(n.id)} />)}
 
-      <GroupHead label="Folders" onAdd={() => void addBook(null)} addTitle="New folder" />
-      <Folders parent={null} depth={0} kids={kids} />
-      {!S.side.books.length && <div className="nav-hint">No folders yet</div>}
+      <GroupHead label="Folders" onAdd={() => void addBook(null)} addTitle="New folder" open={isOpen("folders")} onToggle={() => toggle("folders")} />
+      {isOpen("folders") && <Folders parent={null} depth={0} kids={kids} />}
+      {isOpen("folders") && !S.side.books.length && <div className="nav-hint">No folders yet</div>}
 
-      <GroupHead label="Tags" onAdd={() => void addTag()} addTitle="New tag" />
-      {S.side.tags.map((t) => (
+      <GroupHead label="Tags" onAdd={() => void addTag()} addTitle="New tag" open={isOpen("tags")} onToggle={() => toggle("tags")} />
+      {isOpen("tags") && S.side.tags.map((t) => (
         <NavRow key={t.id} dot={tagColor(t)} label={t.name} route={{ page: "scope", kind: "tag", id: t.id }}
           actions={[{ icon: "circle-dot", title: "Set colour", run: () => colorTag(t) }, { icon: "pencil", title: "Rename tag", run: () => renameTag(t) }, { icon: "x", title: "Delete tag", run: () => deleteTag(t) }]} />
       ))}
-      {!S.side.tags.length && <div className="nav-hint">No tags yet</div>}
+      {isOpen("tags") && !S.side.tags.length && <div className="nav-hint">No tags yet</div>}
 
       <div className="nav-spacer" />
       <NavRow icon={NAV_ICONS.trash} label="Trash" count={S.side.trash || null} active={false}
