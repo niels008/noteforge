@@ -12,6 +12,7 @@
       <button id="tb-side" class="round" title="Show or hide the sidebar" aria-label="Show or hide the sidebar" aria-pressed="true">◧</button>
       <button id="tb-back" class="round" title="Back" aria-label="Back" disabled>‹</button>
       <button id="tb-fwd" class="round" title="Forward" aria-label="Forward" disabled>›</button>
+      <button id="tb-vault" class="vault-chip" title="Your vault: open Settings" aria-label="Your vault"><span class="vault-badge">N</span><span id="tb-vault-name">Noteforge</span></button>
     </div>
     <button id="searchbar" class="searchbar" title="Search, or create anything (Ctrl/Cmd+K)">
       <span class="s-ico">⌕</span><span class="s-text">Search, or create anything…</span><kbd>⌘K</kbd>
@@ -25,13 +26,19 @@
 
   <div id="frame">
     <aside id="sidebar" aria-label="Navigation">
-      <nav id="nav"></nav>
-      <div class="side-foot"><button id="settings" class="round small" title="Settings" aria-label="Settings">⚙</button></div>
+      <div id="strip" aria-label="Pages"></div>
+      <div id="side-panel">
+        <div class="tool-head"><span>Navigate</span></div>
+        <nav id="nav"></nav>
+        <div class="side-foot"><button id="settings" class="round small" title="Settings" aria-label="Settings">⚙</button></div>
+      </div>
     </aside>
     <main id="page" class="card"></main>
     <aside id="rail" class="card rail" aria-label="Side panel"></aside>
   </div>
 
+
+  <footer id="statusbar" aria-label="Status"></footer>
 
   <div id="dialog-root"></div>
   <div id="lock-root"></div>

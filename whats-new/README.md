@@ -6,6 +6,11 @@ When a feature is added, add a scenario to `scripts/whats-new/record.py`, record
 
 ## 2026-12-18
 
+### A new look: islands, icon strip and status bar
+Sidebar, page and side panel are now separate rounded panels on a deeper frame, like a modern IDE. A narrow icon strip at the left jumps between pages, the top bar has a vault chip, and a status bar shows where you are (page > folder > note), your vault, counts and where Ask answers. The dark theme has a blue selection; the light theme follows the same layout.
+
+![Islands layout](islands.gif)
+
 ### Ask with Claude (optional)
 Settings > Ask with Claude: paste your own API key (kept in the system keychain) and turn it on for better answers on the Ask screen. Off by default. Only the question and the matching passages are sent, personal details masked, and the chat says when Claude answered. Ask now also sees your open tasks for to-do questions, and you can reply, correct it or press **Try again**. (The key shown is a made-up example.)
 

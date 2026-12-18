@@ -1,7 +1,7 @@
 // Draggable dividers between the sidebar, the page and the side panel. Widths are CSS variables on <body>
 // (--w-side, --w-rail, --w-rail-note) and are remembered between runs.
 
-export const LIMITS = { side: { min: 160, max: 480, def: 216 }, rail: { min: 280, max: 900, def: 380 }, note: { min: 360, max: 1100, def: 540 } } as const;
+export const LIMITS = { side: { min: 200, max: 520, def: 262 }, rail: { min: 280, max: 900, def: 380 }, note: { min: 360, max: 1100, def: 540 } } as const;
 type Which = keyof typeof LIMITS;
 
 /** Keeps a width inside its limits and leaves the page at least `pageMin` pixels. */

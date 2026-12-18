@@ -21,6 +21,8 @@ import { LockScreen } from "./LockScreen";
 import { DialogHost } from "./DialogHost";
 import { AskAboutHost } from "./AskAbout";
 import { CommandPalette, closePalette, openPalette, paletteOpen } from "./CommandPalette";
+import { Strip } from "./Strip";
+import { StatusBar } from "./StatusBar";
 import { Sidebar } from "./Sidebar";
 
 const page = $("page"), rail = $("rail"), nav_ = $("nav");
@@ -68,9 +70,13 @@ document.documentElement.dataset.theme = theme();
 
 initResize($("frame"));
 const navRoot = createRoot(nav_);
+const stripRoot = createRoot($("strip"));
+const statusRoot = createRoot($("statusbar"));
 
 function renderSidebar() {
   navRoot.render(<Sidebar />);
+  stripRoot.render(<Strip />);
+  statusRoot.render(<StatusBar />);
   $<HTMLButtonElement>("tb-back").disabled = !canBack();
   $<HTMLButtonElement>("tb-fwd").disabled = !canForward();
 }
@@ -152,6 +158,8 @@ $("tb-side").addEventListener("click", () => togglePane("side"));
 $("tb-page").addEventListener("click", () => togglePane("page"));
 $("tb-rail").addEventListener("click", () => togglePane("rail"));
 $("settings").addEventListener("click", () => go({ page: "settings" }));
+$("tb-vault").addEventListener("click", () => go({ page: "settings" }));
+call("vault_info").then((v) => { const name = v.path.split(/[\\/]/).filter(Boolean).pop() ?? "Noteforge"; $("tb-vault-name").textContent = name; $("tb-vault").querySelector(".vault-badge")!.textContent = name.slice(0, 1).toUpperCase(); }).catch(() => {});
 
 document.addEventListener("keydown", (e) => {
   const mod = e.ctrlKey || e.metaKey;
