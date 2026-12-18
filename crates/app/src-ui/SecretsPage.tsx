@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SecretFull, SecretItem } from "./api";
 import { ask, call, toast } from "./ui";
+import { Select } from "./components/ui/select";
 import { Button } from "./components/ui/button";
 import { Input, Textarea } from "./components/ui/input";
 import { Field } from "./components/ui/field";
@@ -121,7 +122,7 @@ function SecretForm({ id, initial, onClose, onSaved }: { id: string | null; init
       <b>{id ? "Edit secret" : "New secret"}</b>
       <Field label="Name (not secret: it is shown in the list)"><Input autoFocus value={f.name} onChange={set("name")} placeholder="For example: Build server login" maxLength={120} /></Field>
       <Field label="Kind">
-        <select className="h-9 rounded-md border border-input bg-background px-3 text-sm" value={f.kind} onChange={set("kind")}>{KINDS.map((k) => <option key={k}>{k}</option>)}</select>
+        <Select aria-label="Kind" className="w-auto" value={f.kind} onChange={set("kind")}>{KINDS.map((k) => <option key={k}>{k}</option>)}</Select>
       </Field>
       <Field label="Username"><Input value={f.username} onChange={set("username")} autoComplete="off" /></Field>
       <Field label="Secret">
