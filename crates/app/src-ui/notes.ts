@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { AskBar } from "./components/ask-bar";
 import { TranscriptView } from "./components/transcript-view";
 import { hasTranscript } from "./transcript";
+import { actionItems } from "./actions";
 import { flyToTrash } from "./motion";
 import type { BookView, JiraCard, LinkRef, TagView, TaskView } from "./api";
 import { createEditor, FORMAT_TOOLS, type EditorHooks, type NoteEditor } from "./editor";
@@ -39,6 +40,8 @@ interface EditorParts {
   title: HTMLInputElement;
   editor: NoteEditor;
   host: HTMLDivElement;
+  actionBar: HTMLDivElement;
+  actionText: HTMLSpanElement;
   transDock: HTMLDivElement;
   transBtn: HTMLButtonElement;
   bookSel: HTMLSelectElement;
@@ -84,6 +87,9 @@ function build(): EditorParts {
       onmousedown: (e) => e.preventDefault(), onclick: () => editor.format(t.kind) }, icon(t.icon))));
   const askDock = h("div", { class: "ask-dock" });
   const transDock = h("div", { class: "transcript-dock", hidden: true });
+  const actionText = h("span", {});
+  const actionBar = h("div", { class: "action-bar", hidden: true }, icon("square-check-big"), actionText,
+    h("button", { type: "button", class: "pill-btn solid", onclick: async () => { if (ed.id === null) return; await flush(); openTaskPicker(ed.id, title.value.trim() || "Untitled"); } }, "Make tasks"));
   const transBtn = h("button", { type: "button", class: "pill-btn", hidden: true, "aria-pressed": "false", onclick: () => { showTranscript = !showTranscript; paintTranscript(); } }, "Transcript");
   const bookSel = h("select", { class: "pill-select", "aria-label": "Folder", onchange: async () => {
     await flush();
@@ -114,8 +120,8 @@ function build(): EditorParts {
       void addImages(files, null);
     } },
     h("div", { class: "detail-top wrap" }, bookSel, h("span", { class: "spacer" }), transBtn, mkTasks, pin, expand, trash, close),
-    trashBar, title, tagsBox, toolbar, host, transDock, backlinks, linkedTasks, h("div", { class: "note-foot" }, statsEl), askDock);
-  ed.built = { root, title, editor, bookSel, tagsBox, pin, trash, trashBar, purge, statsEl, expand, backlinks, linkedTasks, toolbar, host, transDock, transBtn };
+    trashBar, title, tagsBox, actionBar, toolbar, host, transDock, backlinks, linkedTasks, h("div", { class: "note-foot" }, statsEl), askDock);
+  ed.built = { root, title, editor, bookSel, tagsBox, pin, trash, trashBar, purge, statsEl, expand, backlinks, linkedTasks, toolbar, host, transDock, transBtn, actionBar, actionText };
   return ed.built;
 }
 
@@ -360,6 +366,10 @@ function paintTranscript() {
   const has = hasTranscript(body);
   if (!has) showTranscript = false;
   p.transBtn.hidden = !has;
+  // Action items the summary found that are not tasks yet: one click to make them tasks.
+  const open = actionItems(body).filter((t) => !S.tasks.some((x) => x.title.trim().toLowerCase() === t.toLowerCase()));
+  p.actionBar.hidden = open.length === 0 || ed.trashed;
+  p.actionText.textContent = `${open.length} action item${open.length === 1 ? "" : "s"} from this meeting`;
   p.transBtn.textContent = showTranscript ? "Notes" : "Transcript";
   p.transBtn.setAttribute("aria-pressed", String(showTranscript));
   p.host.hidden = showTranscript;
@@ -367,13 +377,13 @@ function paintTranscript() {
   p.transDock.hidden = !showTranscript;
   if (showTranscript) {
     transRoot ??= createRoot(p.transDock);
-    transRoot.render(createElement(TranscriptView, { body, onCopied: () => toast("Transcript copied") }));
+    transRoot.render(createElement(TranscriptView, { body, noteId: ed.id ?? "", onCopied: () => toast("Transcript copied") }));
   }
 }
 
 export function noteDetail(id: string): HTMLDivElement[] {
   const p = parts();
-  if (ed.id !== id) { ed.id = id; loadNote(id); } else { renderBookSelect(); renderTags(); }
+  if (ed.id !== id) { ed.id = id; loadNote(id); } else { renderBookSelect(); renderTags(); paintTranscript(); }
   askRoot ??= createRoot(p.root.querySelector<HTMLElement>(".ask-dock")!);
   askRoot.render(createElement(AskBar, { key: id, noteId: id })); // "Ask anything" at the bottom of the note
   return [p.root];

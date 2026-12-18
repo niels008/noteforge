@@ -856,3 +856,8 @@ body.widget #widget-root { width: 100%; }
 .item.event.is-done .meta { opacity: .6; }
 .blk.event.is-done { opacity: .55; }
 .blk.event.is-done .b-title { text-decoration: line-through; }
+
+.action-bar { display: flex; align-items: center; gap: 8px; background: var(--row); border-radius: 8px; padding: 6px 8px 6px 12px; margin: 4px 0 8px; font-size: 13px; }
+.action-bar svg { width: 16px; height: 16px; flex: none; }
+.action-bar span { flex: 1; }
+.action-bar[hidden] { display: none; }

@@ -2,20 +2,34 @@
 // a search box and a copy button. Read-only; it is the same text as under "## Transcript" in the note.
 
 import { useMemo, useState } from "react";
+import { ask } from "../ui";
 import { minuteLabel, parseTranscript, turns } from "../transcript";
 import { Button } from "./ui/button";
 import { Icon } from "./ui/icon";
 import { Input } from "./ui/input";
 import { cn } from "./ui/cn";
 
-export function TranscriptView({ body, onCopied }: { body: string; onCopied: () => void }) {
+const KEY = (id: string) => `nf.speakers.${id}`;
+type Names = { me?: string; them?: string };
+const loadNames = (id: string): Names => { try { return JSON.parse(localStorage.getItem(KEY(id)) ?? "{}") as Names; } catch { return {}; } };
+
+export function TranscriptView({ body, noteId, onCopied }: { body: string; noteId: string; onCopied: () => void }) {
+  const [names, setNames] = useState<Names>(() => loadNames(noteId));
+  const label = (w: "me" | "them" | null) => (w === "me" ? names.me || "You" : w === "them" ? names.them || "Others" : "Speaker");
+  async function rename(w: "me" | "them") {
+    const v = await ask({ title: w === "me" ? "Your name in this transcript" : "Name of the other speaker(s)", value: names[w] ?? "", ok: "Save" });
+    if (v === null) return;
+    const next = { ...names, [w]: v.trim() || undefined };
+    setNames(next);
+    try { localStorage.setItem(KEY(noteId), JSON.stringify(next)); } catch { /* not saved */ }
+  }
   const [q, setQ] = useState("");
   const [find, setFind] = useState(false);
   const all = useMemo(() => turns(parseTranscript(body)), [body]);
   const needle = q.trim().toLowerCase();
   const shown = needle ? all.filter((t) => t.lines.some((l) => l.toLowerCase().includes(needle))) : all;
   const copy = () => {
-    const text = all.map((t) => `${minuteLabel(t.start)} ${t.who === "me" ? "Me" : t.who === "them" ? "Others" : "Speaker"}: ${t.lines.join(" ")}`).join("\n");
+    const text = all.map((t) => `${minuteLabel(t.start)} ${label(t.who)}: ${t.lines.join(" ")}`).join("\n");
     void navigator.clipboard.writeText(text).then(onCopied);
   };
   let lastMinute = -1;
@@ -37,7 +51,7 @@ export function TranscriptView({ body, onCopied }: { body: string; onCopied: () 
             <div key={i} className={cn("flex gap-3 py-1.5", t.who === "me" && "flex-row")}>
               <span className="w-10 flex-none pt-2 text-right text-xs text-muted-foreground tabular-nums">{showMinute ? minuteLabel(t.start) : ""}</span>
               <div className="flex max-w-[80%] flex-col gap-0.5">
-                <span className="px-1 text-xs text-muted-foreground">{t.who === "me" ? "You" : t.who === "them" ? "Others" : "Speaker"}</span>
+                {t.who ? <button type="button" title="Rename this speaker" className="w-fit cursor-pointer border-0 bg-transparent px-1 text-xs text-muted-foreground hover:text-foreground hover:underline" onClick={() => void rename(t.who as "me" | "them")}>{label(t.who)}</button> : <span className="px-1 text-xs text-muted-foreground">Speaker</span>}
                 <div className={cn("rounded-2xl px-3 py-2 text-sm leading-relaxed", t.who === "me" ? "bg-emerald-100 text-emerald-950 dark:bg-emerald-900/40 dark:text-emerald-50" : t.who === "them" ? "bg-sky-100 text-sky-950 dark:bg-sky-900/40 dark:text-sky-50" : "bg-muted")}>
                   {t.lines.join(" ")}
                 </div>
