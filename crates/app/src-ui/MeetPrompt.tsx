@@ -22,6 +22,13 @@ export async function recordMeeting(eventId: string | null): Promise<boolean> {
 
 export function MeetPromptHost() {
   const [p, setP] = useState<Prompt | null>(null);
+  // The floating widget asks the same question while Noteforge is in the background, so the card shows only when it is in front.
+  const [front, setFront] = useState(document.hasFocus());
+  useEffect(() => {
+    const on = () => setFront(true), off = () => setFront(false);
+    window.addEventListener("focus", on); window.addEventListener("blur", off);
+    return () => { window.removeEventListener("focus", on); window.removeEventListener("blur", off); };
+  }, []);
   useEffect(() => {
     let alive = true;
     const poll = () => call("meet_prompt").then((x) => { if (alive) setP(x); }).catch(() => {});
@@ -30,7 +37,7 @@ export function MeetPromptHost() {
     const un = window.__TAURI__?.event.listen("meet-prompt", () => void poll());
     return () => { alive = false; clearInterval(t); void un?.then((f: () => void) => f()); };
   }, []);
-  if (!p) return null;
+  if (!p || !front) return null;
   const isEvent = p.kind === "event";
   const close = () => { setP(null); void call("meet_prompt_dismiss").catch(() => {}); };
   return (

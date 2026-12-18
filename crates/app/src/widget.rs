@@ -1,4 +1,4 @@
-//! The floating meeting widget: a small always-on-top window that appears when a call starts (a calendar event with a
+//! The floating meeting widget: a small always-on-top window (middle of the right edge of the screen) that appears when a call starts (a calendar event with a
 //! Meet link begins, or another app starts using the microphone) and while a meeting is being recorded.
 //! It does not take the keyboard focus, and it stays out of the way while the main window is in front, because the
 //! main window shows the same question itself. The page it shows is `widget.html`.
@@ -7,12 +7,13 @@ use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindo
 
 const LABEL: &str = "widget";
 const WIDTH: f64 = 340.0;
+const START_HEIGHT: f64 = 150.0;
 
 fn existing(app: &AppHandle) -> Option<WebviewWindow> {
     app.get_webview_window(LABEL)
 }
 
-/// Shows the widget (creating it the first time) in the top right corner of the screen, without taking the focus.
+/// Shows the widget (creating it the first time) at the middle of the right edge of the screen, without taking the focus.
 pub fn show(app: &AppHandle) {
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
@@ -22,7 +23,7 @@ pub fn show(app: &AppHandle) {
         }
         let built = WebviewWindowBuilder::new(&handle, LABEL, WebviewUrl::App("widget.html".into()))
             .title("Noteforge meeting")
-            .inner_size(WIDTH, 150.0)
+            .inner_size(WIDTH, START_HEIGHT)
             .resizable(false)
             .decorations(false)
             .always_on_top(true)
@@ -35,7 +36,7 @@ pub fn show(app: &AppHandle) {
             if let Ok(Some(m)) = w.primary_monitor() {
                 let scale = m.scale_factor();
                 let x = (m.position().x as f64 + m.size().width as f64) / scale - WIDTH - 16.0;
-                let y = m.position().y as f64 / scale + 44.0;
+                let y = (m.position().y as f64 + m.size().height as f64 / 2.0) / scale - START_HEIGHT / 2.0;
                 let _ = w.set_position(tauri::LogicalPosition::new(x, y));
             }
         }
@@ -60,12 +61,19 @@ pub fn sync(app: &AppHandle, wanted: bool, was_wanted: bool) {
     }
 }
 
-/// The widget fits its window to its content.
+/// The widget fits its window to its content. It grows and shrinks around its middle, so it stays centred on the right
+/// edge (or wherever the person has dragged it).
 #[tauri::command]
 pub fn widget_resize(app: AppHandle, height: f64) {
-    if let Some(w) = existing(&app) {
-        let _ = w.set_size(tauri::LogicalSize::new(WIDTH, height.clamp(60.0, 600.0)));
+    let Some(w) = existing(&app) else { return };
+    let new_h = height.clamp(60.0, 600.0);
+    let scale = w.scale_factor().unwrap_or(1.0);
+    if let (Ok(pos), Ok(size)) = (w.outer_position(), w.outer_size()) {
+        let old_h = size.height as f64 / scale;
+        let y = pos.y as f64 / scale + (old_h - new_h) / 2.0;
+        let _ = w.set_position(tauri::LogicalPosition::new(pos.x as f64 / scale, y));
     }
+    let _ = w.set_size(tauri::LogicalSize::new(WIDTH, new_h));
 }
 
 #[tauri::command]
