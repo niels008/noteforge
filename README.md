@@ -10,7 +10,7 @@ Markdown notes, a planner, and an AI that reads your meetings on your own machin
 Notes are ordinary `.md` files in a folder you choose, so you own them (an existing Obsidian vault works too). Folders, `[[wikilinks]]`, backlinks, `#tags`, embeds and a graph view are built in.
 
 ### Plan your days
-Today, Upcoming, a calendar with day, week, month, 4-day and work-week views, a Board, and events you can tick off. `⌘K` adds anything from anywhere.
+Today, Upcoming, a calendar with day, week, month, 4-day and work-week views, a Board, and events you can tick off. `⌘K` searches everything (pages, settings, notes and their text, tasks, events, folders, tags) and adds anything from anywhere.
 
 | | |
 |---|---|
@@ -64,7 +64,7 @@ Device-to-device sync over Noise-encrypted connections with pinned keys. No clou
 | **No Noteforge server** | Everything runs on your computer. |
 | **AI stays local** | Speech to text (whisper.cpp) and the language model (llama.cpp) run as helper programs on your machine. |
 | **Network only if you turn it on** | Model download, Google/iCal calendars, Jira, sync. Calendar and Jira are read only, except the optional Jira story. |
-| **Claude for Ask (optional)** | Off by default. With your own API key, Ask can answer with Claude for better results: only the question and the matching passages are sent, with personal details masked, and the screen says so. [Details](docs/REFERENCE.md#data-flows-and-network-connections) |
+| **Claude for Ask (optional)** | Off by default. With your Claude account (through Claude Code) or your own API key, Ask can answer with Claude for better results: only the question and the matching passages are sent, with personal details masked, and the screen says so. [Details](docs/REFERENCE.md#data-flows-and-network-connections) |
 | **Secrets** | Passwords and keys live in an AES-256-GCM vault; the key is in the system keychain. |
 | **Notes are not encrypted by Noteforge** | Use full-disk encryption (FileVault, BitLocker, LUKS). |
 

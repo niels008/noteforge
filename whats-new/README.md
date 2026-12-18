@@ -6,6 +6,14 @@ When a feature is added, add a scenario to `scripts/whats-new/record.py`, record
 
 ## 2026-12-18
 
+### Search everything, and search the settings
+Cmd/Ctrl+K now searches the whole app, grouped like Notion: pages, settings, notes (titles, then text inside notes), tasks and events (also their notes), folders, tags and commands. With nothing typed it shows your recent notes. Pick a result with ↵ to go straight to it; a setting opens Settings scrolled to its section. Settings also has its own search box. Plain words search first; a phrase with a date, time or tag ("call Anna friday 16:00 #work") still offers to create it.
+
+![Search everything](search-everything.gif)
+
+### Sign in with Claude (no key)
+Settings > Ask with Claude > Connect with **Claude account (via Claude Code)**: if Claude Code is installed and signed in, Ask and the assistant use it, so Noteforge never handles a password or key. Usage counts against your Claude account. Same masking and the same "Claude answered" label as the API-key route.
+
 ### An assistant on every page
 The ✦ button in the top bar (or Cmd/Ctrl+J) opens an assistant that knows what you are looking at: the open note (with edits you have not saved yet), task or event. Ask about it, or let it draft or rewrite text and suggest tasks. It never changes anything by itself: a draft comes with **Add to note**, **Replace note** (asks first), **New note** and **Copy**, and tasks with **Create**.
 

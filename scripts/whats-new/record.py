@@ -237,6 +237,15 @@ def assistant():
     click_text("Rewrite this to be clearer and shorter", "#assistant button"); wait(7.0); shot(2600)
 
 
+def search_everything():
+    start("/?mock#/today"); wait(.6)
+    js('document.dispatchEvent(new KeyboardEvent("keydown",{key:"k",metaKey:true,bubbles:true})); 1'); wait(.6); shot(1000)
+    for q in ["meet", "invoice", "zoom"]:
+        type_into("#pal-input", q); wait(.9); shot(1500)
+    js('document.getElementById("pal-input").dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true})); 1'); wait(1.4); shot(1600)
+    type_into('[aria-label="Search settings"]', "token"); wait(.6); shot(1800)
+
+
 # ---- screenshots for the README (docs/images) ---------------------------------------------------------
 
 def png(name: str, width: int = 1280) -> None:
@@ -276,7 +285,7 @@ def img_briefing():
 
 IMAGES = {"notes": img_notes, "board": img_board, "calendar": img_calendar, "meeting": img_meeting, "product": img_product, "briefing": img_briefing}
 
-SCENARIOS = {"sidebar-groups": sidebar_groups, "board-done": board_done, "calendar-views": calendar_views, "trash-lid": trash_lid, "trash-restore": trash_restore, "event-done": event_done, "meeting-widget": widget, "ask-bar": ask_bar, "transcript-view": transcript, "action-items": action_items, "product-ideas": product_ideas, "product-jira-story": product_jira, "weekly-recap": weekly_recap, "claude-ask": claude_ask, "islands": islands, "ask-agent": ask_agent, "assistant": assistant}
+SCENARIOS = {"sidebar-groups": sidebar_groups, "board-done": board_done, "calendar-views": calendar_views, "trash-lid": trash_lid, "trash-restore": trash_restore, "event-done": event_done, "meeting-widget": widget, "ask-bar": ask_bar, "transcript-view": transcript, "action-items": action_items, "product-ideas": product_ideas, "product-jira-story": product_jira, "weekly-recap": weekly_recap, "claude-ask": claude_ask, "islands": islands, "ask-agent": ask_agent, "assistant": assistant, "search-everything": search_everything}
 
 if __name__ == "__main__":
     if "--images" in sys.argv:

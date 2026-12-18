@@ -26,3 +26,12 @@ export function rank<T extends { label: string }>(entries: readonly T[], query: 
     .slice(0, limit)
     .map((x) => x.e);
 }
+
+/** The words around the first match of q in text, for showing why a result matched. */
+export function snippet(text: string, q: string, width = 90): string {
+  const flat = text.replace(/\s+/g, " ").trim();
+  const at = flat.toLowerCase().indexOf(q.trim().toLowerCase());
+  if (at < 0) return flat.slice(0, width);
+  const from = Math.max(0, at - 25);
+  return (from > 0 ? "…" : "") + flat.slice(from, from + width) + (from + width < flat.length ? "…" : "");
+}

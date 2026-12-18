@@ -245,7 +245,7 @@ for the notes folder), `index.rs` (search index), `secrets.rs`, `applock.rs`, `m
 | Secret iCal address | HTTPS to `calendar.google.com` | only if configured | No redirects |
 | Jira Cloud | HTTPS to the user's site | only if connected | Read-only search, no redirects. Creating a story (POST) only if a project is set in Settings > Jira and the user confirms each one |
 | Mac calendars | EventKit, local | only if enabled | Read-only |
-| Anthropic API | HTTPS to `api.anthropic.com` | only if an API key is saved **and** "Answer Ask with Claude" is on (Settings) | Ask only: the question, the last few chat turns and the matching passages, with e-mail addresses, IBANs, phone numbers and 9-digit numbers masked (names are not). Key in the system keychain, no redirects, nothing saved. Briefing, recap, Product search and meeting summaries never use it |
+| Anthropic API | HTTPS to `api.anthropic.com` | only if an API key is saved (or, for the Claude Code route, Claude Code is signed in on this computer; then Noteforge runs it with no tools and no files and it talks to Anthropic itself, under your Claude account) **and** "Answer Ask with Claude" is on (Settings) | Ask only: the question, the last few chat turns and the matching passages, with e-mail addresses, IBANs, phone numbers and 9-digit numbers masked (names are not). Key in the system keychain, no redirects, nothing saved. Briefing, recap, Product search and meeting summaries never use it |
 | Recording, transcription, summaries, Ask (default) | local helper processes | when used | Nothing leaves the computer |
 
 ### Packaging

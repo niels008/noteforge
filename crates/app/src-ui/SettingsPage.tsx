@@ -19,51 +19,68 @@ import { GoogleCard } from "./GoogleSettings";
 import { JiraCard } from "./JiraSettings";
 import { ClaudeCard } from "./ClaudeSettings";
 import { SyncCard } from "./SyncSettings";
+import { SECTION_TITLES, SHORTCUTS, showSection, takePendingSection, visibleSections } from "./settingsIndex";
 import { PermissionRows, usePermissions } from "./PermissionRows";
 import { Card } from "./components/ui/card";
 
 const THEMES: [string, string, string][] = [["ui", "Light", "Clean and neutral, white cards"], ["ui-dark", "Dark", "The same look, in the dark"]];
-const SHORTCUTS: [string, string][] = [["⌘K / Ctrl+K", "Search or create anything"], ["⌘N / Ctrl+N", "New task"], ["⇧⌘N / Ctrl+Shift+N", "New note"], ["⌘F / Ctrl+F", "Search notes"], ["⌘S / Ctrl+S", "Save now"], ["⌘L / Ctrl+L", "Lock Noteforge"], ["⌘B / ⌘I", "Bold / italic"], ["⌘Z / ⇧⌘Z", "Undo / redo"], ["⌘[ and ⌘]", "Back and forward"], ["⌘, / Ctrl+,", "Settings"], ["D W M 4 5", "Calendar: day, week, month, 4 days, work week"], ["T  J  K", "Calendar: today, next, previous"], ["C", "Calendar: new event"], ["Esc", "Close the side panel"]];
 
 const H = ({ children }: { children: string }) => <h3 className="settings-h">{children}</h3>;
 const errText = (e: unknown) => String(e);
 
+function Section({ id, shown, children }: { id: string; shown: Set<string> | null; children: React.ReactNode }) {
+  return shown && !shown.has(id) ? null : <section id={`set-${id}`} className="flex flex-col gap-3 rounded-lg"><H>{SECTION_TITLES[id] ?? id}</H>{children}</section>;
+}
+
 export function SettingsPage({ theme, setTheme }: { theme: () => string; setTheme: (id: string) => void }) {
   const [current, setCurrent] = useState(theme());
+  const [q, setQ] = useState("");
+  const shown = visibleSections(q);
+  // Jumping here from the palette: clear any filter, then scroll to the section and flash it.
+  useEffect(() => {
+    const jump = (id: string) => { setQ(""); requestAnimationFrame(() => showSection(id)); };
+    const first = takePendingSection();
+    if (first) jump(first);
+    const on = (e: Event) => jump(String((e as CustomEvent).detail));
+    window.addEventListener("nf:settings-section", on);
+    return () => window.removeEventListener("nf:settings-section", on);
+  }, []);
   return (
     <div className="flex flex-col gap-3">
       <PageHeader title="Settings" />
-      <H>Appearance</H>
-      <div className="theme-grid">
-        {THEMES.map(([id, label, text]) => (
-          <button key={id} className={"theme-card" + (current === id ? " on" : "")} aria-pressed={current === id} onClick={() => { setTheme(id); setCurrent(id); }}>
-            <span className={`swatch sw-${id}`}><i /><i /></span><b>{label}</b><span className="muted">{text}</span>
-          </button>
-        ))}
+      <div className="relative">
+        <Icon name="search" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+        <Input aria-label="Search settings" className="pl-9" placeholder="Search settings: theme, zoom, Jira, token, shortcuts…" autoComplete="off" spellCheck={false}
+          value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape" && q) { e.stopPropagation(); setQ(""); } }} />
       </div>
-      <SizeCard />
-      <MotionCard />
-      <H>Your vault</H>
-      <VaultCard />
-      <H>Google Calendar</H>
-      <GoogleCard />
-      <H>Jira</H>
-      <JiraCard />
-      <H>Ask with Claude (optional)</H>
-      <ClaudeCard />
-      <H>Permissions</H>
-      <PermissionsCard />
-      <H>Sync between computers</H>
-      <SyncCard />
-      <H>AI assistants</H>
-      <McpCard />
-      <H>Tasks and events</H>
-      <ExamplesCard />
-      <SettingRow icon="folder" title="Stored on this computer" text="Tasks and events live in a local database. Notes are plain Markdown files in your vault. Neither is encrypted by Noteforge, so use full-disk encryption (FileVault, BitLocker, LUKS)." />
-      <H>Shortcuts</H>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-2">
-        {SHORTCUTS.map(([k, t]) => <div key={k} className="flex items-center gap-3 text-sm"><Kbd>{k}</Kbd><span>{t}</span></div>)}
-      </div>
+      {shown && shown.size === 0 && <div className="text-sm text-muted-foreground">No setting matches “{q}”. Try another word, or search everything with Cmd/Ctrl+K.</div>}
+      <Section shown={shown} id="appearance">
+        <div className="theme-grid">
+          {THEMES.map(([id, label, text]) => (
+            <button key={id} className={"theme-card" + (current === id ? " on" : "")} aria-pressed={current === id} onClick={() => { setTheme(id); setCurrent(id); }}>
+              <span className={`swatch sw-${id}`}><i /><i /></span><b>{label}</b><span className="muted">{text}</span>
+            </button>
+          ))}
+        </div>
+        <SizeCard />
+        <MotionCard />
+      </Section>
+      <Section shown={shown} id="vault"><VaultCard /></Section>
+      <Section shown={shown} id="google"><GoogleCard /></Section>
+      <Section shown={shown} id="jira"><JiraCard /></Section>
+      <Section shown={shown} id="claude"><ClaudeCard /></Section>
+      <Section shown={shown} id="permissions"><PermissionsCard /></Section>
+      <Section shown={shown} id="sync"><SyncCard /></Section>
+      <Section shown={shown} id="mcp"><McpCard /></Section>
+      <Section shown={shown} id="examples">
+        <ExamplesCard />
+        <SettingRow icon="folder" title="Stored on this computer" text="Tasks and events live in a local database. Notes are plain Markdown files in your vault. Neither is encrypted by Noteforge, so use full-disk encryption (FileVault, BitLocker, LUKS)." />
+      </Section>
+      <Section shown={shown} id="shortcuts">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-2">
+          {SHORTCUTS.map(([k, t]) => <div key={k} className="flex items-center gap-3 text-sm"><Kbd>{k}</Kbd><span>{t}</span></div>)}
+        </div>
+      </Section>
     </div>
   );
 }

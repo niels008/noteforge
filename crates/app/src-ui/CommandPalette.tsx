@@ -4,9 +4,12 @@
 import { togglePane } from "./resize";
 import { lockApp } from "./lock";
 import { Fragment, useEffect, useRef, useState } from "react";
+import type { NoteSummary } from "./bindings/NoteSummary";
+import { openSettings, searchSettings } from "./settingsIndex";
+import { Icon } from "./components/ui/icon";
 import { go, nav, openItem } from "./nav";
 import { createNote, emptyTrash } from "./notes";
-import { rank } from "./palette";
+import { rank, snippet } from "./palette";
 import { defaultEnd, parse } from "./quickadd";
 import { S, reload } from "./store";
 import { createTaskFromText } from "./tasks";
@@ -16,7 +19,8 @@ import { MAIN } from "./Sidebar";
 import { Dialog, DialogContent, DialogTitle } from "./components/ui/dialog";
 
 /** One line in the palette: a command, a place to go, an item to open, or "create this" for what was typed. */
-interface Entry { kind: string; label: string; run: () => unknown; create?: boolean; sub?: string }
+interface Entry { kind: string; label: string; run: () => unknown; create?: boolean; sub?: string; group?: string }
+const ICONS: Record<string, string> = { Note: "file-text", Task: "square-check-big", Event: "calendar", Folder: "folder", Tag: "tag", Setting: "settings", Command: "sparkles", Page: "arrow-right", Text: "file-text" };
 
 // The shell opens and closes the palette through these.
 let controller: { open: (prefill: string) => void; close: () => void; isOpen: () => boolean } | null = null;
@@ -53,23 +57,50 @@ async function createFrom(text: string): Promise<void> {
   toast("Created");
 }
 
-function commandEntries(setTheme: (id: "ui" | "ui-dark") => void): Entry[] {
-  const goTo = (label: string, route: Route): Entry => ({ kind: "Go to", label, run: () => go(route) });
-  return [
+const MAXES: Record<string, number> = { Pages: 4, Settings: 5, Notes: 6, "In note text": 5, Tasks: 5, Events: 4, "Folders and tags": 4, Commands: 4 };
+
+/** Everything that can be searched, by group. Titles are ranked on this computer; text inside notes comes from `textHits`. */
+function groups(q: string, textHits: NoteSummary[], setTheme: (id: "ui" | "ui-dark") => void): [string, Entry[]][] {
+  const goTo = (kind: string, label: string, route: Route): Entry => ({ kind, label, run: () => go(route) });
+  const note = (n: NoteSummary, sub?: string): Entry => ({ kind: "Note", label: n.title || "Untitled", sub: sub ?? (n.book ? S.bookById.get(n.book)?.name : undefined), run: () => { go({ page: "notes" }); openItem("note", n.id); } });
+  const commands: Entry[] = [
     { kind: "Command", label: "New note", run: createNote },
     { kind: "Command", label: "Lock Noteforge (Ctrl/Cmd+L)", run: lockApp },
-    ...MAIN.map(([id, label]) => goTo(label, { page: id })),
-    goTo("Settings", { page: "settings" }),
     { kind: "Command", label: "Switch to light theme", run: () => setTheme("ui") },
     { kind: "Command", label: "Switch to dark theme", run: () => setTheme("ui-dark") },
     { kind: "Command", label: "Toggle side panel", run: () => document.body.classList.toggle("rail-hidden") },
     { kind: "Command", label: "Toggle sidebar", run: () => { togglePane("side"); } },
     ...(S.side.trash ? [{ kind: "Command", label: "Empty trash", run: emptyTrash }] : []),
-    ...S.side.books.map((b) => goTo(`Folder: ${b.name}`, { page: "scope", kind: "book", id: b.id })),
-    ...S.side.tags.map((t) => goTo(`Tag: ${t.name}`, { page: "scope", kind: "tag", id: t.id })),
-    ...S.tasks.map((t) => ({ kind: "Task", label: t.title || "Untitled", run: () => openItem("task", t.id) })),
-    ...S.events.map((e) => ({ kind: "Event", label: e.title || "Untitled", run: () => openItem("event", e.id) })),
-    ...S.notes.map((n) => ({ kind: "Note", label: n.title || "Untitled", run: () => { go({ page: "notes" }); openItem("note", n.id); } })),
+  ];
+  const pages: Entry[] = [...MAIN.map(([id, label]) => goTo("Page", label, { page: id })), goTo("Page", "Settings", { page: "settings" })];
+  if (!q.trim()) {
+    return [["Recent", S.recent.map((n) => note(n))], ["Pages", pages.slice(0, 6)], ["Commands", commands.slice(0, 4)]];
+  }
+  const ql = q.trim().toLowerCase();
+  const inNotes = (text: string) => text.toLowerCase().includes(ql);
+  const titleNotes = rank(S.notes.map((n) => ({ n, label: n.title || "Untitled" })), q, 6).map((x) => note(x.n));
+  const shownIds = new Set(rank(S.notes.map((n) => ({ n, label: n.title || "Untitled" })), q, 6).map((x) => x.n.id));
+  const textNotes = textHits.filter((n) => !shownIds.has(n.id)).map((n) => note(n, snippet(n.preview, q)));
+  const tasks = S.tasks.map((t) => ({ t, label: t.title || "Untitled" }));
+  const taskTitle = rank(tasks, q, 5).map(({ t }): Entry => ({ kind: "Task", label: t.title || "Untitled", sub: [t.status, t.due && `due ${t.due}`].filter(Boolean).join(" · "), run: () => openItem("task", t.id) }));
+  const taskText = S.tasks.filter((t) => inNotes(t.notes) && !taskTitle.some((e) => e.label === (t.title || "Untitled"))).map((t): Entry => ({ kind: "Task", label: t.title || "Untitled", sub: snippet(t.notes, q), run: () => openItem("task", t.id) }));
+  const eventRow = (e: (typeof S.events)[number], sub: string): Entry => ({ kind: "Event", label: e.title || "Untitled", sub, run: () => openItem("event", e.id) });
+  const evTitle = rank(S.events.map((e) => ({ e, label: e.title || "Untitled" })), q, 4).map(({ e }) => eventRow(e, [e.date, e.start].filter(Boolean).join(" ")));
+  const evText = S.events.filter((e) => inNotes(e.notes) && !evTitle.some((x) => x.label === (e.title || "Untitled"))).map((e) => eventRow(e, snippet(e.notes, q)));
+  const places = [
+    ...S.side.books.map((b) => goTo("Folder", b.name, { page: "scope", kind: "book", id: b.id })),
+    ...S.side.tags.map((t) => goTo("Tag", t.name, { page: "scope", kind: "tag", id: t.id })),
+  ];
+  const settings: Entry[] = searchSettings(q).map((r) => ({ kind: "Setting", label: r.label, run: () => openSettings(r.section) }));
+  return [
+    ["Pages", rank(pages, q, MAXES["Pages"])],
+    ["Settings", settings.slice(0, MAXES["Settings"])],
+    ["Notes", titleNotes],
+    ["In note text", textNotes.slice(0, MAXES["In note text"])],
+    ["Tasks", [...taskTitle, ...taskText].slice(0, MAXES["Tasks"])],
+    ["Events", [...evTitle, ...evText].slice(0, MAXES["Events"])],
+    ["Folders and tags", rank(places, q, MAXES["Folders and tags"])],
+    ["Commands", rank(commands, q, MAXES["Commands"])],
   ];
 }
 
@@ -80,6 +111,7 @@ export function CommandPalette({ setTheme }: { setTheme: (id: "ui" | "ui-dark") 
   const setOpen = (o: boolean) => { openRef.current = o; setOpenState(o); };
   const [q, setQ] = useState("");
   const [index, setIndex] = useState(0);
+  const [textHits, setTextHits] = useState<NoteSummary[]>([]);
 
   useEffect(() => {
     controller = {
@@ -93,16 +125,27 @@ export function CommandPalette({ setTheme }: { setTheme: (id: "ui" | "ui-dark") 
     return () => { controller = null; };
   }, []);
 
+  // Text inside notes is searched by the vault index, a moment after typing stops.
+  useEffect(() => {
+    if (!open || q.trim().length < 2) { setTextHits([]); return; }
+    let stale = false;
+    const t = setTimeout(() => { call("list_notes", { filter: { kind: "all" }, query: q.trim() }).then((r) => { if (!stale) setTextHits(r.slice(0, 12)); }).catch(() => {}); }, 150);
+    return () => { stale = true; clearTimeout(t); };
+  }, [q, open]);
+
   // What to show: "create this" for what was typed, then the best matches (or the first few commands).
   const p = parse(q, S.today);
   const entries: Entry[] = [];
   if (open) {
+    // Plain words are a search first: "create" then comes last. A phrase with a date, time, tag or priority is a creation first.
+    let create: Entry | null = null;
     if (q.trim() && p.title) {
       const when = [p.date && (p.date === S.today ? "Today" : p.date), p.time && p.time + (p.end ? "–" + p.end : "")].filter(Boolean).join(", ");
-      entries.push({ create: true, kind: p.kind ?? "note", label: p.title, sub: when, run: () => createFrom(q) });
+      create = { create: true, kind: p.kind ?? "note", label: p.title, sub: when, run: () => createFrom(q) };
     }
-    const all = commandEntries(setTheme);
-    entries.push(...(q.trim() ? rank(all, q, 8) : all.slice(0, 9)));
+    if (create && p.tokens.length > 0) entries.push(create);
+    for (const [group, list] of groups(q, textHits, setTheme)) for (const e of list) entries.push({ ...e, group });
+    if (create && p.tokens.length === 0) entries.push({ ...create, group: "Create" });
   }
   const active = Math.min(index, Math.max(0, entries.length - 1));
   useEffect(() => { document.getElementById(`pal-opt-${active}`)?.scrollIntoView?.({ block: "nearest" }); }, [active, q]);
@@ -124,7 +167,7 @@ export function CommandPalette({ setTheme }: { setTheme: (id: "ui" | "ui-dark") 
         <>
           <div className="pal-input-wrap">
             <div id="pal-hl" aria-hidden="true">{mirror.map((m, i) => <Fragment key={i}>{m}</Fragment>)}</div>
-            <input id="pal-input" ref={input} type="text" placeholder="Search, or create anything…" aria-label="Search or create" autoComplete="off" spellCheck={false}
+            <input id="pal-input" ref={input} type="text" placeholder="Search everything, or create something…" aria-label="Search or create" autoComplete="off" spellCheck={false}
               role="combobox" aria-expanded="true" aria-controls="pal-list" aria-activedescendant={entries.length ? `pal-opt-${active}` : undefined}
               value={q} onChange={(e) => { setQ(e.target.value); setIndex(0); }}
               onKeyDown={(e) => {
@@ -135,14 +178,18 @@ export function CommandPalette({ setTheme }: { setTheme: (id: "ui" | "ui-dark") 
           <ul id="pal-list" role="listbox">
             {entries.length === 0 && <li className="pal-row none">Nothing matches</li>}
             {entries.map((e, i) => (
-              <li key={i} id={`pal-opt-${i}`} role="option" aria-selected={i === active} className={"pal-row" + (i === active ? " active" : "") + (e.create ? " create" : "")} onClick={() => run(e)}>
-                {e.create && <span className="dot-red" />}
-                <div className="grow"><div className="lbl">{e.label}</div>{e.sub && <div className="muted small">{e.sub}</div>}</div>
-                <span className={e.create ? `kind-pill ${e.kind}` : "kind"}>{e.create ? e.kind[0]?.toUpperCase() + e.kind.slice(1) : e.kind}</span>
-              </li>
+              <Fragment key={i}>
+                {e.group && e.group !== entries[i - 1]?.group && <li role="presentation" className="pal-group">{e.group}</li>}
+                <li id={`pal-opt-${i}`} role="option" aria-selected={i === active} className={"pal-row" + (i === active ? " active" : "") + (e.create ? " create" : "")} onClick={() => run(e)} onMouseMove={() => { if (i !== active) setIndex(i); }}>
+                  {e.create ? <span className="dot-red" /> : <Icon name={ICONS[e.kind] ?? "file"} className="ico" />}
+                  <div className="grow min-w-0"><div className="lbl">{e.label}</div>{e.sub && <div className="muted small sub">{e.sub}</div>}</div>
+                  {e.create ? <span className={`kind-pill ${e.kind}`}>{e.kind[0]?.toUpperCase() + e.kind.slice(1)}</span> : <span className="kind">{e.kind}</span>}
+                  <span className="enter" aria-hidden="true">↵</span>
+                </li>
+              </Fragment>
             ))}
           </ul>
-          <div className="pal-hint">Try: <code>new event tomorrow 10:00 Design meeting</code> · <code>call Anna friday 16:00 #work !high</code></div>
+          <div className="pal-hint">↑↓ to move · ↵ to open · Esc to close. Searches pages, settings, notes (also their text), tasks, events, folders and tags. Or create: <code>call Anna friday 16:00 #work !high</code></div>
         </>
       </DialogContent>
     </Dialog>
