@@ -32,10 +32,13 @@ struct Creds {
 #[derive(Serialize, Deserialize, Clone)]
 struct Prefs {
     jql: String,
+    /// The project in which stories may be created from the Product page. Empty: Noteforge never writes to Jira.
+    #[serde(default)]
+    create_project: String,
 }
 impl Default for Prefs {
     fn default() -> Self {
-        Prefs { jql: DEFAULT_JQL.into() }
+        Prefs { jql: DEFAULT_JQL.into(), create_project: String::new() }
     }
 }
 
@@ -58,9 +61,65 @@ pub struct JiraStatus {
     pub site: String,
     pub email: String,
     pub jql: String,
+    /// Where stories can be created (empty: creating is switched off).
+    pub create_project: String,
     pub issues: u32,
     pub synced_ms: f64,
     pub error: Option<String>,
+}
+
+/// A story that was created.
+#[derive(Serialize, TS)]
+#[ts(export)]
+pub struct JiraCreated {
+    pub key: String,
+    pub url: String,
+}
+
+/// A Jira project key such as `PAY`: capital letters, digits and underscores, starting with a letter.
+fn valid_project_key(k: &str) -> bool {
+    (2..=10).contains(&k.len()) && k.chars().next().is_some_and(|c| c.is_ascii_uppercase()) && k.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+}
+
+/// An issue key as Jira returns it (`PAY-12`), checked before it is put into a link.
+fn issue_key_ok(k: &str) -> bool {
+    k.split_once('-').is_some_and(|(p, n)| valid_project_key(p) && !n.is_empty() && n.len() <= 8 && n.chars().all(|c| c.is_ascii_digit()))
+}
+
+/// The request body for a new story; the description is plain paragraphs in Atlassian's document format.
+fn story_body(project: &str, summary: &str, description: &str) -> serde_json::Value {
+    let paragraphs: Vec<serde_json::Value> = description
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| serde_json::json!({ "type": "paragraph", "content": [{ "type": "text", "text": l }] }))
+        .collect();
+    serde_json::json!({ "fields": {
+        "project": { "key": project },
+        "summary": summary,
+        "issuetype": { "name": "Story" },
+        "description": { "type": "doc", "version": 1, "content": paragraphs },
+    } })
+}
+
+fn post(c: &Creds, path: &str, body: &serde_json::Value) -> Result<serde_json::Value, String> {
+    let url = format!("{}{}", c.site, path);
+    let mut r = agent()
+        .post(&url)
+        .header("Authorization", auth_header(c))
+        .header("Accept", "application/json")
+        .header("Content-Type", "application/json")
+        .send(body.to_string())
+        .map_err(|e| format!("could not reach Jira: {}", e.to_string().chars().take(120).collect::<String>().replace(&c.token, "…")))?;
+    let status = r.status().as_u16();
+    let text = r.body_mut().read_to_string().unwrap_or_default();
+    if status != 201 && status != 200 {
+        let detail = serde_json::from_str::<serde_json::Value>(&text).ok().and_then(|v| v.get("errors").and_then(|e| e.as_object()).and_then(|o| o.values().next().and_then(|m| m.as_str().map(str::to_string))));
+        return Err(match (status, detail) {
+            (400, Some(d)) => format!("Jira: {}", d.chars().take(200).collect::<String>()),
+            _ => http_error(status, &text),
+        });
+    }
+    serde_json::from_str(&text).map_err(|_| "Jira sent something unexpected".to_string())
 }
 
 /// What a pasted Jira link shows in a note: the issue's key, title, status and priority.
@@ -226,6 +285,7 @@ impl Jira {
             site: i.creds.as_ref().map(|c| c.site.clone()).unwrap_or_default(),
             email: i.creds.as_ref().map(|c| c.email.clone()).unwrap_or_default(),
             jql: i.prefs.jql.clone(),
+            create_project: i.prefs.create_project.clone(),
             issues: i.issues.len() as u32,
             synced_ms: i.synced_ms,
             error: i.error.clone(),
@@ -259,6 +319,46 @@ impl Jira {
         Ok(())
     }
 
+    /// Switches story creation on for one project (or off with an empty key).
+    pub fn set_create_project(&self, key: &str) -> Result<(), String> {
+        let key = key.trim().to_ascii_uppercase();
+        if !key.is_empty() && !valid_project_key(&key) {
+            return Err("a project key is capital letters and digits, such as PAY".into());
+        }
+        let mut i = self.inner.lock().unwrap();
+        i.prefs.create_project = key;
+        self.save_prefs(&i.prefs);
+        Ok(())
+    }
+
+    fn save_prefs(&self, prefs: &Prefs) {
+        if let Ok(b) = serde_json::to_vec_pretty(prefs) {
+            let tmp = self.dir.join("jira.json.tmp");
+            if std::fs::write(&tmp, b).is_ok() {
+                let _ = std::fs::rename(tmp, self.dir.join("jira.json"));
+            }
+        }
+    }
+
+    /// Creates one story in the project chosen in Settings. Only ever called after the user confirmed it.
+    pub fn create_story(&self, summary: &str, description: &str) -> Result<JiraCreated, String> {
+        let (creds, project) = {
+            let i = self.inner.lock().unwrap();
+            (i.creds.clone().ok_or("connect Jira first")?, i.prefs.create_project.clone())
+        };
+        if project.is_empty() {
+            return Err("creating stories is switched off: choose a project in Settings > Jira".into());
+        }
+        let summary: String = summary.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(250).collect();
+        if summary.is_empty() {
+            return Err("the story needs a title".into());
+        }
+        let description: String = description.chars().take(6000).collect();
+        let v = post(&creds, "/rest/api/3/issue", &story_body(&project, &summary, &description))?;
+        let key = v.get("key").and_then(|k| k.as_str()).filter(|k| issue_key_ok(k)).ok_or("Jira did not return the new issue")?.to_string();
+        Ok(JiraCreated { url: format!("{}/browse/{}", creds.site, key), key })
+    }
+
     pub fn set_jql(&self, jql: &str) -> Result<(), String> {
         let jql = jql.trim();
         let jql = if jql.is_empty() { DEFAULT_JQL } else { jql };
@@ -268,12 +368,7 @@ impl Jira {
         let mut i = self.inner.lock().unwrap();
         i.prefs.jql = jql.into();
         i.synced = None;
-        if let Ok(b) = serde_json::to_vec_pretty(&i.prefs) {
-            let tmp = self.dir.join("jira.json.tmp");
-            if std::fs::write(&tmp, b).is_ok() {
-                let _ = std::fs::rename(tmp, self.dir.join("jira.json"));
-            }
-        }
+        self.save_prefs(&i.prefs);
         Ok(())
     }
 
@@ -449,6 +544,20 @@ pub async fn jira_set_search(app: tauri::AppHandle, j: JiraState<'_>, jql: Strin
     Ok(jc.status())
 }
 
+/// Switches creating stories on for one project, or off (empty key).
+#[tauri::command]
+pub fn jira_set_create_project(j: JiraState, key: String) -> Result<JiraStatus, String> {
+    j.set_create_project(&key)?;
+    Ok(j.status())
+}
+
+/// Creates a story from a feature idea. The window asks the user to confirm the text first; this only works for the project chosen in Settings.
+#[tauri::command]
+pub async fn jira_create_story(j: JiraState<'_>, summary: String, description: String) -> Result<JiraCreated, String> {
+    let jc = j.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || jc.create_story(&summary, &description)).await.map_err(|e| e.to_string())?
+}
+
 /// The card for a Jira link written in a note (read-only; the link must be on the connected site).
 #[tauri::command]
 pub async fn jira_issue(j: JiraState<'_>, url: String) -> Result<JiraCard, String> {
@@ -467,6 +576,21 @@ pub fn jira_open(j: JiraState, id: String) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn project_keys_and_story_bodies_are_checked() {
+        for ok in ["PAY", "HR2", "A_B"] {
+            assert!(valid_project_key(ok), "{ok}");
+        }
+        for bad in ["", "P", "pay", "1AB", "PAY-1", "WAYTOOLONGKEY", "PA Y"] {
+            assert!(!valid_project_key(bad), "{bad}");
+        }
+        let b = story_body("PAY", "Bulk export", "Line one\n\nLine two");
+        assert_eq!(b["fields"]["project"]["key"], "PAY");
+        assert_eq!(b["fields"]["issuetype"]["name"], "Story");
+        assert_eq!(b["fields"]["description"]["content"].as_array().unwrap().len(), 2);
+        assert!(issue_key_ok("PAY-12") && !issue_key_ok("PAY-") && !issue_key_ok("pay-1") && !issue_key_ok("PAY-1/../x"));
+    }
     use std::sync::Mutex as M;
 
     #[derive(Default)]

@@ -9,7 +9,7 @@ import { go, openItem } from "./nav";
 import { openNoteAtQuote } from "./notes";
 import { addLink } from "./tasklinks";
 import { createTaskFromText } from "./tasks";
-import { call, toast } from "./ui";
+import { ask, call, toast } from "./ui";
 import { Badge } from "./components/ui/badge";
 import { Button, Chip } from "./components/ui/button";
 import { Card } from "./components/ui/card";
@@ -33,12 +33,23 @@ export function ideaText(i: PoIdea, mask = false): string {
   return mask ? maskPersonal(text) : text;
 }
 
-function Idea({ i, mask, onStatus }: { i: PoIdea; mask: boolean; onStatus: (s: PoStatus) => void }) {
+function Idea({ i, mask, project, onStatus }: { i: PoIdea; mask: boolean; project: string; onStatus: (s: PoStatus) => void }) {
   const [made, setMade] = useState(false);
   const open = (id: string) => { go({ page: "notes" }); openItem("note", id); };
   async function makeTask() {
     const id = await createTaskFromText(`Idea: ${i.title}`, { notes: addLink(i.why, i.sources[0]?.title ?? "") });
     if (id) { setMade(true); toast("Task created"); }
+  }
+  async function createStory() {
+    const text = ideaText(i, true); // what goes to Jira has personal details masked, always
+    const ok = await ask({ title: `Create a story in ${project}?`, text: `This writes to Jira (project ${project}):\n\n${text.slice(0, 600)}`, ok: "Create story" });
+    if (!ok) return;
+    try {
+      const made = await call("jira_create_story", { summary: i.title, description: text });
+      await call("po_set_status", { title: i.title, status: "planned" });
+      onStatus(await call("po_status"));
+      toast(`Created ${made.key}`);
+    } catch (e) { toast(String(e), true); }
   }
   async function copy() {
     try { await navigator.clipboard.writeText(ideaText(i, mask)); toast(mask ? "Copied, personal details masked" : "Copied"); } catch { toast("Could not copy", true); }
@@ -62,6 +73,7 @@ function Idea({ i, mask, onStatus }: { i: PoIdea; mask: boolean; onStatus: (s: P
         <span className="grow" />
         <Button size="sm" variant="secondary" title="The local model writes a user story with acceptance criteria" onClick={() => { const s = i.sources[0]; if (s) openAskAbout(s.id, s.title, `Write a user story with acceptance criteria for this feature idea: "${i.title}". Why it matters: ${i.why} Evidence from this meeting: "${i.quote}"`); }}><Icon name="sparkles" /> Draft story</Button>
         <Button size="sm" onClick={() => void copy()}><Icon name="copy" /> Copy for Jira</Button>
+        {project && !i.similar_key && i.status === "" && <Button size="sm" variant="secondary" onClick={() => void createStory()}>Create story in {project}</Button>}
         <Button size="sm" variant="secondary" disabled={made} onClick={() => void makeTask()}>{made ? "Task added" : "Make task"}</Button>
       </div>
     </Card>
@@ -88,6 +100,7 @@ export function ProductPage() {
   const [days, setDays] = useState("30");
   const [ready, setReady] = useState<boolean | null>(null);
   const [jira, setJira] = useState<boolean | null>(null);
+  const [createIn, setCreateIn] = useState(""); // the Jira project stories may be created in ("" = off)
   const timer = useRef<number | undefined>(undefined);
   const [sort, setSort] = useState<"meetings" | "new" | "az">("meetings");
   const [hideDecided, setHideDecided] = useState(localStorage.getItem("nf.po.hide") !== "0"); // rejected and done ideas are hidden by default
@@ -97,7 +110,7 @@ export function ProductPage() {
 
   useEffect(() => {
     call("meet_status").then((s) => setReady(!!s.models.find((m) => m.id === s.settings.llm)?.installed)).catch(() => setReady(null));
-    call("jira_status").then((s) => setJira(s.connected)).catch(() => setJira(null));
+    call("jira_status").then((s) => { setJira(s.connected); setCreateIn(s.connected ? s.create_project : ""); }).catch(() => setJira(null));
     call("po_status").then(setSt).catch(() => {});
   }, []);
   useEffect(() => {
@@ -158,7 +171,7 @@ export function ProductPage() {
         {st && (group ? groupThemes(sorted(shown(st.ideas, hideDecided), sort)) : [{ theme: "", items: sorted(shown(st.ideas, hideDecided), sort) }]).map((g) => (
           <div key={g.theme} className="flex flex-col gap-3">
             {g.theme && <h3 className="mt-2 text-sm font-semibold text-muted-foreground">{g.theme} <span className="font-normal">({g.items.length})</span></h3>}
-            {g.items.map((i) => <Idea key={i.title} i={i} mask={mask} onStatus={setSt} />)}
+            {g.items.map((i) => <Idea key={i.title} i={i} mask={mask} project={createIn} onStatus={setSt} />)}
           </div>
         ))}
       </div>

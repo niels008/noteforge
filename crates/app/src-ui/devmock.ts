@@ -45,7 +45,7 @@ const events: EventView[] = [
   { id: "e4", title: "Team offsite", notes: "", date: day(1), start: null, end: null, book: "b2", tags: ["t1"], done: false, readonly: false },
   { id: "e5", title: "Dentist", notes: "", date: day(3), start: "09:00", end: "09:45", book: null, tags: [], done: false, readonly: false },
 ];
-const jira = { connected: false, site: "", email: "", jql: "assignee = currentUser() AND resolution = Unresolved" };
+const jira = { connected: false, site: "", email: "", jql: "assignee = currentUser() AND resolution = Unresolved", create_project: "" };
 const jiraState = (): Result<"jira_status"> => ({ ...jira, issues: jira.connected ? 2 : 0, synced_ms: Date.now(), error: null });
 const JTASKS: TaskView[] = [
   { id: "j:PAY-12", title: "PAY-12 Fix rounding in the payslip export", notes: "Jira · In Progress\nhttps://demo.atlassian.net/browse/PAY-12", status: "doing", priority: 3, due: day(1), time: null, parent: null, book: null, tags: [], readonly: true },
@@ -229,6 +229,8 @@ const handlers: Handlers = {
   jira_refresh: () => jiraState(),
   jira_set_search: ({ jql }) => { jira.jql = jql; return jiraState(); },
   jira_open: () => {},
+  jira_set_create_project: ({ key }) => { jira.create_project = key.trim().toUpperCase(); return jiraState(); },
+  jira_create_story: ({ summary }) => { if (!jira.create_project) throw "creating stories is switched off"; const key = `${jira.create_project}-${100 + Math.floor(Math.random() * 800)}`; void summary; return { key, url: `${jira.site}/browse/${key}` }; },
   gcal_status: () => gcalState(),
   gcal_save_client: () => { gcal.configured = true; return gcalState(); },
   gcal_save_ical: ({ url }) => { if (!url.includes("/private-")) throw new Error("use the Secret address in iCal format (it contains /private- and ends in .ics), not the public address"); gcal.ical = true; gcal.connected = true; return gcalState(); },

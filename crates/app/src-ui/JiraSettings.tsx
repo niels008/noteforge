@@ -17,6 +17,7 @@ export function JiraCard() {
   const [email, setEmail] = useState("");
   const [token, setToken] = useState("");
   const [jql, setJql] = useState<string | null>(null);
+  const [project, setProject] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const refresh = useCallback(() => call("jira_status").then(setSt).catch(() => {}), []);
   useEffect(() => { void refresh(); const t = setInterval(() => void refresh(), 3000); return () => clearInterval(t); }, [refresh]);
@@ -49,6 +50,12 @@ export function JiraCard() {
             <Label className="text-sm" htmlFor="jira-jql"><b>Which issues</b> <span className="text-muted-foreground">(a Jira search; empty restores the default: assigned to you and unresolved)</span></Label>
             <Input id="jira-jql" spellCheck={false} autoComplete="off" value={jql ?? st.jql} onChange={(e) => setJql(e.target.value)} />
             <div><Button disabled={busy || jql === null || jql === st.jql} onClick={() => void run(async () => { const s = await call("jira_set_search", { jql: jql ?? "" }); setJql(null); return s; })}>Use this search</Button></div>
+          </div>
+          <div className="flex flex-col gap-1 rounded-lg border border-border p-3">
+            <Label className="text-sm" htmlFor="jira-project"><b>Create stories from Product ideas</b> <span className="text-muted-foreground">(optional; empty keeps Noteforge strictly read-only)</span></Label>
+            <Input id="jira-project" className="w-40" spellCheck={false} autoComplete="off" placeholder="Project key, e.g. PAY" value={project ?? st.create_project} onChange={(e) => setProject(e.target.value.toUpperCase())} />
+            <p className="text-xs text-muted-foreground">Each story is created only after you confirm its text, in this one project. An API token carries all of your Jira permissions, so use an account that may create issues in this project only.</p>
+            <div><Button disabled={busy || project === null || project === st.create_project} onClick={() => void run(async () => { const s = await call("jira_set_create_project", { key: project ?? "" }); setProject(null); return s; })}>{(project ?? st.create_project) ? "Allow in this project" : "Switch off"}</Button></div>
           </div>
         </>
       )}

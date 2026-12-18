@@ -18,6 +18,7 @@ import type { GcalStatus } from "./bindings/GcalStatus";
 import type { GraphView } from "./bindings/GraphView";
 import type { JiraCard } from "./bindings/JiraCard";
 import type { JiraStatus } from "./bindings/JiraStatus";
+import type { JiraCreated } from "./bindings/JiraCreated";
 import type { LinkRef } from "./bindings/LinkRef";
 import type { MeetPrompt } from "./bindings/MeetPrompt";
 import type { MeetSettings } from "./bindings/MeetSettings";
@@ -139,6 +140,8 @@ export interface Commands {
   jira_refresh: Cmd<{}, JiraStatus>;
   jira_set_search: Cmd<{ jql: string }, JiraStatus>;
   jira_open: Cmd<{ id: string }, void>;
+  jira_set_create_project: Cmd<{ key: string }, JiraStatus>;
+  jira_create_story: Cmd<{ summary: string; description: string }, JiraCreated>;
   jira_issue: Cmd<{ url: string }, JiraCard>;
   meet_stop: Cmd<{ title: string; notes: string }, NoteView>;
   meet_discard: Cmd<{}, void>;

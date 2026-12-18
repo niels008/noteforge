@@ -203,7 +203,7 @@ flowchart LR
 Key modules in `crates/app/src`: `main.rs` (command registration, window, lifecycle), `service.rs` (the one place
 notes, tasks and events are read and written, shared by the UI and the MCP server), `vault.rs` (safe path handling
 for the notes folder), `index.rs` (search index), `secrets.rs`, `applock.rs`, `mcp_server.rs`/`mcp.rs`, `syncapp.rs`,
-`gcal.rs`/`maccal.rs`/`ical.rs`/`jira.rs` (read-only integrations), `callwatch.rs` (microphone-in-use detection),
+`gcal.rs`/`maccal.rs`/`ical.rs`/`jira.rs` (read-only integrations; `jira.rs` can also create stories when you switch that on), `callwatch.rs` (microphone-in-use detection),
 `meetapp.rs` (recording sessions, settings, models), `ask.rs` (question answering over notes), `brief.rs` (daily briefing and reminder), `po.rs` (product ideas from meetings), `perms.rs`.
 
 ### Where data lives
@@ -234,7 +234,7 @@ for the notes folder), `index.rs` (search index), `secrets.rs`, `applock.rs`, `m
 | Hugging Face | HTTPS download | when the user downloads a model | Checksummed |
 | Google Calendar / Google OAuth | HTTPS | only if connected | Read-only scope |
 | Secret iCal address | HTTPS to `calendar.google.com` | only if configured | No redirects |
-| Jira Cloud | HTTPS to the user's site | only if connected | Read-only search, no redirects |
+| Jira Cloud | HTTPS to the user's site | only if connected | Read-only search, no redirects. Creating a story (POST) only if a project is set in Settings > Jira and the user confirms each one |
 | Mac calendars | EventKit, local | only if enabled | Read-only |
 | Recording, transcription, summaries, Ask | local helper processes | when used | Nothing leaves the computer |
 
@@ -289,7 +289,7 @@ defaults are closed and every external connection is opt-in.
 **Integrations**
 - Google: scope `calendar.events.readonly` only, PKCE, loopback redirect, token revoked on disconnect, error
   messages never include tokens. Calendar events cannot be edited or deleted from the app.
-- Jira: read-only search; issues cannot be changed from the app; "Open in Jira" only for issues already loaded.
+- Jira: read-only search. The one write is optional and off by default: **Create story** on a Product idea, only in the project set in Settings > Jira, only after a confirmation that shows the text (personal details masked), and it creates a new story only (no edits, no deletes). Use a Jira account that may create issues in that project only, since an API token carries all of an account's permissions; "Open in Jira" only for issues already loaded.
 - External links: only an allowlist of hosts can be opened from the app.
 
 **Development**
@@ -402,7 +402,7 @@ Settings > Google Calendar shows your Google events in the calendar (read-only) 
 
 **Briefing** (sidebar) answers "what still needs doing?" from every place Noteforge knows about: your own tasks, Jira issues, today's events (Mac calendars, iCal or Google) and the unchecked to-dos in meeting notes from the last 14 days that are not tasks yet ("Make task" turns one into a task that links back to the note). It is grouped as overdue, due today, events today, from recent meetings, the next 7 days and no date; Refresh asks Jira and the calendar for fresh data first. An optional **daily reminder** (off by default; time and weekdays-only are set on the page) shows one notification with counts only, never task titles, once a day while the app runs (after wake-up if the computer was asleep). Nothing is sent anywhere; settings are in `brief.json` in the app data folder.
 
-**Product** (sidebar) is for a product owner. The local language model reads recent meeting notes (summary and transcript, up to 8 notes from the last 7 to 90 days) and lists feature ideas that people asked for or complained about, each with a quote as evidence. Quotes are checked against the note text and flagged when they are not word for word in it, the same idea in several meetings is merged ("3 meetings"), and ideas that look like an issue on your Jira list are marked "Maybe already PAY-12" so you do not add them twice (connect Jira and set its search to the whole project to compare with the whole backlog). Each idea can be copied as text for a Jira story or turned into a task. Jira is only read, never written. It needs the summary model (Meetings > Models), runs on this computer, keeps the last finished run in `po-ideas.json` in the app data folder (so it is still there after a restart, and ideas that were not in the run before are marked "New"), and the ideas are suggestions: check the quotes before acting. Code: `crates/app/src/brief.rs`, `po.rs`.
+**Product** (sidebar) is for a product owner. The local language model reads recent meeting notes (summary and transcript, up to 8 notes from the last 7 to 90 days) and lists feature ideas that people asked for or complained about, each with a quote as evidence. Quotes are checked against the note text and flagged when they are not word for word in it, the same idea in several meetings is merged ("3 meetings"), and ideas that look like an issue on your Jira list are marked "Maybe already PAY-12" so you do not add them twice (connect Jira and set its search to the whole project to compare with the whole backlog). Each idea can be copied as text for a Jira story or turned into a task. Jira is only read, unless you switch on **Create story** (Settings > Jira, one project, a confirmation each time). It needs the summary model (Meetings > Models), runs on this computer, keeps the last finished run in `po-ideas.json` in the app data folder (so it is still there after a restart, and ideas that were not in the run before are marked "New"), and the ideas are suggestions: check the quotes before acting. Code: `crates/app/src/brief.rs`, `po.rs`.
 
 ## Jira
 
