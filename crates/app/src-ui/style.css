@@ -904,3 +904,5 @@ body.sidebar-hidden #sidebar { display: none; }
 :root[data-theme^="ui"] .tb-left .round:hover:not(:disabled), :root[data-theme^="ui"] .tb-right .round:hover:not(:disabled) { background: var(--frame-hover); }
 .nav-group { white-space: nowrap; }
 .nav-group span { overflow: hidden; text-overflow: ellipsis; }
+.strip-btn { position: relative; }
+.strip-badge { position: absolute; top: 1px; right: 0; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-size: 10px; font-weight: 700; line-height: 15px; text-align: center; }

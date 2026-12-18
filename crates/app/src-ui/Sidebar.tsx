@@ -15,13 +15,6 @@ export const MAIN: [Page, string, string][] = [
   ["graph", "Graph", NAV_ICONS.graph], ["secrets", "Secrets", NAV_ICONS.secrets], ["tasks", "Board", NAV_ICONS.tasks], ["events", "Events", NAV_ICONS.events],
 ];
 
-// The main pages in groups: what you do today, what you know, and the work tools.
-const GROUPS: { label: string; pages: Page[] }[] = [
-  { label: "Plan", pages: ["today", "upcoming", "calendar", "tasks", "events"] },
-  { label: "Knowledge", pages: ["notes", "meetings", "ask", "graph"] },
-  { label: "Work", pages: ["brief", "product", "secrets"] },
-];
-
 const isRoute = (r: Route) => JSON.stringify(nav.route) === JSON.stringify(r);
 
 interface RowAction { icon?: string; text?: string; title: string; run: () => unknown }
@@ -141,8 +134,6 @@ export function Sidebar() {
     try { localStorage.setItem(FOLDED_KEY, JSON.stringify(next)); } catch { /* storage unavailable */ }
     return next;
   });
-  const today = S.today;
-  const dueCount = S.tasks.filter((t) => !t.parent && t.status !== "done" && t.due && t.due <= today).length + S.events.filter((e) => e.date === today).length;
   const recent = S.recent.filter((n) => !n.pinned).slice(0, 4);
   const kids = new Map<string | null, BookView[]>();
   for (const b of S.side.books) {
@@ -152,17 +143,6 @@ export function Sidebar() {
   const openNote = (id: string) => () => { go({ page: "notes" }); openItem("note", id); };
   return (
     <>
-      {GROUPS.map((g) => (
-        <Fragment key={g.label}>
-          <GroupHead label={g.label} open={isOpen(g.label)} onToggle={() => toggle(g.label)} />
-          <Fold open={isOpen(g.label)}>
-            {g.pages.map((id) => {
-              const [, label, icon] = MAIN.find((m) => m[0] === id)!;
-              return <NavRow key={id} icon={icon} label={label} route={{ page: id }} count={id === "today" ? dueCount || null : null} />;
-            })}
-          </Fold>
-        </Fragment>
-      ))}
 
       {(S.favorites.length > 0 || recent.length > 0) && <GroupHead label="Favorites & recent" open={isOpen("notes")} onToggle={() => toggle("notes")} />}
       <Fold open={isOpen("notes")}>

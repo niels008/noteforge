@@ -65,10 +65,14 @@ it("renders the Graph page shell with an accessible canvas", async () => {
 });
 
 describe("sidebar and dialogs", () => {
-  it("renders every main page link and the empty folder and tag hints", async () => {
+  it("renders every main page on the icon strip once, and the folder, tag and trash rows in the tree", async () => {
     const { Sidebar } = await import("./Sidebar");
+    const { Strip } = await import("./Strip");
+    const strip = renderToString(<Strip />);
+    for (const label of ["Today", "Upcoming", "Calendar", "Notes", "Graph", "Secrets", "Board", "Events", "Meetings", "Ask", "Briefing", "Product"]) expect(strip).toContain(`aria-label="${label}"`);
     const html = renderToString(<Sidebar />);
-    for (const label of ["Today", "Upcoming", "Calendar", "Notes", "Graph", "Secrets", "Board", "Events", "Trash"]) expect(html).toContain(label);
+    for (const label of ["Today", "Upcoming", "Calendar", "Board", "Events", "Secrets"]) expect(html, `${label} is only on the strip`).not.toContain(`>${label}<`);
+    expect(html).toContain("Trash");
     expect(html).toContain("No folders yet");
     expect(html).toContain("No tags yet");
   });
