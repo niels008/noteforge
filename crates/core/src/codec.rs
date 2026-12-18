@@ -15,6 +15,7 @@
 //!   with status `None`.
 //! - **v4:** notes gain a trailing `trashed` byte after the status. Older notes decode as not trashed.
 //! - **v5:** two new document kinds, task (4) and event (5). Existing kinds are unchanged.
+//! - **v6:** events gain a trailing `done` byte after the tags. v5 events decode as not done.
 //!
 //! To change the layout: bump [`FORMAT_VERSION`], keep decoding every older version, and add a test
 //! that decodes golden bytes of the old version. An unknown (newer) version is rejected with
@@ -28,7 +29,7 @@ use crate::model::{Body, Book, Event, Note, Status, Tag, Task, TaskStatus};
 /// First byte of every payload written by this version of the codec (legacy payloads start with a kind).
 const MARKER: u8 = 0;
 /// Layout version written by [`encode_body`].
-pub const FORMAT_VERSION: u8 = 5;
+pub const FORMAT_VERSION: u8 = 6;
 
 const KIND_NOTE: u8 = 1;
 const KIND_BOOK: u8 = 2;
@@ -195,6 +196,7 @@ pub fn encode_body(body: &Body) -> Vec<u8> {
             w.opt(&e.end);
             w.opt(&e.book);
             w.set(&e.tags);
+            w.u8(e.done as u8);
         }
     }
     w.0
@@ -254,6 +256,7 @@ pub fn decode_body(bytes: &[u8]) -> Result<Body, CodecError> {
             end: r.opt()?,
             book: r.opt()?,
             tags: r.set()?,
+            done: version >= 6 && r.u8()? != 0,
         }),
         other => return Err(CodecError::BadKind(other)),
     };
@@ -382,6 +385,22 @@ mod tests {
         // title(4) + notes(4) follow the three header bytes; the status byte comes next.
         bytes[3 + 4 + 4] = 9;
         assert_eq!(decode_body(&bytes), Err(CodecError::BadTaskStatus(9)));
+    }
+
+    #[test]
+    fn v5_events_decode_as_not_done_and_done_roundtrips() {
+        // Golden bytes written by the previous release (header version 5: no done byte).
+        let event = [
+            MARKER, 5, KIND_EVENT, 1, 0, 0, 0, b'E', // title
+            0, 0, 0, 0, // notes
+            10, 0, 0, 0, b'2', b'0', b'2', b'6', b'-', b'1', b'0', b'-', b'2', b'9', // date
+            0, 0, 0, // no start, no end, no book
+            0, 0, 0, 0, // no tags
+        ];
+        let Body::Event(e) = decode_body(&event).unwrap() else { panic!("not an event") };
+        assert_eq!((e.title.as_str(), e.done), ("E", false));
+        let done = Body::Event(Event { title: "x".into(), done: true, ..Event::default() });
+        assert_eq!(decode_body(&encode_body(&done)).unwrap(), done);
     }
 
     #[test]

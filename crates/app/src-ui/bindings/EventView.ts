@@ -2,6 +2,10 @@
 
 export type EventView = { id: string, title: string, notes: string, date: string, start: string | null, end: string | null, book: string | null, tags: Array<string>, 
 /**
+ * Ticked off by the user.
+ */
+done: boolean, 
+/**
  * Comes from Google Calendar: shown, but not editable here.
  */
 readonly: boolean, };

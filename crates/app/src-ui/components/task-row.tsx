@@ -7,6 +7,9 @@ import { openItem } from "../nav";
 import { S, subtasksOf } from "../store";
 import { Badge, TagBadge } from "./ui/badge";
 import { Icon } from "./ui/icon";
+import { Checkbox } from "./ui/checkbox";
+import { saveEvent } from "../events";
+import { celebrate } from "../motion";
 import { FolderPick, PriorityPick, StatusLozenge } from "./task-parts";
 
 export interface RowOpts { showDate?: boolean; compact?: boolean }
@@ -45,13 +48,19 @@ export function TaskRow({ t, showDate = false, compact = false }: { t: TaskView 
   );
 }
 
+/** The tick that marks an event as done (not for Google events, which are read only here). */
+export function EventDone({ e }: { e: EventView }) {
+  return <Checkbox checked={e.done} aria-label={e.done ? `Mark “${e.title}” as not done` : `Mark “${e.title}” as done`}
+    onCheckedChange={(on) => { void saveEvent(e, { done: on }).then(() => { if (on) setTimeout(() => celebrate(e.id), 240); }); }} />;
+}
+
 export function EventRow({ e, showDate = false, compact = false }: { e: EventView } & RowOpts) {
   const when = [showDate && shortDate(e.date), e.start ? timeLabel(e.start) + (e.end ? "–" + timeLabel(e.end) : "") : "All day"].filter(Boolean).join(" ");
   return (
-    <div className={`item event${compact ? " compact" : ""}`} tabIndex={0} role="button" data-id={e.id}
+    <div className={`item event${compact ? " compact" : ""}${e.done ? " is-done" : ""}`} tabIndex={0} role="button" data-id={e.id}
       onClick={() => openItem("event", e.id)}
       onKeyDown={(ev) => { if (ev.key === "Enter" && ev.target === ev.currentTarget) openItem("event", e.id); }}>
-      <span className="dot-red" />
+      {e.readonly ? <span className="dot-red" /> : <span className="ev-check" onClick={(ev) => ev.stopPropagation()} onKeyDown={(ev) => ev.stopPropagation()}><EventDone e={e} /></span>}
       <div className="body">
         <div className="title">{e.title || "Untitled"}</div>
         <div className="meta"><span className="muted">{when}</span>{tagsOf(e.tags).slice(0, 3).map((tg) => <TagBadge key={tg.id} tag={tg} />)}</div>

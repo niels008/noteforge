@@ -39,11 +39,11 @@ const tasks: TaskView[] = [
   { id: "k7", title: "Find a venue", notes: "", status: "todo", priority: 0, due: null, time: null, parent: "k5", book: null, tags: [], readonly: false },
 ];
 const events: EventView[] = [
-  { id: "e1", title: "Design meeting", notes: "Bring the mockups.", date: today, start: "10:00", end: "11:00", book: "b2", tags: ["t1"], readonly: false },
-  { id: "e2", title: "Lunch with Sam", notes: "", date: today, start: "12:30", end: "13:30", book: "b3", tags: [], readonly: false },
-  { id: "e3", title: "Overlapping call", notes: "", date: today, start: "10:30", end: "11:30", book: null, tags: [], readonly: false },
-  { id: "e4", title: "Team offsite", notes: "", date: day(1), start: null, end: null, book: "b2", tags: ["t1"], readonly: false },
-  { id: "e5", title: "Dentist", notes: "", date: day(3), start: "09:00", end: "09:45", book: null, tags: [], readonly: false },
+  { id: "e1", title: "Design meeting", notes: "Bring the mockups.", date: today, start: "10:00", end: "11:00", book: "b2", tags: ["t1"], done: false, readonly: false },
+  { id: "e2", title: "Lunch with Sam", notes: "", date: today, start: "12:30", end: "13:30", book: "b3", tags: [], done: false, readonly: false },
+  { id: "e3", title: "Overlapping call", notes: "", date: today, start: "10:30", end: "11:30", book: null, tags: [], done: false, readonly: false },
+  { id: "e4", title: "Team offsite", notes: "", date: day(1), start: null, end: null, book: "b2", tags: ["t1"], done: false, readonly: false },
+  { id: "e5", title: "Dentist", notes: "", date: day(3), start: "09:00", end: "09:45", book: null, tags: [], done: false, readonly: false },
 ];
 const jira = { connected: false, site: "", email: "", jql: "assignee = currentUser() AND resolution = Unresolved" };
 const jiraState = (): Result<"jira_status"> => ({ ...jira, issues: jira.connected ? 2 : 0, synced_ms: Date.now(), error: null });
@@ -58,7 +58,7 @@ const po = { phase: "idle", started: 0, job: 0, done: false };
 const macCals = [{ id: "c1", title: "niels@work", account: "Google (work)" }, { id: "c2", title: "Birthdays", account: "iCloud" }];
 const gcal = { macOn: false, macSel: ["c1", "c2"], configured: false, ical: false, connected: false, connecting: false, prompt_event: true, prompt_mic: true };
 const gcalState = (): Result<"gcal_status"> => ({ ...gcal, synced_ms: gcal.connected ? Date.now() : 0, events: gcal.connected ? 1 : 0, error: null, mic_supported: true, mac_supported: true, mac_on: gcal.macOn, mac_access: gcal.macOn ? "granted" : "undetermined", mac_calendars: gcal.macOn ? macCals.map((c) => ({ ...c, selected: gcal.macSel.includes(c.id) })) : [] });
-const GEVENT: EventView = { id: "g:demo", title: "Sprint planning (Google)", notes: "Google Meet: https://meet.google.com/abc-defg-hij", date: today, start: "14:00", end: "15:00", book: null, tags: [], readonly: true };
+const GEVENT: EventView = { id: "g:demo", title: "Sprint planning (Google)", notes: "Google Meet: https://meet.google.com/abc-defg-hij", date: today, start: "14:00", end: "15:00", book: null, tags: [], done: false, readonly: true };
 let locked = location.search.includes("locked");
 const sync = { enabled: false, name: "My Mac", offer: false, devices: [] as { id: string; name: string; address: string | null; connected: boolean; last_sync_ms: number | null }[] };
 // ---- permissions (simulated; "?onboard" shows the first-run screen) ----
@@ -146,7 +146,7 @@ const handlers: Handlers = {
   update_task: ({ id, input }) => { Object.assign(tasks.find((t) => t.id === id) ?? missing("task"), input); },
   delete_task: ({ id }) => { for (let i = tasks.length - 1; i >= 0; i--) if (tasks[i]?.id === id || tasks[i]?.parent === id) tasks.splice(i, 1); },
   list_events: () => [...events.map((e) => ({ ...e })), ...(gcal.connected ? [{ ...GEVENT }] : [])],
-  create_event: ({ input }) => { const id = newId("e"); events.push({ id, ...input, readonly: false }); return id; },
+  create_event: ({ input }) => { const id = newId("e"); events.push({ id, ...input, done: input.done ?? false, readonly: false }); return id; },
   update_event: ({ id, input }) => { Object.assign(events.find((e) => e.id === id) ?? missing("event"), input); },
   delete_event: ({ id }) => { const i = events.findIndex((e) => e.id === id); if (i >= 0) events.splice(i, 1); },
   vault_info: () => ({ path: "/demo/Noteforge Vault", notes: live().length, folders: books.length, attachments: 0 }),

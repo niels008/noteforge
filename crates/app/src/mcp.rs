@@ -398,6 +398,7 @@ fn run(notes: &mut Notes, name: &str, a: &Value) -> (Result<Value, String>, Stri
                     end: arg_str(a, "end")?.map(str::to_string),
                     book: None,
                     tags,
+                    done: false,
                 };
                 let id = notes.create_event(input)?;
                 detail = format!("created id={id}");
@@ -418,6 +419,7 @@ fn run(notes: &mut Notes, name: &str, a: &Value) -> (Result<Value, String>, Stri
                     end: patch_str(a, "end", cur.end.clone())?,
                     book: cur.book.clone(),
                     tags,
+                    done: cur.done,
                 };
                 notes.update_event(id, input)?;
                 detail = format!("id={id}");

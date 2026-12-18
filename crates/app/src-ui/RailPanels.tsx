@@ -11,7 +11,7 @@ import { createTaskFromText, dayEntries, saveTask } from "./tasks";
 import { saveEvent } from "./events";
 import { ask, call, toast } from "./ui";
 import { recordMeeting } from "./MeetPrompt";
-import { EventRow, TaskRow } from "./components/task-row";
+import { EventDone, EventRow, TaskRow } from "./components/task-row";
 import { TagEditor } from "./components/tag-editor";
 import { useAutosave } from "./components/use-autosave";
 import { Button } from "./components/ui/button";
@@ -252,7 +252,7 @@ function EventForm({ e }: { e: EventView }) {
   useEffect(() => { call("note_names").then(setNames).catch(() => {}); }, []);
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-center gap-2"><span className="dot-red big" /><span className="grow" /><CloseButton /></div>
+      <div className="flex items-center gap-2">{e.readonly ? <span className="dot-red big" /> : <label className="flex cursor-pointer items-center gap-2 text-sm"><EventDone e={e} />Done</label>}<span className="grow" /><CloseButton /></div>
       <Input className={TITLE} value={title} placeholder="Event title" aria-label="Title" onChange={(ev) => { setTitle(ev.target.value); text.schedule(); }} />
       <div className="flex flex-wrap gap-2">
         <DatePicker className="w-auto" aria-label="Date" value={e.date} onChange={(d) => { if (d) void save({ date: d }); }} />

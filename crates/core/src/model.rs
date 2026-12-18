@@ -104,6 +104,8 @@ pub struct Event {
     pub end: Option<String>,
     pub book: Option<DocId>,
     pub tags: BTreeSet<DocId>,
+    /// Ticked off by the user (an event that has happened and is dealt with).
+    pub done: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

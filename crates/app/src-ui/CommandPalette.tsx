@@ -39,7 +39,7 @@ async function createFrom(text: string): Promise<void> {
   } else if (p.kind === "event") {
     if (!p.date) { toast("Say when it is, for example “tomorrow 10:00”", true); return; }
     const tags = await ensureTags(p.tags);
-    const id = await call("create_event", { input: { title: p.title, notes: "", date: p.date, start: p.time, end: p.end ?? defaultEnd(p.time), book: null, tags } });
+    const id = await call("create_event", { input: { title: p.title, notes: "", date: p.date, start: p.time, end: p.end ?? defaultEnd(p.time), book: null, tags, done: false } });
     await reload();
     openItem("event", id);
   } else {

@@ -850,3 +850,9 @@ body.widget #widget-root { width: 100%; }
 .trash-can { width: 1em; height: 1em; overflow: visible; }
 .trash-lid { transform-box: view-box; transform-origin: 4px 6px; transition: transform var(--t-med, 180ms) var(--ease, ease-out); }
 .nav-row.lid-open .trash-lid { transform: translate(-1px, -2px) rotate(-32deg); }
+
+/* Events can be ticked off */
+.item.event > .ev-check { margin: 5px 8px 0 0; display: inline-flex; }
+.item.event.is-done .meta { opacity: .6; }
+.blk.event.is-done { opacity: .55; }
+.blk.event.is-done .b-title { text-decoration: line-through; }

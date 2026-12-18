@@ -36,7 +36,7 @@ export async function addExamples(today: string): Promise<number> {
     }
   }
   for (const [title, offset, start, end, notes] of EVENTS) {
-    await call("create_event", { input: { title, notes, date: addDays(today, offset), start, end, book: null, tags: [tag] } });
+    await call("create_event", { input: { title, notes, date: addDays(today, offset), start, end, book: null, tags: [tag], done: false } });
     added++;
   }
   return added;

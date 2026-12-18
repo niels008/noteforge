@@ -82,7 +82,7 @@ function titleFor(): [string, string | null] {
 
 // ---- saving ---------------------------------------------------------------------------------------
 
-const inputOf = (e: EventView, patch: Partial<EventInput>): EventInput => ({ title: e.title, notes: e.notes, date: e.date, start: e.start, end: e.end, book: e.book, tags: e.tags, ...patch });
+const inputOf = (e: EventView, patch: Partial<EventInput>): EventInput => ({ title: e.title, notes: e.notes, date: e.date, start: e.start, end: e.end, book: e.book, tags: e.tags, done: e.done, ...patch });
 async function saveEvent(e: EventView, patch: Partial<EventInput>) {
   try { await call("update_event", { id: e.id, input: inputOf(e, patch) }); } catch (err) { toast(String(err), true); }
   await reload("page");
@@ -118,7 +118,7 @@ function QuickCreate({ q, onClose }: { q: Quick; onClose: () => void }) {
   }, [onClose]);
 
   function build(): EventInput {
-    const base = { title: title.trim() || "(No title)", notes: "", date: date || q.date, book: null, tags: [] };
+    const base = { title: title.trim() || "(No title)", notes: "", date: date || q.date, book: null, tags: [], done: false };
     if (allDay || !start) return { ...base, start: null, end: null };
     const s = toMinutes(start);
     let e = toMinutes(end || start);
@@ -189,7 +189,7 @@ function track(move: (e: PointerEvent) => void, end: (cancelled: boolean) => voi
 function EventBlockView({ b, style, dragging, onDrag }: { b: EventBlock; style: CSSProperties; dragging: boolean; onDrag: (ev: ReactPointerEvent, e: EventView, mode: "move" | "resize") => void }) {
   const e = b.e;
   return (
-    <div className={"blk event" + (dragging ? " dragging" : "")} style={style} tabIndex={0} role="button" data-id={e.id}
+    <div className={"blk event" + (dragging ? " dragging" : "") + (e.done ? " is-done" : "")} style={style} tabIndex={0} role="button" data-id={e.id}
       onKeyDown={(ev) => { if (ev.key === "Enter") openItem("event", e.id); }} onPointerDown={(ev) => onDrag(ev, e, "move")}>
       <span className="dot-red" />
       <div className="b-title">{e.title || "Untitled"}</div>

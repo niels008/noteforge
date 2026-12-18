@@ -135,6 +135,8 @@ pub struct EventView {
     pub end: Option<String>,
     pub book: Option<String>,
     pub tags: Vec<String>,
+    /// Ticked off by the user.
+    pub done: bool,
     /// Comes from Google Calendar: shown, but not editable here.
     pub readonly: bool,
 }
@@ -152,6 +154,8 @@ pub struct EventInput {
     pub book: Option<String>,
     #[serde(default)]
     pub tags: Vec<String>,
+    #[serde(default)]
+    pub done: bool,
 }
 
 /// A link target shown in backlink lists and the graph.
@@ -1123,6 +1127,7 @@ impl Notes {
                 end: e.end.clone(),
                 book: e.book.clone(),
                 tags: e.tags.iter().cloned().collect(),
+                done: e.done,
                 readonly: false,
             })
             .collect();
@@ -1158,6 +1163,7 @@ impl Notes {
             end,
             book: input.book,
             tags: input.tags.into_iter().collect(),
+            done: input.done,
         })
     }
 
@@ -1730,7 +1736,7 @@ mod tests {
     fn events_validate_and_sort() {
         let mut n = open_test(temp_db("events"));
         let ev = |title: &str, date: &str, start: Option<&str>, end: Option<&str>| EventInput {
-            title: title.into(), notes: String::new(), date: date.into(), start: start.map(Into::into), end: end.map(Into::into), book: None, tags: vec![],
+            title: title.into(), notes: String::new(), date: date.into(), start: start.map(Into::into), end: end.map(Into::into), book: None, tags: vec![], done: false,
         };
         let late = n.create_event(ev("Dinner", "2026-10-29", Some("19:00"), None)).unwrap();
         let early = n.create_event(ev("Review", "2026-10-29", Some("10:00"), Some("11:00"))).unwrap();
@@ -1742,6 +1748,15 @@ mod tests {
         assert!(n.create_event(ev("", "2026-10-29", None, None)).is_err());
         n.update_event(&late, ev("Dinner with Pete", "2026-10-30", Some("19:30"), None)).unwrap();
         assert_eq!(n.list_events().last().unwrap().date, "2026-10-30");
+        // Ticking an event off is kept, and an update that does not mention it clears it only if the caller says so.
+        let mut tick = ev("Review done", "2026-10-31", Some("09:00"), None);
+        tick.done = true;
+        let id = n.create_event(tick).unwrap();
+        assert!(n.list_events().iter().find(|e| e.id == id).unwrap().done);
+        assert!(!n.list_events().iter().find(|e| e.id == late).unwrap().done);
+        n.update_event(&id, ev("Review done", "2026-10-31", Some("09:00"), None)).unwrap();
+        assert!(!n.list_events().iter().find(|e| e.id == id).unwrap().done);
+        n.delete_event(&id).unwrap();
         n.delete_event(&early).unwrap();
         assert_eq!(n.list_events().len(), 2);
     }

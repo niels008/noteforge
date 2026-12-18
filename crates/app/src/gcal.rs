@@ -687,6 +687,7 @@ impl Gcal {
             end: e.end.clone(),
             book: None,
             tags: vec![],
+            done: false,
             readonly: true,
         }).collect()
     }
