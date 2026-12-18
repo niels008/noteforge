@@ -231,6 +231,14 @@ fn load_saved(path: &PathBuf) -> Option<Saved> {
     serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
 }
 
+/// The last saved run for other parts of the app (the MCP server): ideas with your decisions applied, and when it was saved.
+pub fn saved_run(dir: &std::path::Path) -> Option<(u64, Vec<PoIdea>)> {
+    let s = load_saved(&dir.join("po-ideas.json"))?;
+    let mut ideas = s.ideas;
+    apply_marks(&mut ideas, &s.marks);
+    Some((s.saved_ms, ideas))
+}
+
 fn save_saved(path: &PathBuf, s: &Saved) {
     if let Ok(text) = serde_json::to_string(s) {
         let _ = std::fs::write(path, text); // a failed save only means the page is empty after a restart

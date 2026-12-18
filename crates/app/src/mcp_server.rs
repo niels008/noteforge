@@ -174,7 +174,7 @@ fn respond(stream: &mut TcpStream, status: u16, body: &str, extra: &[(&str, &str
 
 /// Decides what to answer. Separated from the socket so it can be tested.
 /// Returns `(status, body, changed)`; `audit` is called for each tool call.
-fn route(req: &Request, cfg: &Config, port: u16, notes: &Mutex<Notes>, audit: &mut dyn FnMut(&Audit)) -> (u16, String, bool) {
+fn route(req: &Request, cfg: &Config, port: u16, notes: &Mutex<Notes>, dir: &Path, audit: &mut dyn FnMut(&Audit)) -> (u16, String, bool) {
     let err = |s: u16, m: &str| (s, json!({ "error": m }).to_string(), false);
     if req.path != "/mcp" {
         return err(404, "not found");
@@ -205,7 +205,7 @@ fn route(req: &Request, cfg: &Config, port: u16, notes: &Mutex<Notes>, audit: &m
         return (200, json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32600, "message": "batches are not supported" } }).to_string(), false);
     }
     let Ok(mut guard) = notes.lock() else { return err(500, "internal state is unavailable") };
-    let out = mcp::handle(&mut guard, &Policy { allow_write: cfg.allow_write }, &msg);
+    let out = mcp::handle_with(&mut guard, &Policy { allow_write: cfg.allow_write }, &mcp::Ext { data_dir: Some(dir) }, &msg);
     drop(guard);
     if let Some(a) = &out.audit {
         audit(a);
@@ -258,7 +258,7 @@ pub fn start(
                     match read_request(&mut stream) {
                         Err((status, msg)) => respond(&mut stream, status, &json!({ "error": msg }).to_string(), &[]),
                         Ok(req) => {
-                            let (status, body, changed) = route(&req, &snapshot, snapshot.port, &notes, &mut |a| write_audit(&dir, a));
+                            let (status, body, changed) = route(&req, &snapshot, snapshot.port, &notes, &dir, &mut |a| write_audit(&dir, a));
                             let extra: &[(&str, &str)] = if status == 401 { &[("WWW-Authenticate", "Bearer")] } else if status == 405 { &[("Allow", "POST")] } else { &[] };
                             respond(&mut stream, status, &body, extra);
                             if changed {
@@ -298,7 +298,7 @@ mod tests {
     const PING: &str = r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#;
 
     fn go(r: &Request, c: &Config, n: &Mutex<Notes>) -> (u16, String, bool) {
-        route(r, c, 4000, n, &mut |_| {})
+        route(r, c, 4000, n, std::path::Path::new("."), &mut |_| {})
     }
 
     #[test]
@@ -361,10 +361,10 @@ mod tests {
         let (n, _) = setup("tools");
         let call = r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"create_note","arguments":{"title":"Secret plans","body":"TOP SECRET TEXT"}}}"#;
         let mut log: Vec<Audit> = Vec::new();
-        let (s, body, changed) = route(&req("POST", "/mcp", &GOOD, call), &cfg("secret", false), 4000, &n, &mut |a| log.push(a.clone()));
+        let (s, body, changed) = route(&req("POST", "/mcp", &GOOD, call), &cfg("secret", false), 4000, &n, std::path::Path::new("."), &mut |a| log.push(a.clone()));
         assert_eq!(s, 200);
         assert!(body.contains("\"isError\":true") && !changed);
-        let (_, _, changed) = route(&req("POST", "/mcp", &GOOD, call), &cfg("secret", true), 4000, &n, &mut |a| log.push(a.clone()));
+        let (_, _, changed) = route(&req("POST", "/mcp", &GOOD, call), &cfg("secret", true), 4000, &n, std::path::Path::new("."), &mut |a| log.push(a.clone()));
         assert!(changed);
         assert_eq!(log.len(), 2);
         assert!(!log[0].ok && log[1].ok && log.iter().all(|a| a.write));

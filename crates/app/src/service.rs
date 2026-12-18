@@ -817,6 +817,15 @@ impl Notes {
         Ok(new)
     }
 
+    /// Moves a note to a folder given by its path such as `Work/Clients` (created if missing; empty is the vault root). Returns the new id.
+    pub fn move_to_folder(&mut self, id: &str, folder: &str) -> Result<String, String> {
+        let folder = folder.trim().trim_matches('/');
+        self.index.ensure_folder(folder)?;
+        let new = self.index.move_to(id, folder)?;
+        self.sync_meta()?;
+        Ok(new)
+    }
+
     pub fn set_note_tags(&mut self, id: &str, tags: Vec<String>) -> Result<(), String> {
         let mut names = Vec::new();
         for t in &tags {

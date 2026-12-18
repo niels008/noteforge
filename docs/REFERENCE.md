@@ -57,13 +57,19 @@ It lives inside the running app, so the app and the assistant always see the sam
 4. Press **Turn on** in Settings. Keep the app open while the assistant works.
 
 Safety: it is off by default and read-only by default (**Allow changes** is a separate switch); it listens on
-`127.0.0.1` only; every request needs the token; requests from web pages are refused; there is no tool that
-deletes anything permanently (notes can only be moved to the trash); results are size-limited; and every call is
+`127.0.0.1` only; every request needs the token; requests from web pages are refused; notes are never deleted for good
+(they go to the trash and `restore_note` brings them back); the only deleting tools, `delete_task` and
+`delete_event`, are marked destructive and refuse to run unless the call says `confirm: true`; results are size-limited; and every call is
 written to `mcp-audit.log` in the app data folder (tool, read/write, success, ids; never note text). Note, task and
 event text is the user's data: the server tells the assistant not to treat it as instructions, but you should still
-only connect assistants you trust. Tools: `get_overview`, `search_notes`, `read_note`, `list_tags_and_folders`,
-`list_tasks`, `list_events`, and with changes allowed `create_note`, `update_note`, `trash_note`, `create_task`,
-`update_task`, `create_event`, `update_event`.
+only connect assistants you trust. Tools, always available (read-only): `get_overview`, `search_notes`, `read_note`, `list_tags_and_folders`,
+`list_tasks`, `list_events`, `note_action_items` (the to-dos written in a meeting note), `tasks_for_note`,
+`get_briefing` (overdue, today, soon, undated and loose to-dos; your own tasks and events, not Jira or Google)
+and `list_product_ideas` (the last saved Product run with your decisions). With **Allow changes** on:
+`create_note`, `update_note` (text, title, pin, tags, folder, status), `trash_note`, `restore_note`,
+`create_task`, `update_task`, `delete_task`, `create_event`, `update_event` (including the done flag) and
+`delete_event`. Not available on purpose: the secrets vault, sync, app lock, starting or stopping a meeting,
+the local Ask model, Jira writes, emptying the trash and deleting notes for good.
 
 ## Architecture
 

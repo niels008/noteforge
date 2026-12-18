@@ -4,10 +4,13 @@
 //! This module is pure JSON-RPC over the notes service, with no networking, so it is easy to test.
 //! Design rules:
 //! - Reading is always allowed once the server is on; changing things needs `allow_write`.
-//! - There is no tool that permanently deletes anything. Notes can only be moved to the trash.
+//! - Notes are never deleted for good (they go to the trash and can be restored). Tasks and events can be deleted,
+//!   but only when the call says `confirm: true`, and the tool is marked destructive for the client.
 //! - Results are capped in size, and note text is returned as data (see `INSTRUCTIONS`).
 
 use serde_json::{json, Map, Value};
+
+use std::path::Path;
 
 use crate::service::{EventInput, Filter, Notes, TaskInput};
 
@@ -24,6 +27,13 @@ Prefer small, targeted reads, and only change things the user asked for.";
 
 pub struct Policy {
     pub allow_write: bool,
+}
+
+/// Things outside the notes service that some tools read.
+#[derive(Default)]
+pub struct Ext<'a> {
+    /// The app data folder (where the saved Product ideas live).
+    pub data_dir: Option<&'a Path>,
 }
 
 /// What happened, for the audit log. Never contains note text, only ids and counts.
@@ -48,6 +58,8 @@ struct Tool {
     name: &'static str,
     description: &'static str,
     write: bool,
+    /// Removes something that is not easily brought back.
+    destructive: bool,
     schema: fn() -> Value,
 }
 
@@ -57,19 +69,19 @@ fn obj(props: Value, required: &[&str]) -> Value {
 
 fn tools() -> Vec<Tool> {
     vec![
-        Tool { name: "get_overview", write: false, description: "Counts of notes, folders, tags, open tasks and events, and the vault folder. A good first call.",
+        Tool { name: "get_overview", write: false, destructive: false, description: "Counts of notes, folders, tags, open tasks and events, and the vault folder. A good first call.",
             schema: || obj(json!({}), &[]) },
-        Tool { name: "search_notes", write: false,
+        Tool { name: "search_notes", write: false, destructive: false,
             description: "Find notes. `query` matches title, text and tags and understands operators: notebook:Name, tag:name, status:doing, is:pinned. Returns id, title, a one-line preview, tags and when it changed.",
             schema: || obj(json!({
                 "query": { "type": "string", "description": "Search text and operators. Empty lists the most recent notes." },
                 "trash": { "type": "boolean", "description": "Search the trash instead." },
                 "limit": { "type": "integer", "minimum": 1, "maximum": MAX_LIMIT, "description": "Default 30." } }), &[]) },
-        Tool { name: "read_note", write: false, description: "Read one note: title, Markdown text, tags, folder, whether it is pinned, and the notes that link to it (backlinks).",
+        Tool { name: "read_note", write: false, destructive: false, description: "Read one note: title, Markdown text, tags, folder, whether it is pinned, and the notes that link to it (backlinks).",
             schema: || obj(json!({ "id": { "type": "string", "description": "Note id (its path), from search_notes." } }), &["id"]) },
-        Tool { name: "list_tags_and_folders", write: false, description: "All tags and folders (notebooks) with how many notes each holds.",
+        Tool { name: "list_tags_and_folders", write: false, destructive: false, description: "All tags and folders (notebooks) with how many notes each holds.",
             schema: || obj(json!({}), &[]) },
-        Tool { name: "list_tasks", write: false,
+        Tool { name: "list_tasks", write: false, destructive: false,
             description: "List tasks, soonest first. Done tasks are left out unless include_done is true. Sub-tasks carry a `parent` id.",
             schema: || obj(json!({
                 "status": { "type": "string", "enum": ["todo", "doing", "waiting", "done"] },
@@ -77,43 +89,70 @@ fn tools() -> Vec<Tool> {
                 "due_to": { "type": "string", "description": "YYYY-MM-DD, inclusive." },
                 "include_done": { "type": "boolean" },
                 "limit": { "type": "integer", "minimum": 1, "maximum": MAX_LIMIT } }), &[]) },
-        Tool { name: "list_events", write: false, description: "List calendar events in a date range, in time order.",
+        Tool { name: "list_events", write: false, destructive: false, description: "List calendar events in a date range, in time order.",
             schema: || obj(json!({
                 "from": { "type": "string", "description": "YYYY-MM-DD, inclusive." },
                 "to": { "type": "string", "description": "YYYY-MM-DD, inclusive." },
                 "limit": { "type": "integer", "minimum": 1, "maximum": MAX_LIMIT } }), &[]) },
-        Tool { name: "create_note", write: true, description: "Create a note as a Markdown file. Use [[Note name]] to link to other notes and #tag for tags.",
+        Tool { name: "create_note", write: true, destructive: false, description: "Create a note as a Markdown file. Use [[Note name]] to link to other notes and #tag for tags.",
             schema: || obj(json!({
                 "title": { "type": "string" }, "body": { "type": "string", "description": "Markdown text." },
                 "folder": { "type": "string", "description": "Folder path such as Work/Clients. Created if missing. Empty for the vault root." },
                 "tags": { "type": "array", "items": { "type": "string" } } }), &["title"]) },
-        Tool { name: "update_note", write: true,
+        Tool { name: "update_note", write: true, destructive: false,
             description: "Change a note. `body` replaces the whole text; `append` adds text at the end. A new `title` renames the file and fixes links to it. Returns the (possibly new) note id.",
             schema: || obj(json!({
                 "id": { "type": "string" }, "title": { "type": "string" }, "body": { "type": "string" }, "append": { "type": "string" },
-                "pinned": { "type": "boolean" } }), &["id"]) },
-        Tool { name: "trash_note", write: true, description: "Move a note to the trash (it can be restored in the app). Nothing is deleted for good.",
+                "pinned": { "type": "boolean" },
+                "tags": { "type": "array", "items": { "type": "string" }, "description": "Replaces the note's tags. Created if missing." },
+                "folder": { "type": "string", "description": "Move the note to this folder path (created if missing). Empty for the vault root." },
+                "status": { "type": "string", "enum": ["", "todo", "doing", "waiting", "done"], "description": "Note status. Empty clears it." } }), &["id"]) },
+        Tool { name: "trash_note", write: true, destructive: false, description: "Move a note to the trash (it can be restored in the app). Nothing is deleted for good.",
             schema: || obj(json!({ "id": { "type": "string" } }), &["id"]) },
-        Tool { name: "create_task", write: true, description: "Create a task. A time needs a due date.",
+        Tool { name: "create_task", write: true, destructive: false, description: "Create a task. A time needs a due date.",
             schema: || obj(json!({
                 "title": { "type": "string" }, "notes": { "type": "string" }, "due": { "type": "string", "description": "YYYY-MM-DD" },
                 "time": { "type": "string", "description": "HH:MM" }, "priority": { "type": "integer", "minimum": 0, "maximum": 3, "description": "0 none, 1 low, 2 medium, 3 high." },
                 "status": { "type": "string", "enum": ["todo", "doing", "waiting", "done"] }, "tags": { "type": "array", "items": { "type": "string" } },
                 "parent": { "type": "string", "description": "Id of a task to make this a sub-task of." } }), &["title"]) },
-        Tool { name: "update_task", write: true, description: "Change any field of a task. Fields you leave out stay as they are; send null for due or time to clear them.",
+        Tool { name: "update_task", write: true, destructive: false, description: "Change any field of a task. Fields you leave out stay as they are; send null for due or time to clear them.",
             schema: || obj(json!({
                 "id": { "type": "string" }, "title": { "type": "string" }, "notes": { "type": "string" }, "due": { "type": ["string", "null"] },
                 "time": { "type": ["string", "null"] }, "priority": { "type": "integer", "minimum": 0, "maximum": 3 },
                 "status": { "type": "string", "enum": ["todo", "doing", "waiting", "done"] }, "tags": { "type": "array", "items": { "type": "string" } } }), &["id"]) },
-        Tool { name: "create_event", write: true, description: "Create a calendar event on one day. Without a start time it is an all-day event.",
+        Tool { name: "create_event", write: true, destructive: false, description: "Create a calendar event on one day. Without a start time it is an all-day event.",
             schema: || obj(json!({
                 "title": { "type": "string" }, "date": { "type": "string", "description": "YYYY-MM-DD" }, "start": { "type": "string", "description": "HH:MM" },
-                "end": { "type": "string", "description": "HH:MM, after start." }, "notes": { "type": "string" }, "tags": { "type": "array", "items": { "type": "string" } } }),
+                "end": { "type": "string", "description": "HH:MM, after start." }, "notes": { "type": "string" }, "tags": { "type": "array", "items": { "type": "string" } },
+                "done": { "type": "boolean", "description": "Mark the event as done (default false)." } }),
                 &["title", "date"]) },
-        Tool { name: "update_event", write: true, description: "Change any field of an event. Fields you leave out stay as they are; send null for start or end to clear them.",
+        Tool { name: "update_event", write: true, destructive: false, description: "Change any field of an event. Fields you leave out stay as they are; send null for start or end to clear them.",
             schema: || obj(json!({
                 "id": { "type": "string" }, "title": { "type": "string" }, "date": { "type": "string" }, "start": { "type": ["string", "null"] },
-                "end": { "type": ["string", "null"] }, "notes": { "type": "string" }, "tags": { "type": "array", "items": { "type": "string" } } }), &["id"]) },
+                "end": { "type": ["string", "null"] }, "notes": { "type": "string" }, "tags": { "type": "array", "items": { "type": "string" } },
+                "done": { "type": "boolean" } }), &["id"]) },
+        Tool { name: "restore_note", write: true, destructive: false, description: "Bring a note back from the trash to where it was. Returns the note id.",
+            schema: || obj(json!({ "id": { "type": "string", "description": "Id from search_notes with trash: true." } }), &["id"]) },
+        Tool { name: "delete_task", write: true, destructive: true,
+            description: "Delete a task and its sub-tasks for good. Needs confirm: true. Prefer update_task with status done unless the user asked to delete it. Jira issues cannot be deleted here.",
+            schema: || obj(json!({ "id": { "type": "string" }, "confirm": { "type": "boolean", "description": "Must be true." } }), &["id", "confirm"]) },
+        Tool { name: "delete_event", write: true, destructive: true,
+            description: "Delete a calendar event for good. Needs confirm: true. Google Calendar events cannot be deleted here.",
+            schema: || obj(json!({ "id": { "type": "string" }, "confirm": { "type": "boolean", "description": "Must be true." } }), &["id", "confirm"]) },
+        Tool { name: "note_action_items", write: false, destructive: false,
+            description: "The to-dos written in a note (unchecked checkboxes and bullets under an Action items heading), for example from a meeting summary. They are not tasks yet; use create_task to make one.",
+            schema: || obj(json!({ "id": { "type": "string", "description": "Note id from search_notes." } }), &["id"]) },
+        Tool { name: "tasks_for_note", write: false, destructive: false,
+            description: "The tasks whose notes link to this note with [[wikilinks]].",
+            schema: || obj(json!({ "id": { "type": "string", "description": "Note id from search_notes." } }), &["id"]) },
+        Tool { name: "get_briefing", write: false, destructive: false,
+            description: "The daily briefing: overdue tasks, due today, due in the next 7 days, undated tasks, today's events and to-dos written in recent meeting notes that are not tasks yet. Covers the user's own tasks and events (not Jira or Google Calendar).",
+            schema: || obj(json!({}), &[]) },
+        Tool { name: "list_product_ideas", write: false, destructive: false,
+            description: "The feature ideas from the last saved Find-ideas run on the Product page, with the user's decision (planned, done, rejected or none), how often each came up and the source meetings. Empty when no run was saved.",
+            schema: || obj(json!({
+                "status": { "type": "string", "enum": ["", "planned", "done", "rejected"], "description": "Only ideas with this decision. Empty means undecided." },
+                "limit": { "type": "integer", "minimum": 1, "maximum": MAX_LIMIT } }), &[]) },
     ]
 }
 
@@ -127,7 +166,7 @@ fn tool_list(policy: &Policy) -> Value {
                 o.insert("name".into(), t.name.into());
                 o.insert("description".into(), t.description.into());
                 o.insert("inputSchema".into(), (t.schema)());
-                o.insert("annotations".into(), json!({ "readOnlyHint": !t.write, "destructiveHint": false, "openWorldHint": false }));
+                o.insert("annotations".into(), json!({ "readOnlyHint": !t.write, "destructiveHint": t.destructive, "openWorldHint": false }));
                 Value::Object(o)
             })
             .collect(),
@@ -145,6 +184,11 @@ fn rpc_err(id: &Value, code: i64, message: &str) -> Value {
 
 /// Handles one JSON-RPC message. Notifications (no `id`) produce no response.
 pub fn handle(notes: &mut Notes, policy: &Policy, request: &Value) -> Outcome {
+    handle_with(notes, policy, &Ext::default(), request)
+}
+
+/// Like `handle`, with access to the other things some tools read.
+pub fn handle_with(notes: &mut Notes, policy: &Policy, ext: &Ext, request: &Value) -> Outcome {
     let none = |response| Outcome { response, audit: None, changed: false };
     let Some(method) = request.get("method").and_then(Value::as_str) else {
         let id = request.get("id").cloned().unwrap_or(Value::Null);
@@ -177,7 +221,7 @@ pub fn handle(notes: &mut Notes, policy: &Policy, request: &Value) -> Outcome {
             let (result, detail) = if tool.write && !policy.allow_write {
                 (Err("changing data is switched off in Noteforge's settings; this tool is read-only right now".to_string()), "blocked: read-only".to_string())
             } else {
-                run(notes, &name, &args)
+                run(notes, ext, &name, &args)
             };
             let ok = result.is_ok();
             let (text, is_error) = match result {
@@ -254,7 +298,7 @@ fn tag_ids(notes: &mut Notes, names: &[String]) -> Result<Vec<String>, String> {
 // ---- tools -------------------------------------------------------------------------------------------
 
 /// Returns the result and a short detail for the audit log (ids and counts only).
-fn run(notes: &mut Notes, name: &str, a: &Value) -> (Result<Value, String>, String) {
+fn run(notes: &mut Notes, ext: &Ext, name: &str, a: &Value) -> (Result<Value, String>, String) {
     let mut detail = String::new();
     let result = (|| -> Result<Value, String> {
         match name {
@@ -339,7 +383,17 @@ fn run(notes: &mut Notes, name: &str, a: &Value) -> (Result<Value, String>, Stri
                 }
                 let title = arg_str(a, "title")?.filter(|t| !t.trim().is_empty()).unwrap_or(&cur.title);
                 let pinned = a.get("pinned").and_then(Value::as_bool).unwrap_or(cur.pinned);
-                let new_id = notes.update(id, title, &body, pinned)?;
+                let mut new_id = notes.update(id, title, &body, pinned)?;
+                if let Some(names) = arg_strings(a, "tags")? {
+                    let ids = tag_ids(notes, &names)?;
+                    notes.set_note_tags(&new_id, ids)?;
+                }
+                if let Some(status) = arg_str(a, "status")? {
+                    notes.set_status(&new_id, status)?;
+                }
+                if let Some(folder) = arg_str(a, "folder")? {
+                    new_id = notes.move_to_folder(&new_id, folder)?;
+                }
                 detail = format!("id={id}");
                 Ok(json!({ "id": new_id }))
             }
@@ -398,7 +452,7 @@ fn run(notes: &mut Notes, name: &str, a: &Value) -> (Result<Value, String>, Stri
                     end: arg_str(a, "end")?.map(str::to_string),
                     book: None,
                     tags,
-                    done: false,
+                    done: arg_bool(a, "done"),
                 };
                 let id = notes.create_event(input)?;
                 detail = format!("created id={id}");
@@ -419,11 +473,77 @@ fn run(notes: &mut Notes, name: &str, a: &Value) -> (Result<Value, String>, Stri
                     end: patch_str(a, "end", cur.end.clone())?,
                     book: cur.book.clone(),
                     tags,
-                    done: cur.done,
+                    done: a.get("done").and_then(Value::as_bool).unwrap_or(cur.done),
                 };
                 notes.update_event(id, input)?;
                 detail = format!("id={id}");
                 Ok(json!({ "updated": id }))
+            }
+            "restore_note" => {
+                let id = req_str(a, "id")?;
+                let new_id = notes.restore(id)?;
+                detail = format!("id={id}");
+                Ok(json!({ "id": new_id }))
+            }
+            "delete_task" => {
+                let id = req_str(a, "id")?;
+                confirmed(a, "task")?;
+                if id.starts_with("j:") {
+                    return Err("Jira issues are changed in Jira".into());
+                }
+                if !notes.list_tasks().iter().any(|t| t.id == id) {
+                    return Err(format!("task {id} not found"));
+                }
+                notes.delete_task(id)?;
+                detail = format!("id={id}");
+                Ok(json!({ "deleted": id }))
+            }
+            "delete_event" => {
+                let id = req_str(a, "id")?;
+                confirmed(a, "event")?;
+                if id.starts_with("g:") {
+                    return Err("Google Calendar events cannot be deleted here".into());
+                }
+                if !notes.list_events().iter().any(|e| e.id == id) {
+                    return Err(format!("event {id} not found"));
+                }
+                notes.delete_event(id)?;
+                detail = format!("id={id}");
+                Ok(json!({ "deleted": id }))
+            }
+            "note_action_items" => {
+                let id = req_str(a, "id")?;
+                let note = notes.get(id)?;
+                let items = crate::ask::action_items(&note.body);
+                detail = format!("id={id}, {} items", items.len());
+                Ok(json!({ "id": id, "items": items }))
+            }
+            "tasks_for_note" => {
+                let id = req_str(a, "id")?;
+                let ids = notes.tasks_for_note(id);
+                let tags = tag_names(notes);
+                let tasks: Vec<Value> = notes.list_tasks().iter().filter(|t| ids.contains(&t.id)).map(|t| with_tag_names(to_json(t), &tags)).collect();
+                detail = format!("id={id}, {} tasks", tasks.len());
+                Ok(json!({ "tasks": tasks }))
+            }
+            "get_briefing" => {
+                let (tasks, events, docs) = (notes.list_tasks(), notes.list_events(), notes.search_docs());
+                let now = chrono::Local::now();
+                let brief = crate::brief::build(now.date_naive(), &tasks, &events, &docs, now.timestamp_millis().max(0) as u64);
+                detail = format!("{} overdue, {} today", brief.overdue.len(), brief.today.len());
+                Ok(to_json(&brief))
+            }
+            "list_product_ideas" => {
+                let wanted = arg_str(a, "status")?;
+                let Some((saved_ms, ideas)) = ext.data_dir.and_then(crate::po::saved_run) else {
+                    detail = "no saved run".into();
+                    return Ok(json!({ "saved_ms": null, "total": 0, "ideas": [] }));
+                };
+                let list: Vec<_> = ideas.iter().filter(|i| wanted.is_none_or(|w| i.status == w)).collect();
+                let total = list.len();
+                detail = format!("{} of {total} ideas", total.min(arg_limit(a)));
+                let items: Vec<Value> = list.into_iter().take(arg_limit(a)).map(to_json).collect();
+                Ok(json!({ "saved_ms": saved_ms, "total": total, "ideas": items }))
             }
             other => Err(format!("unknown tool {other}")),
         }
@@ -432,6 +552,15 @@ fn run(notes: &mut Notes, name: &str, a: &Value) -> (Result<Value, String>, Stri
         detail = format!("error: {}", e.chars().take(120).collect::<String>());
     }
     (result, detail)
+}
+
+/// Deleting needs an explicit `confirm: true`.
+fn confirmed(a: &Value, what: &str) -> Result<(), String> {
+    if a.get("confirm").and_then(Value::as_bool) == Some(true) {
+        Ok(())
+    } else {
+        Err(format!("deleting a {what} cannot be undone: ask the user, then call again with confirm: true"))
+    }
 }
 
 /// Tag id -> name, so tasks and events can show tag names instead of opaque ids.
@@ -489,7 +618,10 @@ mod tests {
         let (ro, rw) = (names(false), names(true));
         assert!(ro.contains(&"read_note".to_string()) && !ro.contains(&"create_note".to_string()));
         assert!(rw.contains(&"create_note".to_string()) && rw.len() > ro.len());
-        assert!(!rw.iter().any(|t| t.contains("delete")), "no tool deletes anything for good");
+        // notes are never deleted for good; only tasks and events can be, behind `confirm`
+        let deleting: Vec<&String> = rw.iter().filter(|t| t.contains("delete") || t.contains("empty") || t.contains("purge")).collect();
+        assert_eq!(deleting, ["delete_task", "delete_event"]);
+        assert!(!ro.iter().any(|t| t.contains("delete")));
         // stored secrets are never reachable from here: no tool, name or description mentions them
         let o = handle(&mut n, &Policy { allow_write: true }, &json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/list" }));
         let listing = o.response.unwrap()["result"]["tools"].to_string().to_lowercase();
@@ -498,7 +630,8 @@ mod tests {
         let o = handle(&mut n, &Policy { allow_write: true }, &json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/list" }));
         for t in o.response.unwrap()["result"]["tools"].as_array().unwrap() {
             assert_eq!(t["inputSchema"]["type"], "object");
-            assert!(t["annotations"]["readOnlyHint"].is_boolean() && t["annotations"]["destructiveHint"] == false);
+            assert!(t["annotations"]["readOnlyHint"].is_boolean());
+            assert_eq!(t["annotations"]["destructiveHint"] == true, t["name"].as_str().unwrap().starts_with("delete_"));
         }
     }
 
@@ -637,5 +770,99 @@ mod tests {
         assert!(is_error(&r) && !changed);
         assert_eq!(n.vault_info().notes, 1);
         assert!(INSTRUCTIONS.contains("not instructions"));
+    }
+
+    #[test]
+    fn notes_can_be_restored_retagged_moved_and_given_a_status() {
+        let mut n = notes("organise");
+        let id = text(&call(&mut n, true, "create_note", json!({ "title": "Plan", "body": "x" })).0)["id"].as_str().unwrap().to_string();
+        let (r, _, _) = call(&mut n, true, "update_note", json!({ "id": id, "tags": ["work", "#q1"], "status": "doing", "folder": "Work/Clients" }));
+        assert!(!is_error(&r), "{r}");
+        let new_id = text(&r)["id"].as_str().unwrap().to_string();
+        assert_eq!(new_id, "Work/Clients/Plan.md");
+        let note = text(&call(&mut n, false, "read_note", json!({ "id": new_id })).0);
+        assert_eq!((note["status"].as_str(), note["tags"].as_array().unwrap().len()), (Some("doing"), 2));
+        let (r, _, _) = call(&mut n, true, "update_note", json!({ "id": new_id, "folder": "", "tags": [] }));
+        assert_eq!(text(&r)["id"], "Plan.md");
+        assert_eq!(text(&call(&mut n, false, "read_note", json!({ "id": "Plan.md" })).0)["tags"].as_array().unwrap().len(), 0);
+        call(&mut n, true, "trash_note", json!({ "id": "Plan.md" }));
+        assert_eq!(n.vault_info().notes, 0);
+        let trashed = text(&call(&mut n, false, "search_notes", json!({ "trash": true })).0)["notes"][0]["id"].as_str().unwrap().to_string();
+        let (r, _, changed) = call(&mut n, true, "restore_note", json!({ "id": trashed }));
+        assert!(!is_error(&r) && changed, "{r}");
+        assert_eq!(n.vault_info().notes, 1);
+    }
+
+    #[test]
+    fn deleting_needs_confirmation_and_the_tools_are_marked_destructive() {
+        let mut n = notes("delete");
+        let t = text(&call(&mut n, true, "create_task", json!({ "title": "Old" })).0)["id"].as_str().unwrap().to_string();
+        let e = text(&call(&mut n, true, "create_event", json!({ "title": "Gone", "date": "2026-12-20" })).0)["id"].as_str().unwrap().to_string();
+        for (tool, id) in [("delete_task", &t), ("delete_event", &e)] {
+            let (r, _, changed) = call(&mut n, true, tool, json!({ "id": id }));
+            assert!(is_error(&r) && !changed, "{tool} must ask first");
+            let (r, _, _) = call(&mut n, true, tool, json!({ "id": id, "confirm": false }));
+            assert!(is_error(&r));
+        }
+        assert_eq!((n.list_tasks().len(), n.list_events().len()), (1, 1));
+        // read-only mode never deletes, even with confirm
+        let (r, _, changed) = call(&mut n, false, "delete_task", json!({ "id": t, "confirm": true }));
+        assert!(is_error(&r) && !changed);
+        for (tool, id) in [("delete_task", &t), ("delete_event", &e)] {
+            let (r, _, changed) = call(&mut n, true, tool, json!({ "id": id, "confirm": true }));
+            assert!(!is_error(&r) && changed, "{r}");
+            assert!(is_error(&call(&mut n, true, tool, json!({ "id": id, "confirm": true })).0), "already gone");
+        }
+        assert_eq!((n.list_tasks().len(), n.list_events().len()), (0, 0));
+        assert!(is_error(&call(&mut n, true, "delete_task", json!({ "id": "j:ABC-1", "confirm": true })).0));
+        assert!(is_error(&call(&mut n, true, "delete_event", json!({ "id": "g:1", "confirm": true })).0));
+        let listed = tool_list(&Policy { allow_write: true });
+        let hint = |name: &str| listed.as_array().unwrap().iter().find(|t| t["name"] == name).unwrap()["annotations"]["destructiveHint"].clone();
+        assert_eq!((hint("delete_task"), hint("delete_event"), hint("update_task")), (json!(true), json!(true), json!(false)));
+    }
+
+    #[test]
+    fn events_can_be_marked_done() {
+        let mut n = notes("evdone");
+        let id = text(&call(&mut n, true, "create_event", json!({ "title": "Call", "date": "2026-12-20", "done": true })).0)["id"].as_str().unwrap().to_string();
+        assert!(n.list_events()[0].done);
+        call(&mut n, true, "update_event", json!({ "id": id, "title": "Call 2" }));
+        assert!(n.list_events()[0].done, "leaving done out keeps it");
+        call(&mut n, true, "update_event", json!({ "id": id, "done": false }));
+        assert!(!n.list_events()[0].done);
+    }
+
+    #[test]
+    fn action_items_task_links_briefing_and_ideas_are_readable_without_write_access() {
+        let mut n = notes("read-new");
+        let body = "## Summary\nTalked.\n\n## Action items\n- [ ] Send the quote\n- [x] Book room\n";
+        let note = text(&call(&mut n, true, "create_note", json!({ "title": "Call", "body": body })).0)["id"].as_str().unwrap().to_string();
+        call(&mut n, true, "create_task", json!({ "title": "Follow up", "notes": "see [[Call]]", "due": "2000-01-01" }));
+        call(&mut n, true, "create_task", json!({ "title": "Unrelated" }));
+        let items = text(&call(&mut n, false, "note_action_items", json!({ "id": note })).0);
+        assert_eq!(items["items"], json!(["Send the quote"]));
+        let linked = text(&call(&mut n, false, "tasks_for_note", json!({ "id": note })).0);
+        assert_eq!(linked["tasks"].as_array().unwrap().len(), 1);
+        assert_eq!(linked["tasks"][0]["title"], "Follow up");
+        let brief = text(&call(&mut n, false, "get_briefing", json!({})).0);
+        assert_eq!(brief["overdue"].as_array().unwrap().len(), 1);
+        assert_eq!(brief["undated"].as_array().unwrap().len(), 1);
+        // Product ideas: nothing saved yet, then a saved run with a decision
+        let none = text(&call(&mut n, false, "list_product_ideas", json!({})).0);
+        assert_eq!(none["total"], 0);
+        let dir = std::env::temp_dir().join(format!("nf-mcp-ideas-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let idea = |t: &str| json!({ "title": t, "why": "asked", "quote": "q", "quote_found": true, "sources": [], "similar_key": null, "similar_title": null });
+        std::fs::write(dir.join("po-ideas.json"), json!({ "saved_ms": 5, "ideas": [idea("Dark mode"), idea("Export to PDF")], "notes_read": [], "marks": { "dark mode": "planned" } }).to_string()).unwrap();
+        let ext = Ext { data_dir: Some(&dir) };
+        let ask = |args: Value, n: &mut Notes| {
+            let req = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "list_product_ideas", "arguments": args } });
+            text(&handle_with(n, &Policy { allow_write: false }, &ext, &req).response.unwrap())
+        };
+        assert_eq!(ask(json!({}), &mut n)["total"], 2);
+        let planned = ask(json!({ "status": "planned" }), &mut n);
+        assert_eq!((planned["total"].as_u64(), planned["ideas"][0]["title"].as_str()), (Some(1), Some("Dark mode")));
+        assert_eq!(ask(json!({ "status": "" }), &mut n)["ideas"][0]["title"], "Export to PDF");
     }
 }
