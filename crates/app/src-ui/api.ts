@@ -127,6 +127,8 @@ export interface Commands {
   ask_status: Cmd<{}, AskStatus>;
   brief_status: Cmd<{}, BriefStatus>;
   brief_set_settings: Cmd<{ enabled: boolean; time: string; weekdaysOnly: boolean }, BriefSettings>;
+  brief_set_recap: Cmd<{ enabled: boolean; time: string }, BriefSettings>;
+  recap_now: Cmd<{}, string>;
   brief_test: Cmd<{}, void>;
   po_start: Cmd<{ days: number }, void>;
   po_status: Cmd<{}, PoStatus>;

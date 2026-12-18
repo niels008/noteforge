@@ -8,7 +8,7 @@ import type { BriefNoteItem } from "./bindings/BriefNoteItem";
 import type { BriefStatus } from "./bindings/BriefStatus";
 import type { BriefTask } from "./bindings/BriefTask";
 import { go, openItem } from "./nav";
-import { S } from "./store";
+import { S, reload } from "./store";
 import { addLink } from "./tasklinks";
 import { createTaskFromText } from "./tasks";
 import { call, toast } from "./ui";
@@ -85,6 +85,20 @@ export function BriefPage() {
       await load();
     } finally { setBusy(false); }
   }
+  const [recapBusy, setRecapBusy] = useState(false);
+  async function saveRecap(enabled: boolean, time: string) {
+    if (!st) return;
+    try { setSt({ ...st, settings: await call("brief_set_recap", { enabled, time }) }); } catch (e) { toast(String(e), true); }
+  }
+  async function writeRecapNow() {
+    setRecapBusy(true);
+    try {
+      const id = await call("recap_now");
+      await reload();
+      toast("Weekly recap written");
+      openItem("note", id);
+    } catch (e) { toast(String(e), true); } finally { setRecapBusy(false); }
+  }
   async function save(patch: Partial<{ enabled: boolean; time: string; weekdaysOnly: boolean }>) {
     if (!st) return;
     try {
@@ -130,6 +144,18 @@ export function BriefPage() {
             <Label className="flex items-center gap-2">At <TimePicker aria-label="Reminder time" className="w-28" value={time} onChange={(v) => { if (v) { setTime(v); if (v !== st.settings.time) void save({ time: v }); } }} /></Label>
             <Label className="flex items-center gap-2"><Switch aria-label="Only on weekdays" checked={st.settings.weekdays_only} onCheckedChange={(on) => void save({ weekdaysOnly: on })} /> Only on weekdays</Label>
             <Button onClick={() => void call("brief_test").catch((e) => toast(String(e), true))}>Show a test reminder</Button>
+          </div>
+        </Card>
+
+        <Card className="flex flex-col gap-3 p-4 text-sm">
+          <h2 className="font-semibold">Weekly recap</h2>
+          <div className="flex items-center gap-3">
+            <Switch aria-label="Write a weekly recap" checked={st.settings.recap_enabled} onCheckedChange={(on) => void saveRecap(on, st.settings.recap_time)} />
+            <span>On Fridays the language model on this computer reads the meeting notes of the last 7 days and writes a recap as a note in the Recaps folder. Nothing leaves this computer. It needs the summary model and Noteforge running; if a meeting is being recorded it waits.</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <Label className="flex items-center gap-2">At <TimePicker aria-label="Recap time" className="w-28" value={st.settings.recap_time} onChange={(v) => { if (v && v !== st.settings.recap_time) void saveRecap(st.settings.recap_enabled, v); }} /> on Friday</Label>
+            <Button disabled={recapBusy} onClick={() => void writeRecapNow()}>{recapBusy ? "Writing…" : "Write it now"}</Button>
           </div>
         </Card>
       </div>

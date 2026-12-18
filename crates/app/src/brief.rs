@@ -166,11 +166,24 @@ pub struct BriefSettings {
     /// The day (YYYY-MM-DD) the reminder was last shown, so it comes once a day.
     #[serde(default)]
     pub last_sent: Option<String>,
+    /// Write a weekly recap of the meetings with the local model (off by default).
+    #[serde(default)]
+    pub recap_enabled: bool,
+    /// "HH:MM" on Friday, this computer's time.
+    #[serde(default = "default_recap_time")]
+    pub recap_time: String,
+    /// The week (for example 2026-W51) a recap was last written for.
+    #[serde(default)]
+    pub last_recap: Option<String>,
+}
+
+fn default_recap_time() -> String {
+    "16:00".into()
 }
 
 impl Default for BriefSettings {
     fn default() -> Self {
-        BriefSettings { enabled: false, time: "08:30".into(), weekdays_only: true, last_sent: None }
+        BriefSettings { enabled: false, time: "08:30".into(), weekdays_only: true, last_sent: None, recap_enabled: false, recap_time: default_recap_time(), last_recap: None }
     }
 }
 
@@ -261,6 +274,37 @@ pub fn brief_set_settings(b: BriefShared, enabled: bool, time: String, weekdays_
     Ok(g.clone())
 }
 
+/// Switches the weekly recap on or off and sets its time (Friday).
+#[tauri::command]
+pub fn brief_set_recap(b: BriefShared, enabled: bool, time: String) -> Result<BriefSettings, String> {
+    if !valid_time(&time) {
+        return Err("enter the time as HH:MM, for example 16:00".into());
+    }
+    let mut g = b.settings.lock().unwrap();
+    g.recap_enabled = enabled;
+    g.recap_time = time;
+    b.save(&g)?;
+    Ok(g.clone())
+}
+
+/// Writes the recap of the last 7 days now (it also counts as this week's recap). Returns the id of the note.
+#[tauri::command]
+pub async fn recap_now(app: tauri::AppHandle, b: BriefShared<'_>) -> Result<String, String> {
+    let (app2, b2) = (app.clone(), b.inner().clone());
+    let id = tauri::async_runtime::spawn_blocking(move || {
+        let now = Local::now().naive_local();
+        let id = crate::recap::run_recap(&app2, now)?;
+        let mut g = b2.settings.lock().unwrap();
+        g.last_recap = Some(crate::recap::week_id(now));
+        let _ = b2.save(&g);
+        Ok::<String, String>(id)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    let _ = app.emit("data-changed", ());
+    Ok(id)
+}
+
 fn notify(app: &tauri::AppHandle, brief: &Brief) {
     use tauri_plugin_notification::NotificationExt;
     let (title, body) = brief.reminder();
@@ -276,10 +320,27 @@ pub fn brief_test(app: tauri::AppHandle) -> Result<(), String> {
 
 /// Checks every minute whether the daily reminder is due. Jira is refreshed first so it is up to date.
 pub fn spawn_watcher(app: tauri::AppHandle) {
-    std::thread::spawn(move || loop {
+    std::thread::spawn(move || {
+    let mut last_try: Option<std::time::Instant> = None;
+    loop {
         std::thread::sleep(Duration::from_secs(60));
         let Some(b) = app.try_state::<Arc<BriefState>>() else { continue };
         let now = Local::now().naive_local();
+        // The weekly recap (only when switched on). A failure (no model, a meeting is being recorded) is retried after 15 minutes.
+        let recap_wanted = crate::recap::recap_due(&b.settings.lock().unwrap(), now);
+        if recap_wanted && last_try.map_or(true, |t: std::time::Instant| t.elapsed() > Duration::from_secs(900)) {
+            last_try = Some(std::time::Instant::now());
+            if crate::recap::run_recap(&app, now).is_ok() {
+                {
+                    let mut g = b.settings.lock().unwrap();
+                    g.last_recap = Some(crate::recap::week_id(now));
+                    let _ = b.save(&g);
+                }
+                use tauri_plugin_notification::NotificationExt;
+                let _ = app.notification().builder().title("Your weekly recap is ready").body("Open the Recaps folder in Noteforge.").show();
+                let _ = app.emit("data-changed", ());
+            }
+        }
         if !due_now(&b.settings.lock().unwrap(), now) {
             continue;
         }
@@ -297,6 +358,7 @@ pub fn spawn_watcher(app: tauri::AppHandle) {
             notify(&app, &brief);
         }
         let _ = app.emit("data-changed", ());
+    }
     });
 }
 
@@ -356,7 +418,7 @@ mod tests {
     #[test]
     fn the_reminder_comes_once_a_day_after_the_set_time_and_not_at_weekends() {
         let at = |s: &str| NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M").unwrap();
-        let mut s = BriefSettings { enabled: true, time: "08:30".into(), weekdays_only: true, last_sent: None };
+        let mut s = BriefSettings { enabled: true, time: "08:30".into(), weekdays_only: true, last_sent: None, ..BriefSettings::default() };
         assert!(!due_now(&s, at("2026-10-05 08:29"))); // Monday, too early
         assert!(due_now(&s, at("2026-10-05 08:30")));
         assert!(due_now(&s, at("2026-10-05 13:00"))); // woke up later the same day

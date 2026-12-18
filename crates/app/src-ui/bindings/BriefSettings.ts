@@ -8,4 +8,16 @@ time: string, weekdays_only: boolean,
 /**
  * The day (YYYY-MM-DD) the reminder was last shown, so it comes once a day.
  */
-last_sent: string | null, };
+last_sent: string | null, 
+/**
+ * Write a weekly recap of the meetings with the local model (off by default).
+ */
+recap_enabled: boolean, 
+/**
+ * "HH:MM" on Friday, this computer's time.
+ */
+recap_time: string, 
+/**
+ * The week (for example 2026-W51) a recap was last written for.
+ */
+last_recap: string | null, };

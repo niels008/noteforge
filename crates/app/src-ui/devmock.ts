@@ -53,7 +53,7 @@ const JTASKS: TaskView[] = [
 ];
 let promptGone = false;
 const ask = { job: 0, phase: "idle", question: "", started: 0, answer: "", sources: [] as { n: number; id: string; title: string }[] };
-const briefSettings = { enabled: false, time: "08:30", weekdays_only: true, last_sent: null as string | null };
+const briefSettings = { enabled: false, time: "08:30", weekdays_only: true, last_sent: null as string | null, recap_enabled: false, recap_time: "16:00", last_recap: null as string | null };
 const po = { phase: "idle", started: 0, job: 0, done: false };
 const poMarks: Record<string, string> = {};
 const macCals = [{ id: "c1", title: "niels@work", account: "Google (work)" }, { id: "c2", title: "Birthdays", account: "iCloud" }];
@@ -206,6 +206,8 @@ const handlers: Handlers = {
       },
     };
   },
+  brief_set_recap: ({ enabled, time }) => { Object.assign(briefSettings, { recap_enabled: enabled, recap_time: time }); return { ...briefSettings }; },
+  recap_now: () => { const n: MockNote = { id: newId("n"), title: "Weekly recap 2026-W51", body: "> Weekly recap 2026-W51, written on this computer from 3 meeting notes\n\n## Highlights\n- Customers ask for exports and single sign-on.\n", pinned: false, book: null, tags: [], status: "", trashed: false, updated_ms: now() }; notes.push(n); return n.id; },
   brief_set_settings: ({ enabled, time, weekdaysOnly }) => { Object.assign(briefSettings, { enabled, time, weekdays_only: weekdaysOnly }); return { ...briefSettings }; },
   brief_test: () => {},
   po_start: () => { po.phase = "running"; po.started = Date.now(); po.job++; },
