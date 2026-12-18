@@ -426,6 +426,22 @@ async function restoreNote() {
   await reload();
 }
 
+/** Puts a note back from the trash list (the open panel reloads it if it is the one shown). */
+export async function restoreNoteById(id: string): Promise<void> {
+  await call("restore_note", { id });
+  if (ed.id === id) ed.id = null;
+  toast("Restored");
+  await reload();
+}
+
+/** Deletes one note from the trash for good, after asking. */
+export async function purgeNoteById(id: string, title: string): Promise<void> {
+  const ok = await ask({ title: "Delete forever?", text: `“${title || "Untitled"}” will be deleted permanently.`, ok: "Delete forever", danger: true });
+  if (!ok) return;
+  await call("delete_note", { id });
+  await reload();
+}
+
 export async function emptyTrash() {
   const n = S.side.trash;
   const ok = await ask({ title: "Empty the trash?", text: `${n} note${n === 1 ? "" : "s"} will be deleted permanently.`, ok: "Delete forever", danger: true });

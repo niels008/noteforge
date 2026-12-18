@@ -41,7 +41,7 @@ export function NotesPage() {
         tabs={[{ value: "all", label: "All", count: S.notes.length }, { value: "favorites", label: "Favorites", count: S.notes.filter((n) => n.pinned).length }, { value: "trash", label: "Trash", count: S.trashed.length }]} />
       <Input type="search" className="search-input mb-3" placeholder="Search notes…  notebook: tag: is:pinned" aria-label="Search notes" autoComplete="off" value={query} onChange={(e) => setQuery(e.target.value)} />
       <div className="list notes-list">
-        {list.length === 0 ? <Empty>{tab === "trash" ? "The trash is empty." : "No notes found."}</Empty> : list.map((n) => <NoteRow key={n.id} n={n} />)}
+        {list.length === 0 ? <Empty>{tab === "trash" ? "The trash is empty." : "No notes found."}</Empty> : list.map((n) => <NoteRow key={n.id} n={n} trashed={tab === "trash"} />)}
       </div>
     </>
   );
