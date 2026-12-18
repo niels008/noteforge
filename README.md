@@ -114,6 +114,10 @@ each caught by at least one test.
    (`rmcp`) in the same process.
 5. **App shell.** Tauri 2 with CodeMirror 6 for the editor and `comrak` for Markdown rendering.
 
+## First run and permissions
+
+After the first unlock Noteforge shows one screen that explains what it may ask your computer for and asks for the microphone up front (instead of in the middle of a meeting). The operating system owns these permissions and remembers the answers itself; Noteforge only reads the current state, triggers the system prompt, links to System Settings if you said no, and remembers that the screen was completed (`onboarding.json` in the app data folder). The same status is under Settings → Permissions. Everything is optional: the microphone is needed only for meetings; the local network permission (macOS) only when sync starts, and macOS can only ask for that at that moment.
+
 ## Meeting notes
 
 Record a meeting, get a transcript while you talk and a summary when you stop, saved as an ordinary note in the `Meetings` folder (so search, links, sync and the assistant server all work on it). Inspired by [Yogurt](https://github.com/FrigadeHQ/yogurt) (MIT); this is a Rust reimplementation of the idea, not its code.

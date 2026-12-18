@@ -14,6 +14,7 @@ import type { LinkRef } from "./bindings/LinkRef";
 import type { MeetSettings } from "./bindings/MeetSettings";
 import type { MeetStatus } from "./bindings/MeetStatus";
 import type { McpStatus } from "./bindings/McpStatus";
+import type { Permissions } from "./bindings/Permissions";
 import type { NoteSummary } from "./bindings/NoteSummary";
 import type { NoteView } from "./bindings/NoteView";
 import type { SecretFull } from "./bindings/SecretFull";
@@ -75,6 +76,10 @@ export interface Commands {
   lock_status: Cmd<{}, boolean>;
   unlock: Cmd<{}, void>;
   lock_app: Cmd<{}, void>;
+  permissions_status: Cmd<{}, Permissions>;
+  permission_request_microphone: Cmd<{}, Permissions>;
+  permission_open_settings: Cmd<{ kind: string }, void>;
+  onboarding_done: Cmd<{}, void>;
   sync_status: Cmd<{}, SyncStatus>;
   sync_set_enabled: Cmd<{ enabled: boolean }, SyncStatus>;
   sync_set_name: Cmd<{ name: string }, SyncStatus>;

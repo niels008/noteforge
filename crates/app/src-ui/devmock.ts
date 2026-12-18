@@ -47,6 +47,9 @@ const events: EventView[] = [
 ];
 let locked = location.search.includes("locked");
 const sync = { enabled: false, name: "My Mac", offer: false, devices: [] as { id: string; name: string; address: string | null; connected: boolean; last_sync_ms: number | null }[] };
+// ---- permissions (simulated; "?onboard" shows the first-run screen) ----
+const perms = { microphone: "undetermined", onboarded: !location.search.includes("onboard"), platform: "macos" };
+
 // ---- meetings (simulated: no microphone or models in the browser) ----
 const meet = { phase: "idle", startedAt: 0, installed: new Set<string>(["whisper-small-q5_1"]), settings: { language: "auto", keep_audio: false, asr: "whisper-small-q5_1", llm: "gemma-4-e4b" }, download: null as { id: string; done: number; total: number; error: string | null } | null, lines: [] as { start_ms: number; text: string }[] };
 const MEET_MODELS = [
@@ -152,6 +155,10 @@ const handlers: Handlers = {
   lock_status: () => locked,
   lock_app: () => { locked = true; setTimeout(() => location.reload(), 50); },
   unlock: () => new Promise<void>((done) => setTimeout(() => { locked = false; done(); }, 4000)),
+  permissions_status: () => ({ ...perms }),
+  permission_request_microphone: () => { perms.microphone = "granted"; return { ...perms }; },
+  permission_open_settings: () => {},
+  onboarding_done: () => { perms.onboarded = true; },
   meet_status: () => meetState(),
   meet_set_settings: ({ settings }) => { meet.settings = settings; return meetState(); },
   meet_download_model: ({ id }) => { meet.download = { id, done: 0, total: MEET_MODELS.find((m) => m.id === id)?.bytes ?? 1, error: null }; },

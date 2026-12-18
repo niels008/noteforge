@@ -15,6 +15,7 @@ import { CodeBlock } from "./components/ui/code-block";
 import { Icon } from "./components/ui/icon";
 import { PageHeader } from "./components/ui/page-header";
 import { SyncCard } from "./SyncSettings";
+import { PermissionRows, usePermissions } from "./PermissionRows";
 
 const THEMES: [string, string, string][] = [["ui", "Light", "Clean and neutral, white cards"], ["ui-dark", "Dark", "The same look, in the dark"]];
 const SHORTCUTS: [string, string][] = [["⌘K / Ctrl+K", "Search or create anything"], ["⌘N / Ctrl+N", "New task"], ["⇧⌘N / Ctrl+Shift+N", "New note"], ["⌘F / Ctrl+F", "Search notes"], ["⌘S / Ctrl+S", "Save now"], ["⌘L / Ctrl+L", "Lock Noteforge"], ["⌘B / ⌘I", "Bold / italic"], ["⌘Z / ⇧⌘Z", "Undo / redo"], ["⌘[ and ⌘]", "Back and forward"], ["⌘, / Ctrl+,", "Settings"], ["D W M 3", "Calendar: day, week, month, 3 days"], ["T  J  K", "Calendar: today, next, previous"], ["C", "Calendar: new event"], ["Esc", "Close the side panel"]];
@@ -38,6 +39,8 @@ export function SettingsPage({ theme, setTheme }: { theme: () => string; setThem
       <SizeCard />
       <H>Your vault</H>
       <VaultCard />
+      <H>Permissions</H>
+      <PermissionsCard />
       <H>Sync between computers</H>
       <SyncCard />
       <H>AI assistants</H>
@@ -51,6 +54,11 @@ export function SettingsPage({ theme, setTheme }: { theme: () => string; setThem
       </div>
     </div>
   );
+}
+
+function PermissionsCard() {
+  const [p, setP] = usePermissions();
+  return p ? <PermissionRows p={p} setP={setP} /> : <div className="text-sm text-muted-foreground">Checking…</div>;
 }
 
 function SizeCard() {

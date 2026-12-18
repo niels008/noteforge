@@ -29,6 +29,7 @@ if (/Mac/i.test(navigator.platform)) document.body.classList.add("mac");
 import { SecretsPage } from "./SecretsPage";
 import { SettingsPage } from "./SettingsPage";
 import { MeetingsPage } from "./MeetingsPage";
+import { Onboarding } from "./Onboarding";
 import { createSlot, reactPage, unmountReact } from "./react-bridge";
 
 import "./tailwind.css";
@@ -198,8 +199,17 @@ async function unlockFirst() {
   unlocked = true;
 }
 
+// The first time only: explain and ask for the permissions the app may need, then remember that it was done.
+async function onboardFirst() {
+  try { if ((await call("permissions_status")).onboarded) return; } catch { return; }
+  const root = createRoot($("lock-root"));
+  await new Promise<void>((done) => root.render(<Onboarding onDone={done} />));
+  root.unmount();
+}
+
 (async function init() {
   await unlockFirst();
+  await onboardFirst();
   const p = pageFromHash(), it = itemFromHash();
   if (p) nav.route = { page: p };
   if (it) { nav.route = { page: it.kind === "note" ? "notes" : it.kind === "event" ? "calendar" : "tasks" }; nav.item = it; }

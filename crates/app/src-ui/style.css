@@ -556,6 +556,7 @@ button.more:hover { text-decoration: underline; }
 #lock-root:empty { display: none; }
 .lock-screen { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: var(--frame); color: var(--frame-text); padding: 24px; }
 .lock-card { width: min(360px, 100%); display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-card); padding: 32px 28px 24px; }
+.onboard-card { width: min(560px, 100%); }
 .lock-card h1 { margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -.02em; }
 .lock-card p { margin: 0; }
 .lock-icon { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: var(--row); }
