@@ -8,7 +8,7 @@ import type { NoteSummary } from "./bindings/NoteSummary";
 import { call, toast } from "./ui";
 import { go, openItem } from "./nav";
 import { openTaskPicker } from "./TasksFromNote";
-import { Button } from "./components/ui/button";
+import { Button, RowButton } from "./components/ui/button";
 import { Card } from "./components/ui/card";
 import { Icon } from "./components/ui/icon";
 import { Input, Textarea } from "./components/ui/input";
@@ -144,8 +144,8 @@ export function MeetingsPage() {
             <div className="text-sm text-muted-foreground">Fixed a name or deleted a line in the transcript? Open the note, edit it, then write the summary again from what it says now.</div>
             {recent.map((n) => (
               <div key={n.id} className="flex items-center gap-2">
-                <button className="grow rounded px-1 py-1 text-left hover:bg-muted" onClick={() => { go({ page: "notes" }); openItem("note", n.id); }}>{n.title}</button>
-                <Button onClick={() => openTaskPicker(n.id, n.title)} title="Make tasks from the action items and the transcript">Make tasks</Button>
+                <RowButton className="grow" onClick={() => { go({ page: "notes" }); openItem("note", n.id); }}>{n.title}</RowButton>
+                <Button size="sm" onClick={() => openTaskPicker(n.id, n.title)} title="Make tasks from the action items and the transcript">Make tasks</Button>
                 <Button disabled={busy || !summary?.installed} title={summary?.installed ? "Write the summary again from the transcript in the note" : "Download a summary model first"} onClick={() => void regenerate(n.id)}>Regenerate summary</Button>
               </div>
             ))}

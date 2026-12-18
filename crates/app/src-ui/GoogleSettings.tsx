@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { GcalStatus } from "./bindings/GcalStatus";
 import { call, toast } from "./ui";
 import { reload } from "./store";
-import { Button } from "./components/ui/button";
+import { Button, LinkButton } from "./components/ui/button";
 import { Input } from "./components/ui/input";
 import { SettingRow } from "./components/ui/card";
 import { Switch } from "./components/ui/switch";
@@ -79,7 +79,7 @@ export function GoogleCard() {
           <details className="text-sm text-muted-foreground">
             <summary className="cursor-pointer">How to create the client (about 5 minutes)</summary>
             <ol className="ml-5 mt-2 list-decimal space-y-1">
-              <li>In <button className="underline" onClick={() => void call("open_external", { url: "https://console.cloud.google.com/" })}>Google Cloud Console</button>, create or choose a project.</li>
+              <li>In <LinkButton onClick={() => void call("open_external", { url: "https://console.cloud.google.com/" })}>Google Cloud Console</LinkButton>, create or choose a project.</li>
               <li>Enable the <b>Google Calendar API</b> for it.</li>
               <li>OAuth consent screen: choose <b>Internal</b> for a Workspace account, otherwise <b>External</b> and add yourself as a test user. Add only the scope <code>calendar.events.readonly</code>.</li>
               <li>Credentials → Create credentials → OAuth client ID → type <b>Desktop app</b>.</li>

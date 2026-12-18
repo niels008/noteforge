@@ -10,7 +10,7 @@ import { addLink } from "./tasklinks";
 import { createTaskFromText } from "./tasks";
 import { call, toast } from "./ui";
 import { Badge } from "./components/ui/badge";
-import { Button } from "./components/ui/button";
+import { Button, Chip } from "./components/ui/button";
 import { Card } from "./components/ui/card";
 import { Icon } from "./components/ui/icon";
 import { PageHeader } from "./components/ui/page-header";
@@ -43,10 +43,10 @@ function Idea({ i }: { i: PoIdea }) {
       {i.why && <div>{i.why}</div>}
       {i.quote && <blockquote className="border-l-2 border-border pl-3 text-muted-foreground">“{i.quote}”{!i.quote_found && <span className="ml-2 text-xs">(not found word for word: check the note)</span>}</blockquote>}
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        From: {i.sources.map((s) => <button key={s.id} className="rounded border border-border px-1.5 py-0.5 hover:bg-muted" onClick={() => open(s.id)}>{s.title}</button>)}
+        From: {i.sources.map((s) => <Chip key={s.id} onClick={() => open(s.id)}>{s.title}</Chip>)}
         <span className="grow" />
-        <Button onClick={() => void copy()}><Icon name="copy" /> Copy for Jira</Button>
-        <Button disabled={made} onClick={() => void makeTask()}>{made ? "Task added" : "Make task"}</Button>
+        <Button size="sm" onClick={() => void copy()}><Icon name="copy" /> Copy for Jira</Button>
+        <Button size="sm" variant="secondary" disabled={made} onClick={() => void makeTask()}>{made ? "Task added" : "Make task"}</Button>
       </div>
     </Card>
   );
@@ -80,7 +80,7 @@ export function ProductPage() {
   return (
     <>
       <PageHeader title="Product" sub="Feature ideas from your meetings, checked against your Jira list. Read on this computer; nothing is sent anywhere.">
-        <Select aria-label="Which meetings" value={days} disabled={running} onChange={(e) => setDays(e.target.value)}>
+        <Select aria-label="Which meetings" className="w-40" value={days} disabled={running} onChange={(e) => setDays(e.target.value)}>
           <option value="7">Last 7 days</option><option value="14">Last 14 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option>
         </Select>
         {running ? <Button onClick={() => void call("po_cancel")}>Stop</Button> : <Button variant="default" disabled={ready === false} onClick={() => void start()}><Icon name="lightbulb" /> Find ideas</Button>}

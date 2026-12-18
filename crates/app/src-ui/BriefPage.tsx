@@ -12,7 +12,7 @@ import { addLink } from "./tasklinks";
 import { createTaskFromText } from "./tasks";
 import { call, toast } from "./ui";
 import { Badge } from "./components/ui/badge";
-import { Button } from "./components/ui/button";
+import { Button, Chip, LinkButton, RowButton } from "./components/ui/button";
 import { Card } from "./components/ui/card";
 import { Icon } from "./components/ui/icon";
 import { Input } from "./components/ui/input";
@@ -26,12 +26,12 @@ function TaskRows({ rows }: { rows: BriefTask[] }) {
     <ul className="m-0 flex list-none flex-col p-0">
       {rows.map((t) => (
         <li key={t.id}>
-          <button className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm !border-0 !bg-transparent !shadow-none hover:!bg-muted" onClick={() => openItem("task", t.id)}>
+          <RowButton onClick={() => openItem("task", t.id)}>
             <span className="grow truncate">{t.title}</span>
             {t.priority >= 3 && <Badge variant="red">high</Badge>}
             {t.source === "jira" && <Badge>Jira</Badge>}
             <span className="shrink-0 text-xs text-muted-foreground">{t.status}{when(t.due)}</span>
-          </button>
+          </RowButton>
         </li>
       ))}
     </ul>
@@ -60,8 +60,8 @@ function NoteItems({ items, onMade }: { items: BriefNoteItem[]; onMade: () => vo
         const key = i.note_id + i.text;
         return (
           <li key={key} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted">
-            <span className="grow">{i.text}<button className="ml-2 text-xs text-muted-foreground hover:underline" onClick={() => { go({ page: "notes" }); openItem("note", i.note_id); }}>{i.note_title}</button></span>
-            <Button disabled={done.has(key)} onClick={() => void make(i)}>{done.has(key) ? "Added" : "Make task"}</Button>
+            <span className="grow">{i.text}<Chip className="ml-2" onClick={() => { go({ page: "notes" }); openItem("note", i.note_id); }}>{i.note_title}</Chip></span>
+            <Button size="sm" disabled={done.has(key)} onClick={() => void make(i)}>{done.has(key) ? "Added" : "Make task"}</Button>
           </li>
         );
       })}
@@ -103,7 +103,7 @@ export function BriefPage() {
       <div className="flex max-w-3xl flex-col gap-3">
         <Card className="flex flex-wrap items-center gap-3 p-3 text-sm">
           <Icon name="bell" />
-          <span className="grow">Looked in: your tasks, {st.jira_connected ? "Jira" : <button className="underline" onClick={() => go({ page: "settings" })}>Jira (not connected)</button>}, {st.calendar_connected ? "your calendar" : <button className="underline" onClick={() => go({ page: "settings" })}>calendar (not connected)</button>}, and meeting notes from the last 14 days.</span>
+          <span className="grow">Looked in: your tasks, {st.jira_connected ? "Jira" : <LinkButton onClick={() => go({ page: "settings" })}>Jira (not connected)</LinkButton>}, {st.calendar_connected ? "your calendar" : <LinkButton onClick={() => go({ page: "settings" })}>calendar (not connected)</LinkButton>}, and meeting notes from the last 14 days.</span>
         </Card>
         {total === 0 && b.events_today.length === 0 && <Card className="p-4 text-sm">Nothing is overdue or due today, and no meeting notes have loose to-dos. 🎉</Card>}
         <Section title="Overdue" count={b.overdue.length} tone="alert"><TaskRows rows={b.overdue} /></Section>
@@ -111,7 +111,7 @@ export function BriefPage() {
         <Section title="Events today" count={b.events_today.length}>
           <ul className="m-0 flex list-none flex-col p-0">
             {b.events_today.map((e) => (
-              <li key={e.id}><button className="flex w-full gap-3 rounded-md px-2 py-1.5 text-left text-sm !border-0 !bg-transparent !shadow-none hover:!bg-muted" onClick={() => openItem("event", e.id)}><span className="w-12 shrink-0 text-muted-foreground">{e.start ?? "all day"}</span>{e.title}</button></li>
+              <li key={e.id}><RowButton className="gap-3" onClick={() => openItem("event", e.id)}><span className="w-12 shrink-0 text-muted-foreground">{e.start ?? "all day"}</span>{e.title}</RowButton></li>
             ))}
           </ul>
         </Section>

@@ -6,7 +6,7 @@ import type { AskSource } from "./bindings/AskSource";
 import type { AskTurn } from "./bindings/AskTurn";
 import { call, toast } from "./ui";
 import { go, openItem } from "./nav";
-import { Button } from "./components/ui/button";
+import { Button, Chip } from "./components/ui/button";
 import { Card } from "./components/ui/card";
 import { Icon } from "./components/ui/icon";
 import { PageHeader } from "./components/ui/page-header";
@@ -24,7 +24,7 @@ function Answer({ text, sources }: { text: string; sources: AskSource[] }) {
       {text.split(/(\[\d+\])/g).map((part, i) => {
         const m = /^\[(\d+)\]$/.exec(part);
         const src = m ? sources.find((s) => s.n === Number(m[1])) : undefined;
-        return src ? <button key={i} className="mx-0.5 rounded bg-muted px-1 text-xs align-baseline hover:underline" title={src.title} onClick={() => open(src.id)}>{src.n}</button> : <span key={i}>{part}</span>;
+        return src ? <Chip key={i} className="mx-0.5 h-5 px-1 align-baseline" title={src.title} onClick={() => open(src.id)}>{src.n}</Chip> : <span key={i}>{part}</span>;
       })}
     </div>
   );
@@ -79,7 +79,7 @@ export function AskPage() {
         {turns.length === 0 && !busy && (
           <div className="flex flex-col gap-2">
             <div className="text-sm text-muted-foreground">Try:</div>
-            {EXAMPLES.map((e) => <button key={e} className="rounded-lg border border-border p-2 text-left text-sm hover:bg-muted" onClick={() => void send(e)}>{e}</button>)}
+            {EXAMPLES.map((e) => <Button key={e} className="h-auto justify-start py-2 text-left font-normal whitespace-normal" onClick={() => void send(e)}>{e}</Button>)}
           </div>
         )}
         {turns.map((t, i) => t.role === "user"
@@ -89,7 +89,7 @@ export function AskPage() {
               {t.error ? <div role="alert" className="text-destructive">{t.error}</div> : <Answer text={t.text} sources={t.sources ?? []} />}
               {!t.error && t.sources && t.sources.length > 0 && (
                 <div className="flex flex-wrap gap-1 text-xs text-muted-foreground">Looked in:
-                  {t.sources.map((s) => <button key={s.n} className="rounded border border-border px-1.5 py-0.5 hover:bg-muted" onClick={() => { go({ page: "notes" }); openItem("note", s.id); }}>{s.n} · {s.title}</button>)}
+                  {t.sources.map((s) => <Chip key={s.n} onClick={() => { go({ page: "notes" }); openItem("note", s.id); }}>{s.n} · {s.title}</Chip>)}
                 </div>
               )}
             </Card>
