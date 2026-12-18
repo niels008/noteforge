@@ -28,7 +28,7 @@ function Answer({ text, sources, onOpen }: { text: string; sources: AskSource[];
 }
 
 /** `noteId` limits the answers to that one note (a meeting); without it the chat looks through all notes. */
-export function AskChat({ noteId = null, examples, placeholder, onOpen }: { noteId?: string | null; examples: string[]; placeholder: string; onOpen?: () => void }) {
+export function AskChat({ noteId = null, examples, placeholder, onOpen, initial, home = false }: { noteId?: string | null; examples: string[]; placeholder: string; onOpen?: () => void; initial?: string; home?: boolean }) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [input, setInput] = useState("");
   const [live, setLive] = useState<{ phase: string; answer: string; sources: AskSource[] } | null>(null);
@@ -62,6 +62,32 @@ export function AskChat({ noteId = null, examples, placeholder, onOpen }: { note
     }
   }
 
+  const started = useRef(false);
+  useEffect(() => { if (initial && !started.current) { started.current = true; void send(initial); } }); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The start screen, like Granola's Chat: a greeting, one large rounded field, and recipes (ready-made questions) below it.
+  if (home && turns.length === 0 && !busy) {
+    return (
+      <div className="mx-auto mt-[6vh] flex w-full max-w-2xl flex-col gap-5">
+        <h2 className="text-3xl font-semibold tracking-tight">Ask anything about your meetings</h2>
+        <form className="flex flex-col gap-2 rounded-3xl border border-border bg-muted/50 p-4 shadow-xs focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30" onSubmit={(e) => { e.preventDefault(); void send(input); }}>
+          <textarea aria-label="Ask your notes" rows={2} autoFocus maxLength={2000} className="w-full resize-none border-0 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground focus-visible:!outline-0" placeholder={placeholder}
+            value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(input); } }} />
+          <div className="flex items-center justify-between">
+            <span className="inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs text-muted-foreground"><Icon name="lock-keyhole" className="size-3.5" />Answered on this computer</span>
+            <Button variant="default" type="submit" size="icon" className="size-9 rounded-full" aria-label="Ask" disabled={!input.trim() || ready === false}><Icon name="arrow-up" className="size-4" /></Button>
+          </div>
+        </form>
+        <div className="flex flex-col gap-2.5">
+          <div className="text-sm text-muted-foreground">Recipes</div>
+          <div className="flex flex-wrap gap-2">
+            {examples.map((e) => <Button key={e} className="h-10 gap-2 rounded-xl px-3 font-normal" onClick={() => void send(e)}><Icon name="slash" className="size-4 opacity-70" />{e}</Button>)}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex max-w-3xl flex-col gap-3">
       {ready === false && (
@@ -70,7 +96,7 @@ export function AskChat({ noteId = null, examples, placeholder, onOpen }: { note
           <Button variant="default" onClick={() => { onOpen?.(); go({ page: "meetings" }); }}>Open Meetings &gt; Models</Button>
         </Card>
       )}
-      {turns.length === 0 && !busy && (
+      {turns.length === 0 && !busy && examples.length > 0 && (
         <div className="flex flex-col gap-2">
           <div className="text-sm text-muted-foreground">Try:</div>
           {examples.map((e) => <Button key={e} className="h-auto justify-start py-2 text-left font-normal whitespace-normal" onClick={() => void send(e)}>{e}</Button>)}

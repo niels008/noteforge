@@ -16,6 +16,7 @@ import { Icon } from "./components/ui/icon";
 import { PageHeader } from "./components/ui/page-header";
 import { Select } from "./components/ui/select";
 import { Alert } from "./components/ui/alert";
+import { AskChat } from "./components/ask-chat";
 
 /** The idea as text for a Jira story or an email; copied to the clipboard on request. */
 export function ideaText(i: PoIdea): string {
@@ -53,6 +54,16 @@ function Idea({ i }: { i: PoIdea }) {
   );
 }
 
+// Ready-made actions on your meeting notes, for a product owner. Each one is a question the model answers from your notes.
+const RECIPES = [
+  "List recent todos",
+  "Write weekly recap",
+  "Write a PRD from what customers asked for",
+  "What are customers asking for?",
+  "Draft user stories from my last meeting",
+  "Which decisions were made this week?",
+];
+
 export function ProductPage() {
   const [st, setSt] = useState<PoStatus | null>(null);
   const [days, setDays] = useState("30");
@@ -86,7 +97,9 @@ export function ProductPage() {
         </Select>
         {running ? <Button onClick={() => void call("po_cancel")}>Stop</Button> : <Button variant="default" disabled={ready === false} onClick={() => void start()}><Icon name="lightbulb" /> Find ideas</Button>}
       </PageHeader>
-      <div className="flex max-w-3xl flex-col gap-3">
+      <AskChat home examples={RECIPES} placeholder="What are customers asking for?" />
+      <div className="mx-auto mt-10 flex max-w-3xl flex-col gap-3">
+        <h2 className="text-lg font-semibold">Feature ideas</h2>
         {ready === false && (
           <Card className="flex flex-wrap items-center gap-3 p-4 text-sm">
             <Icon name="download" /><span className="grow">This needs the summary model that writes your meeting notes. Download it once, then it works offline.</span>

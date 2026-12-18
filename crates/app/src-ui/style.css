@@ -838,3 +838,7 @@ dialog[open]::backdrop { animation: nf-fade-in var(--t-med) ease-out; }
 /* The floating meeting widget is its own small window (widget.html) */
 body.widget { display: block; background: var(--card); color: var(--text); overflow: hidden; }
 body.widget #widget-root { width: 100%; }
+
+/* The "Ask anything" bar under a note */
+.ask-dock { flex: none; padding: 4px 0 2px; }
+.ask-dock:empty { display: none; }

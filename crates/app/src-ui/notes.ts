@@ -1,6 +1,8 @@
 // Notes: the table page and the note editor, which lives in the right-hand panel and can expand.
 
-import { openAskAbout } from "./AskAbout";
+import { createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { AskBar } from "./components/ask-bar";
 import { flyToTrash } from "./motion";
 import type { BookView, JiraCard, LinkRef, TagView, TaskView } from "./api";
 import { createEditor, FORMAT_TOOLS, type EditorHooks, type NoteEditor } from "./editor";
@@ -75,7 +77,7 @@ function build(): EditorParts {
   const toolbar = h("div", { class: "format-bar", role: "toolbar", "aria-label": "Formatting" },
     ...FORMAT_TOOLS.map((t) => h("button", { type: "button", class: "icon-btn", title: t.label, "aria-label": t.label,
       onmousedown: (e) => e.preventDefault(), onclick: () => editor.format(t.kind) }, icon(t.icon))));
-  const askAi = h("button", { class: "icon-btn", title: "Ask AI about this note", "aria-label": "Ask AI about this note", onclick: async () => { if (ed.id === null) return; await flush(); openAskAbout(ed.id, title.value.trim() || "Untitled"); } }, icon("sparkles"));
+  const askDock = h("div", { class: "ask-dock" });
   const bookSel = h("select", { class: "pill-select", "aria-label": "Folder", onchange: async () => {
     await flush();
     if (ed.id === null) return;
@@ -104,12 +106,13 @@ function build(): EditorParts {
       e.preventDefault();
       void addImages(files, null);
     } },
-    h("div", { class: "detail-top wrap" }, bookSel, h("span", { class: "spacer" }), askAi, mkTasks, pin, expand, trash, close),
-    trashBar, title, tagsBox, toolbar, host, backlinks, linkedTasks, h("div", { class: "note-foot" }, statsEl));
+    h("div", { class: "detail-top wrap" }, bookSel, h("span", { class: "spacer" }), mkTasks, pin, expand, trash, close),
+    trashBar, title, tagsBox, toolbar, host, backlinks, linkedTasks, h("div", { class: "note-foot" }, statsEl), askDock);
   ed.built = { root, title, editor, bookSel, tagsBox, pin, trash, trashBar, purge, statsEl, expand, backlinks, linkedTasks, toolbar };
   return ed.built;
 }
 
+let askRoot: Root | null = null;
 const parts = (): EditorParts => ed.built || build();
 
 function stats(): void {
@@ -342,6 +345,8 @@ export async function loadNote(id: string): Promise<void> {
 export function noteDetail(id: string): HTMLDivElement[] {
   const p = parts();
   if (ed.id !== id) { ed.id = id; loadNote(id); } else { renderBookSelect(); renderTags(); }
+  askRoot ??= createRoot(p.root.querySelector<HTMLElement>(".ask-dock")!);
+  askRoot.render(createElement(AskBar, { key: id, noteId: id })); // "Ask anything" at the bottom of the note
   return [p.root];
 }
 export const currentNoteId = () => ed.id;
