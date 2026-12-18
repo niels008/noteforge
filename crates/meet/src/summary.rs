@@ -141,7 +141,7 @@ pub fn summarize(llm: &mut Llm, transcript: &Transcript, notes: &str, no_think: 
 
 /// The note that is saved: summary on top, the person's own notes, then the full transcript.
 pub fn note_markdown(started: &str, transcript: &Transcript, summary: Option<&str>, notes: &str, audio_file: Option<&str>) -> String {
-    let mins = (transcript.duration_ms + 59_999) / 60_000;
+    let mins = ((transcript.duration_ms + 30_000) / 60_000).max(1);
     let mut s = format!("> Recorded {started} · {mins} min · transcribed and summarized on this computer\n");
     if let Some(a) = audio_file {
         s.push_str(&format!("> Audio kept: {a}\n"));
