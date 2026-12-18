@@ -117,6 +117,9 @@ export interface Commands {
   meet_prompt: Cmd<{}, MeetPrompt | null>;
   meet_prompt_dismiss: Cmd<{}, void>;
   open_external: Cmd<{ url: string }, void>;
+  widget_resize: Cmd<{ height: number }, void>;
+  widget_hide: Cmd<{}, void>;
+  widget_open: Cmd<{ id: string | null }, void>;
   ask_start: Cmd<{ question: string; history: AskTurn[] }, void>;
   ask_status: Cmd<{}, AskStatus>;
   brief_status: Cmd<{}, BriefStatus>;

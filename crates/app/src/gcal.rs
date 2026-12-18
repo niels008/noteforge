@@ -843,6 +843,7 @@ fn read_request_line(s: &mut TcpStream) -> String {
 /// The watcher: every few seconds, refresh the calendar when due and offer to record when a call starts.
 pub fn spawn_watcher(app: tauri::AppHandle) {
     let mut loaded = false;
+    let mut was_wanted = false;
     std::thread::spawn(move || loop {
         std::thread::sleep(Duration::from_secs(3));
         let Some(g) = app.try_state::<Arc<Gcal>>() else { continue };
@@ -860,6 +861,10 @@ pub fn spawn_watcher(app: tauri::AppHandle) {
             notify(&app, &p);
             let _ = app.emit("meet-prompt", ());
         }
+        // The floating widget: shown when a question is waiting or a meeting is going on.
+        let wanted = g.prompt().is_some() || app.try_state::<crate::meetapp::MeetState>().is_some_and(|m| m.is_busy());
+        crate::widget::sync(&app, wanted, was_wanted);
+        was_wanted = wanted;
     });
 }
 

@@ -249,4 +249,6 @@ window.addEventListener("drop", (e) => {
 });
 
 // An assistant (MCP) changed something: show it.
+// The floating meeting widget asks for a saved meeting note to be opened.
+void window.__TAURI__?.event.listen("open-note", (e: { payload: string | null }) => { if (e.payload && unlocked) { go({ page: "notes" }); openItem("note", e.payload); } });
 void window.__TAURI__?.event.listen("data-changed", async () => { if (!unlocked) return; await reload(); await reloadOpenNote(); });

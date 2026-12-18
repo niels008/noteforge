@@ -834,3 +834,7 @@ dialog[open]::backdrop { animation: nf-fade-in var(--t-med) ease-out; }
 @keyframes nf-count-pop { from { transform: scale(1.6); } to { transform: none; } }
 .nav-row.bump { animation: nf-bump 420ms ease-out; background: color-mix(in srgb, var(--danger) 22%, transparent); }
 .nav-count { animation: nf-count-pop var(--t-med) var(--ease); display: inline-block; }
+
+/* The floating meeting widget is its own small window (widget.html) */
+body.widget { display: block; background: var(--card); color: var(--text); overflow: hidden; }
+body.widget #widget-root { width: 100%; }

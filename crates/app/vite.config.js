@@ -10,6 +10,10 @@ export default defineConfig({
   resolve: { alias: { "@": fileURLToPath(new URL("./src-ui", import.meta.url)) } },
   clearScreen: false,
   server: { port: 1420, strictPort: true, host: "localhost" },
-  build: { outDir: "../dist", emptyOutDir: true, target: "es2022" },
+  build: {
+    outDir: "../dist", emptyOutDir: true, target: "es2022",
+    // Two pages: the app, and the small floating meeting widget.
+    rollupOptions: { input: { main: fileURLToPath(new URL("./src-ui/index.html", import.meta.url)), widget: fileURLToPath(new URL("./src-ui/widget.html", import.meta.url)) } },
+  },
   test: { environment: "node" },
 });
