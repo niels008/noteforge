@@ -163,7 +163,8 @@ fn simultaneous_edits_keep_both_versions_on_both_devices() {
 fn a_wrong_pairing_code_is_refused_and_withdrawn_after_three_tries() {
     let (a, b) = (node("dev-a"), node("dev-b"));
     let code = a.engine.begin_pairing().unwrap();
-    let wrong = if code.starts_with('A') { "BBBB-BBBB-BBBB-BBBB" } else { "AAAA-AAAA-AAAA-AAAA" };
+    let wrong = noteforge_sync::pairing::new_code().unwrap();
+    let wrong = wrong.as_str();
     for _ in 0..3 {
         assert!(b.engine.pair_with(&format!("127.0.0.1:{}", a.port), wrong).is_err());
     }
@@ -181,7 +182,7 @@ fn a_device_is_found_from_the_code_alone() {
     wait("responder up", || a.engine.discovery_port() != 0);
     let target: std::net::SocketAddr = format!("127.0.0.1:{}", a.engine.discovery_port()).parse().unwrap();
     // a wrong code finds nothing: the responder only answers the hash of the right one
-    assert!(b.engine.pair_with_code_via("AAAA-AAAA-AAAA-AAAA", &[target]).is_err() || code.starts_with("AAAA"));
+    assert!(b.engine.pair_with_code_via(&noteforge_sync::pairing::new_code().unwrap(), &[target]).is_err());
     b.engine.pair_with_code_via(&code, &[target]).expect("found and paired from the code only");
     wait("both connected", || !a.engine.status().devices.is_empty() && a.engine.status().devices.iter().all(|d| d.connected));
 }

@@ -1,4 +1,4 @@
-// Settings card for syncing with other computers: turn it on, pair a device with a one-time code, see who is connected.
+// Settings card for syncing with other computers: turn it on, pair a device with a one-time passphrase, see who is connected.
 
 import { useEffect, useRef, useState } from "react";
 import type { SyncStatus } from "./bindings/SyncStatus";
@@ -49,10 +49,10 @@ export function SyncCard() {
     if (s) { paint(s); setJoining(false); setTyped(""); setAddress(""); setManual(false); toast("Device paired. Syncing starts now."); }
   };
   const copyLink = async (text: string) => {
-    try { await navigator.clipboard.writeText(text); toast("Code copied. It works once, for a few minutes."); } catch { toast("Could not copy: select the code and copy it by hand.", true); }
+    try { await navigator.clipboard.writeText(text); toast("Passphrase copied. It works once, for a few minutes."); } catch { toast("Could not copy: select the passphrase and copy it by hand.", true); }
   };
   const remove = async (id: string, label: string) => {
-    if (!(await ask({ title: `Stop syncing with “${label}”?`, text: "It is disconnected and can only come back by pairing again with a new code. Files already copied stay on both computers.", ok: "Remove", danger: true }))) return;
+    if (!(await ask({ title: `Stop syncing with “${label}”?`, text: "It is disconnected and can only come back by pairing again with a new passphrase. Files already copied stay on both computers.", ok: "Remove", danger: true }))) return;
     const s = await run(() => call("sync_remove_device", { id }));
     if (s) paint(s);
   };
@@ -83,25 +83,25 @@ export function SyncCard() {
 
           <Card className="flex flex-col gap-3 p-4">
             <b>Add a computer</b>
-            <div className="text-sm text-muted-foreground">Install Noteforge on the other computer, turn sync on there too, then pair them once with a one-time code. Use a network you trust (home, office or VPN): on public Wi-Fi the code protects you, but anyone nearby can see that the app is listening. Your computer may ask you to allow incoming connections.</div>
+            <div className="text-sm text-muted-foreground">Install Noteforge on the other computer, turn sync on there too, then pair them once with a one-time passphrase. Use a network you trust (home, office or VPN): on public Wi-Fi the passphrase protects you, but anyone nearby can see that the app is listening. Your computer may ask you to allow incoming connections.</div>
             <div className="flex flex-wrap gap-2">
-              <Button variant={code ? "default" : "outline"} disabled={busy} onClick={() => void showCode()}><Icon name="lock-keyhole" />Show a pairing code</Button>
-              <Button variant={joining ? "default" : "outline"} disabled={busy} onClick={() => { setJoining(!joining); if (code) void cancel(); }}>Enter a pairing code</Button>
+              <Button variant={code ? "default" : "outline"} disabled={busy} onClick={() => void showCode()}><Icon name="lock-keyhole" />Show a passphrase</Button>
+              <Button variant={joining ? "default" : "outline"} disabled={busy} onClick={() => { setJoining(!joining); if (code) void cancel(); }}>Enter a passphrase</Button>
             </div>
             {st.offer && code && (
               <div className="flex flex-col gap-2 rounded-lg border border-border bg-muted p-3" role="status">
-                <div className="text-sm">On the other computer choose “Enter a pairing code” and paste:</div>
-                <div className="font-mono text-2xl font-semibold tracking-widest select-all" data-testid="connection-code">{st.offer.code}</div>
-                <div><Button variant="default" onClick={() => void copyLink(st.offer!.code)}><Icon name="copy" />Copy code</Button></div>
+                <div className="text-sm">On the other computer choose “Enter a passphrase” and paste:</div>
+                <div className="break-words font-mono text-xl font-semibold select-all" data-testid="connection-code">{st.offer.code}</div>
+                <div><Button variant="default" onClick={() => void copyLink(st.offer!.code)}><Icon name="copy" />Copy passphrase</Button></div>
                 {st.offer.addresses.length > 0 && <div className="text-sm text-muted-foreground">Only if it is not found by itself (VPN, other network): address {st.offer.addresses.map((a) => <code key={a} className="mr-2 select-all">{a}</code>)}</div>}
-                <div className="text-sm text-muted-foreground">Valid once, for {Math.max(1, Math.ceil(st.offer.expires_in / 60))} more minute(s). The code holds no address or other details. Send it only to your own computer.</div>
+                <div className="text-sm text-muted-foreground">Valid once, for {Math.max(1, Math.ceil(st.offer.expires_in / 60))} more minute(s). The passphrase holds no address or other details. Send it only to your own computer.</div>
                 <div><Button onClick={() => void cancel()}>Cancel</Button></div>
               </div>
             )}
             {joining && (
               <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void join(); }}>
-                <label className="flex flex-col gap-1 text-sm">Pairing code from the other computer
-                  <Input className="font-mono tracking-widest" placeholder="XXXX-XXXX-XXXX-XXXX" autoComplete="off" spellCheck={false} value={typed} onChange={(e) => setTyped(e.target.value.toUpperCase())} />
+                <label className="flex flex-col gap-1 text-sm">Passphrase from the other computer
+                  <Input className="font-mono" placeholder="seven-words-separated-by-dashes-or-spaces" autoComplete="off" autoCapitalize="off" spellCheck={false} value={typed} onChange={(e) => setTyped(e.target.value)} />
                 </label>
                 {manual && (
                   <label className="flex flex-col gap-1 text-sm">Address (only if the computer is not found by itself, e.g. over a VPN)

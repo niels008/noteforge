@@ -374,7 +374,7 @@ impl Engine {
 
     /// Joins the device that shows `code`, finding it on the local network (no address needed).
     pub fn pair_with_code(&self, code: &str) -> Result<PairedDevice, String> {
-        let norm = pairing::normalize(code).ok_or("that code is not valid: it has 16 letters and digits")?;
+        let norm = pairing::normalize(code).ok_or("that is not a valid passphrase: it has seven words from the list")?;
         let mut targets = vec![SocketAddr::from(([255, 255, 255, 255], DISCOVERY_PORT))];
         if let Some(IpAddr::V4(ip)) = local_address() {
             let o = ip.octets();
@@ -391,7 +391,7 @@ impl Engine {
 
     /// Test hook: pairs by discovery through explicit targets instead of broadcast.
     pub fn pair_with_code_via(&self, code: &str, targets: &[SocketAddr]) -> Result<PairedDevice, String> {
-        let norm = pairing::normalize(code).ok_or("that code is not valid")?;
+        let norm = pairing::normalize(code).ok_or("that is not a valid passphrase")?;
         let addr = self.discover(&norm, targets)?;
         self.pair_with(&addr.to_string(), &norm)
     }
@@ -402,7 +402,7 @@ impl Engine {
 
     /// Joins another device that is showing a pairing code.
     pub fn pair_with(&self, address: &str, code: &str) -> Result<PairedDevice, String> {
-        let norm = pairing::normalize(code).ok_or("that code is not valid: it has 16 letters and digits")?;
+        let norm = pairing::normalize(code).ok_or("that is not a valid passphrase: it has seven words from the list")?;
         let addr = address.trim().to_socket_addrs().map_err(|_| "the address must look like 192.168.1.20:47900")?.next().ok_or("the address could not be resolved")?;
         let mut stream = TcpStream::connect_timeout(&addr, Duration::from_secs(5)).map_err(|e| format!("could not reach {addr}: {e}"))?;
         timeouts(&stream, Some(Duration::from_secs(10)));
