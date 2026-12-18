@@ -150,7 +150,8 @@ class EdgeWidget extends WidgetType {
     el.addEventListener("mousedown", (e) => {
       e.preventDefault();
       const at = this.after ? view.state.doc.length : 0;
-      view.dispatch({ changes: { from: at, insert: "\n" }, selection: { anchor: this.after ? at + 1 : 0 }, userEvent: "input", scrollIntoView: true });
+      // A blank line between: text right under the last row would be read as one more row of the table.
+      view.dispatch({ changes: { from: at, insert: "\n\n" }, selection: { anchor: this.after ? at + 2 : 0 }, userEvent: "input", scrollIntoView: true });
       view.focus();
     });
     return el;
