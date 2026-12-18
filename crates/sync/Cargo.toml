@@ -1,0 +1,15 @@
+[package]
+name = "noteforge-sync"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Encrypted, authenticated device-to-device sync for Noteforge"
+
+[dependencies]
+noteforge-core = { path = "../core" }
+snow = "0.10"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+base64 = "0.22"
+getrandom = "0.3"
