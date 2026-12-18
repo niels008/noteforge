@@ -4,6 +4,7 @@
 mod applock;
 mod callwatch;
 mod gcal;
+mod jira;
 mod index;
 mod mcp;
 mod meetapp;
@@ -134,22 +135,34 @@ fn delete_note(state: Shared, id: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn list_tasks(state: Shared) -> Result<Vec<TaskView>, String> {
-    Ok(lock(&state)?.list_tasks())
+fn list_tasks(state: Shared, jira: jira::JiraState) -> Result<Vec<TaskView>, String> {
+    let mut tasks = lock(&state)?.list_tasks();
+    // Jira issues (if connected) are shown next to your own tasks, read-only
+    tasks.extend(jira.task_views());
+    Ok(tasks)
 }
 
 #[tauri::command]
 fn create_task(state: Shared, input: TaskInput) -> Result<String, String> {
+    if input.parent.as_deref().is_some_and(|p| p.starts_with("j:")) {
+        return Err("Jira issues are changed in Jira".into());
+    }
     lock(&state)?.create_task(input)
 }
 
 #[tauri::command]
 fn update_task(state: Shared, id: String, input: TaskInput) -> Result<(), String> {
+    if id.starts_with("j:") {
+        return Err("Jira issues are changed in Jira".into());
+    }
     lock(&state)?.update_task(&id, input)
 }
 
 #[tauri::command]
 fn delete_task(state: Shared, id: String) -> Result<(), String> {
+    if id.starts_with("j:") {
+        return Err("Jira issues are changed in Jira".into());
+    }
     lock(&state)?.delete_task(&id)
 }
 
@@ -524,6 +537,8 @@ fn open_data(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(meetapp::MeetState::open(&dir));
     app.manage(Arc::new(gcal::Gcal::open(&dir)));
     gcal::spawn_watcher(app.clone());
+    app.manage(Arc::new(jira::Jira::open(&dir)));
+    jira::spawn_watcher(app.clone());
     app.manage(secrets::Secrets::open(&dir, Box::new(secrets::OsKeyStore::new())));
     // Tell the window to reload when an assistant changed something.
     let handle = app.clone();
@@ -598,7 +613,7 @@ fn main() {
             list_tasks, create_task, update_task, delete_task, list_events, create_event, update_event, delete_event,
             create_book, rename_book, delete_book, create_tag, rename_tag, set_tag_color, delete_tag,
             vault_info, add_sample_notes, remove_sample_notes, set_vault, refresh_vault, resolve_link, links_in, tasks_for_note, note_names, graph, attachment_url, add_image,
-            lock_status, unlock, lock_app, perms::permissions_status, perms::permission_request_microphone, perms::permission_open_settings, perms::onboarding_done, sync_status, sync_set_enabled, sync_set_name, sync_begin_pairing, sync_cancel_pairing, sync_pair_with, sync_pair_code, sync_remove_device, meetapp::meet_status, meetapp::meet_set_settings, meetapp::meet_download_model, meetapp::meet_cancel_download, meetapp::meet_dismiss_error, meetapp::meet_remove_model, meetapp::meet_start, meetapp::meet_stop, meetapp::meet_discard, gcal::gcal_status, gcal::gcal_save_client, gcal::gcal_connect, gcal::gcal_disconnect, gcal::gcal_refresh, gcal::gcal_set_prompts, gcal::meet_prompt, gcal::meet_prompt_dismiss, gcal::open_external, mcp_status, mcp_set, mcp_new_token, secrets_list, secret_get, secret_save, secret_delete
+            lock_status, unlock, lock_app, perms::permissions_status, perms::permission_request_microphone, perms::permission_open_settings, perms::onboarding_done, sync_status, sync_set_enabled, sync_set_name, sync_begin_pairing, sync_cancel_pairing, sync_pair_with, sync_pair_code, sync_remove_device, meetapp::meet_status, meetapp::meet_set_settings, meetapp::meet_download_model, meetapp::meet_cancel_download, meetapp::meet_dismiss_error, meetapp::meet_remove_model, meetapp::meet_start, meetapp::meet_stop, meetapp::meet_discard, gcal::gcal_status, gcal::gcal_save_client, gcal::gcal_connect, gcal::gcal_disconnect, gcal::gcal_refresh, gcal::gcal_set_prompts, gcal::meet_prompt, gcal::meet_prompt_dismiss, gcal::open_external, jira::jira_status, jira::jira_connect, jira::jira_disconnect, jira::jira_refresh, jira::jira_set_search, jira::jira_open, mcp_status, mcp_set, mcp_new_token, secrets_list, secret_get, secret_save, secret_delete
         ])
         .run(tauri::generate_context!())
         .expect("failed to start Noteforge");

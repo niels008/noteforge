@@ -23,8 +23,8 @@ export function TaskCheck({ t }: { t: TaskView }) {
   const prio = PRIORITY_TEXT[t.priority] ?? "";
   const state = t.status in STATUS_TEXT ? STATUS_TEXT[t.status as TaskStatus] : t.status;
   return (
-    <button type="button" role="checkbox" aria-checked={done} className={`check p${t.priority} ${t.status}`}
-      title={[done ? "Mark as not done" : "Mark as done", prio, state].filter(Boolean).join(" · ")}
+    <button type="button" role="checkbox" aria-checked={done} aria-disabled={t.readonly} className={`check p${t.priority} ${t.status}`}
+      title={[t.readonly ? "From Jira: change it there" : done ? "Mark as not done" : "Mark as done", prio, state].filter(Boolean).join(" · ")}
       aria-label={t.title || "Untitled task"} aria-description={[prio, state].filter(Boolean).join(", ")}
       onClick={(e) => { e.stopPropagation(); void saveTask(t, { status: done ? "todo" : "done" }); }}>{done ? "✓" : ""}</button>
   );

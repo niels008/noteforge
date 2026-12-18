@@ -5,7 +5,7 @@ import { dayLabel } from "./dates";
 import { parse } from "./quickadd";
 import { S, eventsOn, reload, tasksOn } from "./store";
 import type { EventView, TaskInput, TaskView } from "./api";
-import { call } from "./ui";
+import { call, toast } from "./ui";
 
 // ---- saving -------------------------------------------------------------------------------------
 
@@ -15,6 +15,7 @@ export const inputFrom = (t: TaskView, over: Partial<TaskInput> = {}): TaskInput
 });
 
 export async function saveTask(t: TaskView, patch: Partial<TaskInput>, from = ""): Promise<void> {
+  if (t.readonly) { toast("This task comes from Jira: change it there", true); return; }
   await call("update_task", { id: t.id, input: inputFrom(t, patch) });
   await reload(from);
 }

@@ -30,13 +30,13 @@ const notes: MockNote[] = [
   { id: "n5", title: "Old draft", body: "to be deleted", pinned: false, book: null, tags: [], status: "", trashed: true, updated_ms: now() - 9 * 86_400_000 },
 ];
 const tasks: TaskView[] = [
-  { id: "k1", title: "Call Anna", notes: "About the contract. See [[Meeting notes]].", status: "todo", priority: 3, due: today, time: "16:00", parent: null, book: "b2", tags: ["t1"] },
-  { id: "k2", title: "Buy groceries", notes: "", status: "doing", priority: 1, due: today, time: null, parent: null, book: "b3", tags: ["t2"] },
-  { id: "k3", title: "Write release notes", notes: "", status: "waiting", priority: 2, due: day(2), time: "10:00", parent: null, book: "b2", tags: ["t1", "t3"] },
-  { id: "k4", title: "Pay the invoice", notes: "", status: "todo", priority: 3, due: day(-2), time: null, parent: null, book: null, tags: [] },
-  { id: "k5", title: "Plan the holiday", notes: "", status: "todo", priority: 0, due: null, time: null, parent: null, book: "b3", tags: ["t4"] },
-  { id: "k6", title: "Submit expenses", notes: "", status: "done", priority: 0, due: day(-1), time: null, parent: null, book: null, tags: [] },
-  { id: "k7", title: "Find a venue", notes: "", status: "todo", priority: 0, due: null, time: null, parent: "k5", book: null, tags: [] },
+  { id: "k1", title: "Call Anna", notes: "About the contract. See [[Meeting notes]].", status: "todo", priority: 3, due: today, time: "16:00", parent: null, book: "b2", tags: ["t1"], readonly: false },
+  { id: "k2", title: "Buy groceries", notes: "", status: "doing", priority: 1, due: today, time: null, parent: null, book: "b3", tags: ["t2"], readonly: false },
+  { id: "k3", title: "Write release notes", notes: "", status: "waiting", priority: 2, due: day(2), time: "10:00", parent: null, book: "b2", tags: ["t1", "t3"], readonly: false },
+  { id: "k4", title: "Pay the invoice", notes: "", status: "todo", priority: 3, due: day(-2), time: null, parent: null, book: null, tags: [], readonly: false },
+  { id: "k5", title: "Plan the holiday", notes: "", status: "todo", priority: 0, due: null, time: null, parent: null, book: "b3", tags: ["t4"], readonly: false },
+  { id: "k6", title: "Submit expenses", notes: "", status: "done", priority: 0, due: day(-1), time: null, parent: null, book: null, tags: [], readonly: false },
+  { id: "k7", title: "Find a venue", notes: "", status: "todo", priority: 0, due: null, time: null, parent: "k5", book: null, tags: [], readonly: false },
 ];
 const events: EventView[] = [
   { id: "e1", title: "Design meeting", notes: "Bring the mockups.", date: today, start: "10:00", end: "11:00", book: "b2", tags: ["t1"], readonly: false },
@@ -44,6 +44,12 @@ const events: EventView[] = [
   { id: "e3", title: "Overlapping call", notes: "", date: today, start: "10:30", end: "11:30", book: null, tags: [], readonly: false },
   { id: "e4", title: "Team offsite", notes: "", date: day(1), start: null, end: null, book: "b2", tags: ["t1"], readonly: false },
   { id: "e5", title: "Dentist", notes: "", date: day(3), start: "09:00", end: "09:45", book: null, tags: [], readonly: false },
+];
+const jira = { connected: false, site: "", email: "", jql: "assignee = currentUser() AND resolution = Unresolved" };
+const jiraState = (): Result<"jira_status"> => ({ ...jira, issues: jira.connected ? 2 : 0, synced_ms: Date.now(), error: null });
+const JTASKS: TaskView[] = [
+  { id: "j:PAY-12", title: "PAY-12 Fix rounding in the payslip export", notes: "Jira · In Progress\nhttps://demo.atlassian.net/browse/PAY-12", status: "doing", priority: 3, due: day(1), time: null, parent: null, book: null, tags: [], readonly: true },
+  { id: "j:PAY-15", title: "PAY-15 Update the release checklist", notes: "Jira · To Do\nhttps://demo.atlassian.net/browse/PAY-15", status: "todo", priority: 0, due: null, time: null, parent: null, book: null, tags: [], readonly: true },
 ];
 let promptGone = false;
 const gcal = { configured: false, connected: false, connecting: false, prompt_event: true, prompt_mic: true };
@@ -131,8 +137,8 @@ const handlers: Handlers = {
   delete_tag: ({ id }) => { const i = tags.findIndex((t) => t.id === id); if (i >= 0) tags.splice(i, 1); },
   update_note: ({ id, title, body, pinned }) => { Object.assign(notes.find((n) => n.id === id) ?? missing("note"), { title, body, pinned, updated_ms: now() }); return id; },
   delete_note: ({ id }) => { const i = notes.findIndex((n) => n.id === id); if (i >= 0) notes.splice(i, 1); },
-  list_tasks: () => tasks.map((t) => ({ ...t })),
-  create_task: ({ input }) => { const id = newId("k"); tasks.push({ id, ...input }); return id; },
+  list_tasks: () => [...tasks.map((t) => ({ ...t })), ...(jira.connected ? JTASKS.map((t) => ({ ...t })) : [])],
+  create_task: ({ input }) => { const id = newId("k"); tasks.push({ id, ...input, readonly: false }); return id; },
   update_task: ({ id, input }) => { Object.assign(tasks.find((t) => t.id === id) ?? missing("task"), input); },
   delete_task: ({ id }) => { for (let i = tasks.length - 1; i >= 0; i--) if (tasks[i]?.id === id || tasks[i]?.parent === id) tasks.splice(i, 1); },
   list_events: () => [...events.map((e) => ({ ...e })), ...(gcal.connected ? [{ ...GEVENT }] : [])],
@@ -169,6 +175,12 @@ const handlers: Handlers = {
   meet_cancel_download: () => { meet.download = null; },
   meet_dismiss_error: () => {},
   meet_remove_model: ({ id }) => { meet.installed.delete(id); return meetState(); },
+  jira_status: () => jiraState(),
+  jira_connect: ({ site, email }) => { jira.connected = true; jira.site = "https://" + site.replace(/^https:\/\//, ""); jira.email = email; return jiraState(); },
+  jira_disconnect: () => { jira.connected = false; return jiraState(); },
+  jira_refresh: () => jiraState(),
+  jira_set_search: ({ jql }) => { jira.jql = jql; return jiraState(); },
+  jira_open: () => {},
   gcal_status: () => gcalState(),
   gcal_save_client: () => { gcal.configured = true; return gcalState(); },
   gcal_connect: () => { gcal.connected = true; return gcalState(); },

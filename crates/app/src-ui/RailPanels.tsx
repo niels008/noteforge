@@ -63,11 +63,24 @@ export function InboxPanel() {
 export function TaskDetail({ id }: { id: string }) {
   const t = S.tasks.find((x) => x.id === id);
   if (!t) return <Empty>This task no longer exists.</Empty>;
-  return <TaskForm key={t.id} t={t} />;
+  return t.readonly ? <JiraTaskView key={t.id} t={t} /> : <TaskForm key={t.id} t={t} />;
 }
 
 const PRIORITIES: [string, string][] = [["0", "No priority"], ["1", "Low"], ["2", "Medium"], ["3", "High"]];
 const STATUSES: [TaskStatus, string][] = [["todo", "To do"], ["doing", "In progress"], ["waiting", "Waiting"], ["done", "Done"]];
+
+// A task from Jira: read-only here. Change it in Jira.
+function JiraTaskView({ t }: { t: TaskView }) {
+  const first = t.notes.split("\n")[0];
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center gap-2"><Icon name="square-check-big" className="size-4" /><span className="grow text-sm text-muted-foreground">Jira · read-only</span><CloseButton /></div>
+      <h3 className="text-lg font-semibold">{t.title}</h3>
+      <div className="text-sm">{first?.replace("Jira · ", "")}{t.due ? ` · due ${t.due}` : ""}{t.priority ? ` · ${["", "low", "medium", "high"][t.priority] ?? ""} priority` : ""}</div>
+      <div><Button variant="default" onClick={() => void call("jira_open", { id: t.id }).catch((er) => toast(String(er), true))}>Open in Jira</Button></div>
+    </div>
+  );
+}
 
 function TaskForm({ t }: { t: TaskView }) {
   const [title, setTitle] = useState(t.title);

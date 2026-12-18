@@ -1,0 +1,484 @@
+//! Jira (Cloud) as a read-only source of tasks.
+//!
+//! Sign-in is your Jira site address, your account email and an API token you create yourself at
+//! id.atlassian.com (Security > API tokens). All three live only in the system keychain. The issues are
+//! kept in memory (key, title, status, due date, priority: nothing else is requested from Jira) and are
+//! shown in the task lists next to your own tasks. Noteforge never writes to Jira.
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use base64::Engine as _;
+use serde::{Deserialize, Serialize};
+use tauri::{Emitter, Manager};
+use ts_rs::TS;
+
+use crate::gcal::pct;
+use crate::secrets::{KeyStore, OsKeyStore};
+use crate::service::TaskView;
+
+const REFRESH_EVERY: Duration = Duration::from_secs(300);
+const MAX_ISSUES: usize = 300;
+pub const DEFAULT_JQL: &str = "assignee = currentUser() AND resolution = Unresolved ORDER BY duedate ASC, priority DESC";
+
+#[derive(Serialize, Deserialize, Clone, Default)]
+struct Creds {
+    site: String,
+    email: String,
+    token: String,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+struct Prefs {
+    jql: String,
+}
+impl Default for Prefs {
+    fn default() -> Self {
+        Prefs { jql: DEFAULT_JQL.into() }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Issue {
+    key: String,
+    title: String,
+    /// "todo" | "doing" | "waiting" | "done", from Jira's status category.
+    status: String,
+    status_name: String,
+    priority: u8,
+    due: Option<String>,
+    url: String,
+}
+
+#[derive(Serialize, TS)]
+#[ts(export)]
+pub struct JiraStatus {
+    pub connected: bool,
+    pub site: String,
+    pub email: String,
+    pub jql: String,
+    pub issues: u32,
+    pub synced_ms: f64,
+    pub error: Option<String>,
+}
+
+#[derive(Default)]
+struct Inner {
+    creds: Option<Creds>,
+    prefs: Prefs,
+    issues: Vec<Issue>,
+    synced: Option<Instant>,
+    synced_ms: f64,
+    error: Option<String>,
+    busy: bool,
+}
+
+pub struct Jira {
+    dir: PathBuf,
+    store: Box<dyn KeyStore>,
+    inner: Mutex<Inner>,
+}
+
+/// `acme.atlassian.net`, `https://acme.atlassian.net/` and friends become `https://acme.atlassian.net`.
+/// Only https, only a host name: no path, port, user info or query.
+fn normalize_site(s: &str) -> Result<String, String> {
+    let t = s.trim().trim_end_matches('/');
+    let host = t.strip_prefix("https://").unwrap_or(t);
+    if t.starts_with("http://") {
+        return Err("the site address must use https".into());
+    }
+    let ok = !host.is_empty()
+        && host.len() <= 100
+        && host.contains('.')
+        && host.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
+        && !host.starts_with(['.', '-'])
+        && !host.ends_with(['.', '-']);
+    if !ok {
+        return Err("the site address looks like your-company.atlassian.net".into());
+    }
+    Ok(format!("https://{}", host.to_ascii_lowercase()))
+}
+
+fn agent() -> ureq::Agent {
+    // No redirects: the Authorization header must only ever go to the address that was entered.
+    ureq::Agent::config_builder().https_only(true).max_redirects(0).http_status_as_error(false).timeout_global(Some(Duration::from_secs(30))).build().into()
+}
+
+fn auth_header(c: &Creds) -> String {
+    format!("Basic {}", base64::engine::general_purpose::STANDARD.encode(format!("{}:{}", c.email, c.token)))
+}
+
+/// A short message for a failed answer. It never includes the request, so it cannot leak the token.
+fn http_error(status: u16, body: &str) -> String {
+    match status {
+        401 => "Jira did not accept the email or API token".into(),
+        403 => "Jira says this account may not do that".into(),
+        404 => "that address is not a Jira Cloud site".into(),
+        429 => "Jira asks to slow down; it will try again soon".into(),
+        300..=399 => "the site address redirects somewhere else; use the exact address of your Jira".into(),
+        400 => {
+            let v: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
+            let m = v.get("errorMessages").and_then(|m| m.get(0)).and_then(|m| m.as_str()).unwrap_or("the search was rejected");
+            format!("Jira: {}", m.chars().take(200).collect::<String>())
+        }
+        s => format!("Jira answered with HTTP {s}"),
+    }
+}
+
+fn get(c: &Creds, path_and_query: &str) -> Result<serde_json::Value, String> {
+    let url = format!("{}{}", c.site, path_and_query);
+    let mut r = agent().get(&url).header("Authorization", auth_header(c)).header("Accept", "application/json").call().map_err(|e| format!("could not reach Jira: {}", e.to_string().chars().take(120).collect::<String>().replace(&c.token, "…")))?;
+    let status = r.status().as_u16();
+    let body = r.body_mut().read_to_string().unwrap_or_default();
+    if status != 200 {
+        return Err(http_error(status, &body));
+    }
+    serde_json::from_str(&body).map_err(|_| "Jira sent something unexpected".to_string())
+}
+
+fn priority_of(name: &str) -> u8 {
+    match name.to_ascii_lowercase().as_str() {
+        "highest" | "blocker" | "critical" | "high" | "major" => 3,
+        "medium" | "normal" => 2,
+        "low" | "minor" => 1,
+        _ => 0,
+    }
+}
+
+fn parse_issues(site: &str, v: &serde_json::Value) -> Vec<Issue> {
+    let Some(list) = v.get("issues").and_then(|i| i.as_array()) else { return vec![] };
+    list.iter()
+        .filter_map(|i| {
+            let key = i.get("key")?.as_str()?;
+            // The key becomes part of an address and an id: only the shape Jira uses.
+            if key.is_empty() || key.len() > 40 || !key.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+                return None;
+            }
+            let f = i.get("fields")?;
+            let cat = f.pointer("/status/statusCategory/key").and_then(|c| c.as_str()).unwrap_or("new");
+            let due = f.get("duedate").and_then(|d| d.as_str()).filter(|d| d.len() == 10 && d.as_bytes()[4] == b'-' && d.as_bytes()[7] == b'-').map(String::from);
+            Some(Issue {
+                key: key.into(),
+                title: f.get("summary").and_then(|s| s.as_str()).unwrap_or("").chars().take(300).collect(),
+                status: match cat {
+                    "done" => "done",
+                    "indeterminate" => "doing",
+                    _ => "todo",
+                }
+                .into(),
+                status_name: f.pointer("/status/name").and_then(|s| s.as_str()).unwrap_or("").chars().take(60).collect(),
+                priority: priority_of(f.pointer("/priority/name").and_then(|s| s.as_str()).unwrap_or("")),
+                due,
+                url: format!("{site}/browse/{key}"),
+            })
+        })
+        .collect()
+}
+
+impl Jira {
+    pub fn open(dir: &Path) -> Jira {
+        Jira::with_store(dir, Box::new(OsKeyStore::with_account("jira-api")))
+    }
+
+    pub fn with_store(dir: &Path, store: Box<dyn KeyStore>) -> Jira {
+        let mut inner = Inner::default();
+        inner.prefs = std::fs::read(dir.join("jira.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        inner.creds = store.get().ok().flatten().and_then(|s| serde_json::from_str::<Creds>(&s).ok()).filter(|c| !c.token.is_empty());
+        Jira { dir: dir.to_path_buf(), store, inner: Mutex::new(inner) }
+    }
+
+    pub fn status(&self) -> JiraStatus {
+        let i = self.inner.lock().unwrap();
+        JiraStatus {
+            connected: i.creds.is_some(),
+            site: i.creds.as_ref().map(|c| c.site.clone()).unwrap_or_default(),
+            email: i.creds.as_ref().map(|c| c.email.clone()).unwrap_or_default(),
+            jql: i.prefs.jql.clone(),
+            issues: i.issues.len() as u32,
+            synced_ms: i.synced_ms,
+            error: i.error.clone(),
+        }
+    }
+
+    /// Checks the sign-in against Jira first; only a working one is saved.
+    pub fn connect(&self, site: &str, email: &str, token: &str) -> Result<(), String> {
+        let site = normalize_site(site)?;
+        let (email, token) = (email.trim(), token.trim());
+        if !email.contains('@') || email.len() > 200 || email.contains(char::is_whitespace) {
+            return Err("that email address does not look right".into());
+        }
+        if token.len() < 8 || token.len() > 2000 || token.contains(char::is_whitespace) {
+            return Err("that API token does not look right".into());
+        }
+        let c = Creds { site, email: email.into(), token: token.into() };
+        get(&c, "/rest/api/3/myself")?;
+        self.store.set(&serde_json::to_string(&c).map_err(|e| e.to_string())?)?;
+        let mut i = self.inner.lock().unwrap();
+        i.creds = Some(c);
+        i.error = None;
+        i.synced = None;
+        Ok(())
+    }
+
+    pub fn disconnect(&self) -> Result<(), String> {
+        self.store.set("")?;
+        let mut i = self.inner.lock().unwrap();
+        *i = Inner { prefs: i.prefs.clone(), ..Inner::default() };
+        Ok(())
+    }
+
+    pub fn set_jql(&self, jql: &str) -> Result<(), String> {
+        let jql = jql.trim();
+        let jql = if jql.is_empty() { DEFAULT_JQL } else { jql };
+        if jql.len() > 1000 {
+            return Err("that search is too long".into());
+        }
+        let mut i = self.inner.lock().unwrap();
+        i.prefs.jql = jql.into();
+        i.synced = None;
+        if let Ok(b) = serde_json::to_vec_pretty(&i.prefs) {
+            let tmp = self.dir.join("jira.json.tmp");
+            if std::fs::write(&tmp, b).is_ok() {
+                let _ = std::fs::rename(tmp, self.dir.join("jira.json"));
+            }
+        }
+        Ok(())
+    }
+
+    /// Fetches the issues now. Returns whether the list changed.
+    pub fn refresh(&self) -> bool {
+        let (creds, jql) = {
+            let mut i = self.inner.lock().unwrap();
+            let Some(c) = i.creds.clone() else { return false };
+            if i.busy {
+                return false;
+            }
+            i.busy = true;
+            (c, i.prefs.jql.clone())
+        };
+        let result = self.fetch(&creds, &jql);
+        let mut i = self.inner.lock().unwrap();
+        i.busy = false;
+        i.synced = Some(Instant::now());
+        match result {
+            Ok(list) => {
+                let changed = list != i.issues;
+                i.issues = list;
+                i.error = None;
+                i.synced_ms = chrono::Utc::now().timestamp_millis() as f64;
+                changed
+            }
+            Err(e) => {
+                i.error = Some(e);
+                false
+            }
+        }
+    }
+
+    fn fetch(&self, c: &Creds, jql: &str) -> Result<Vec<Issue>, String> {
+        let mut out: Vec<Issue> = Vec::new();
+        let mut page: Option<String> = None;
+        loop {
+            let mut q = format!("/rest/api/3/search/jql?jql={}&fields=summary,status,duedate,priority&maxResults=100", pct(jql));
+            if let Some(p) = &page {
+                q.push_str(&format!("&nextPageToken={}", pct(p)));
+            }
+            let v = get(c, &q)?;
+            out.extend(parse_issues(&c.site, &v));
+            page = v.get("nextPageToken").and_then(|t| t.as_str()).map(String::from);
+            if page.is_none() || out.len() >= MAX_ISSUES || v.get("isLast").and_then(|l| l.as_bool()) == Some(true) {
+                break;
+            }
+        }
+        out.truncate(MAX_ISSUES);
+        Ok(out)
+    }
+
+    fn due_for_refresh(&self) -> bool {
+        let i = self.inner.lock().unwrap();
+        i.creds.is_some() && !i.busy && i.synced.is_none_or(|t| t.elapsed() >= REFRESH_EVERY)
+    }
+
+    /// The issues as tasks. Their ids start with `j:`, which the task commands refuse to change.
+    pub fn task_views(&self) -> Vec<TaskView> {
+        self.inner
+            .lock()
+            .unwrap()
+            .issues
+            .iter()
+            .map(|i| TaskView {
+                id: format!("j:{}", i.key),
+                title: format!("{} {}", i.key, i.title),
+                notes: format!("Jira · {}\n{}", i.status_name, i.url),
+                status: i.status.clone(),
+                priority: i.priority,
+                due: i.due.clone(),
+                time: None,
+                parent: None,
+                book: None,
+                tags: vec![],
+                readonly: true,
+            })
+            .collect()
+    }
+
+    pub fn url_of(&self, task_id: &str) -> Option<String> {
+        let key = task_id.strip_prefix("j:")?;
+        self.inner.lock().unwrap().issues.iter().find(|i| i.key == key).map(|i| i.url.clone())
+    }
+}
+
+/// Refreshes the list every few minutes while the app runs, and tells the window when it changed.
+pub fn spawn_watcher(app: tauri::AppHandle) {
+    std::thread::spawn(move || loop {
+        std::thread::sleep(Duration::from_secs(3));
+        let Some(j) = app.try_state::<Arc<Jira>>() else { continue };
+        if j.due_for_refresh() && j.refresh() {
+            let _ = app.emit("data-changed", ());
+        }
+    });
+}
+
+// ---- commands ------------------------------------------------------------------------------------------
+
+pub type JiraState<'a> = tauri::State<'a, Arc<Jira>>;
+
+#[tauri::command]
+pub fn jira_status(j: JiraState) -> JiraStatus {
+    j.status()
+}
+
+/// Checks the sign-in with Jira and saves it in the system's secure store.
+#[tauri::command]
+pub async fn jira_connect(app: tauri::AppHandle, j: JiraState<'_>, site: String, email: String, token: String) -> Result<JiraStatus, String> {
+    let jc = j.inner().clone();
+    let jc2 = jc.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        jc2.connect(&site, &email, &token)?;
+        jc2.refresh();
+        Ok::<(), String>(())
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    let _ = app.emit("data-changed", ());
+    Ok(jc.status())
+}
+
+#[tauri::command]
+pub fn jira_disconnect(app: tauri::AppHandle, j: JiraState) -> Result<JiraStatus, String> {
+    j.disconnect()?;
+    let _ = app.emit("data-changed", ());
+    Ok(j.status())
+}
+
+#[tauri::command]
+pub async fn jira_refresh(app: tauri::AppHandle, j: JiraState<'_>) -> Result<JiraStatus, String> {
+    let jc = j.inner().clone();
+    let jc2 = jc.clone();
+    tauri::async_runtime::spawn_blocking(move || jc2.refresh()).await.map_err(|e| e.to_string())?;
+    let _ = app.emit("data-changed", ());
+    Ok(jc.status())
+}
+
+#[tauri::command]
+pub async fn jira_set_search(app: tauri::AppHandle, j: JiraState<'_>, jql: String) -> Result<JiraStatus, String> {
+    let jc = j.inner().clone();
+    let jc2 = jc.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        jc2.set_jql(&jql)?;
+        jc2.refresh();
+        Ok::<(), String>(())
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    let _ = app.emit("data-changed", ());
+    Ok(jc.status())
+}
+
+/// Opens one of the loaded issues in the browser. Only an address Noteforge built from a loaded issue.
+#[tauri::command]
+pub fn jira_open(j: JiraState, id: String) -> Result<(), String> {
+    let url = j.url_of(&id).ok_or("that issue is not loaded")?;
+    crate::gcal::open_in_browser(&url);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Mutex as M;
+
+    #[derive(Default)]
+    struct Mem(M<Option<String>>);
+    impl KeyStore for Mem {
+        fn get(&self) -> Result<Option<String>, String> {
+            Ok(self.0.lock().unwrap().clone())
+        }
+        fn set(&self, v: &str) -> Result<(), String> {
+            *self.0.lock().unwrap() = Some(v.into());
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn site_addresses_are_normalized_and_strict() {
+        assert_eq!(normalize_site("Acme.atlassian.net").unwrap(), "https://acme.atlassian.net");
+        assert_eq!(normalize_site(" https://acme.atlassian.net/ ").unwrap(), "https://acme.atlassian.net");
+        for bad in ["http://acme.atlassian.net", "", "acme", "https://acme.atlassian.net/path", "https://a@b.com", "https://evil.com:8080", "https://x.com?y=1", "-a.com"] {
+            assert!(normalize_site(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn issues_become_read_only_tasks() {
+        let v = serde_json::json!({"issues": [
+            {"key": "PAY-12", "fields": {"summary": "Fix rounding", "status": {"name": "In Progress", "statusCategory": {"key": "indeterminate"}}, "duedate": "2026-12-24", "priority": {"name": "High"}}},
+            {"key": "PAY-13", "fields": {"summary": "Docs", "status": {"name": "To Do", "statusCategory": {"key": "new"}}, "duedate": null, "priority": null}},
+            {"key": "bad key/../x", "fields": {"summary": "x"}}
+        ]});
+        let issues = parse_issues("https://acme.atlassian.net", &v);
+        assert_eq!(issues.len(), 2);
+        assert_eq!((issues[0].status.as_str(), issues[0].priority, issues[0].due.as_deref()), ("doing", 3, Some("2026-12-24")));
+        assert_eq!((issues[1].status.as_str(), issues[1].priority, issues[1].due.as_deref()), ("todo", 0, None));
+        assert_eq!(issues[0].url, "https://acme.atlassian.net/browse/PAY-12");
+    }
+
+    #[test]
+    fn views_are_marked_read_only_and_openable_by_id_only() {
+        let d = std::env::temp_dir().join(format!("nf-jira-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let j = Jira::with_store(&d, Box::new(Mem::default()));
+        j.inner.lock().unwrap().issues = parse_issues("https://acme.atlassian.net", &serde_json::json!({"issues": [{"key": "A-1", "fields": {"summary": "S", "status": {"name": "To Do", "statusCategory": {"key": "new"}}}}]}));
+        let t = j.task_views();
+        assert!(t[0].readonly && t[0].id == "j:A-1" && t[0].title == "A-1 S");
+        assert_eq!(j.url_of("j:A-1").as_deref(), Some("https://acme.atlassian.net/browse/A-1"));
+        assert_eq!(j.url_of("j:B-2"), None);
+        assert_eq!(j.url_of("A-1"), None);
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn errors_do_not_contain_credentials_and_bad_input_is_refused_before_any_request() {
+        assert!(http_error(401, "secret-token-123").find("secret-token").is_none());
+        assert!(http_error(400, r#"{"errorMessages":["Field 'x' does not exist"]}"#).contains("does not exist"));
+        let d = std::env::temp_dir();
+        let j = Jira::with_store(&d, Box::new(Mem::default()));
+        assert!(j.connect("acme.atlassian.net", "not-an-email", "abcdefgh1234").is_err());
+        assert!(j.connect("acme.atlassian.net", "a@b.nl", "short").is_err());
+        assert!(!j.status().connected);
+    }
+
+    #[test]
+    fn disconnect_clears_the_secret_and_the_issues() {
+        let store = Mem::default();
+        let c = Creds { site: "https://a.atlassian.net".into(), email: "a@b.nl".into(), token: "tok-123456789".into() };
+        store.set(&serde_json::to_string(&c).unwrap()).unwrap();
+        let d = std::env::temp_dir();
+        let j = Jira::with_store(&d, Box::new(store));
+        assert!(j.status().connected);
+        j.disconnect().unwrap();
+        assert!(!j.status().connected);
+        assert!(j.inner.lock().unwrap().creds.is_none());
+    }
+}

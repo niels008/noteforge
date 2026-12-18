@@ -139,6 +139,15 @@ Settings > Google Calendar shows your Google events in the calendar (read-only) 
 - **Prompts:** a small "Record this meeting?" card appears when (a) a calendar event with a Meet link starts, and/or (b) another app starts using the microphone (macOS only; only the on/off state of the microphone is read). "Not now" snoozes for 10 minutes. Both can be turned off.
 - Google events cannot be edited or deleted from Noteforge. A recording started from an event names the note after it.
 
+## Jira
+
+Settings > Jira shows the Jira Cloud issues assigned to you as tasks (Today, Upcoming, Tasks, Calendar), read-only.
+
+- **Sign-in:** your site (`your-company.atlassian.net`), account email and an API token you create at id.atlassian.com. Noteforge checks them against Jira before saving. All three are kept only in the system keychain; use a token, never your password, and revoke it at Atlassian to cut access.
+- **What is read:** only key, title, status, due date and priority, over HTTPS, with no redirects followed. The search is editable (JQL); the default is `assignee = currentUser() AND resolution = Unresolved`. At most 300 issues, refreshed every 5 minutes.
+- **Where it lives:** issues are held in memory, never written to disk or synced between computers. Disconnecting clears them and the keychain entry.
+- Jira tasks cannot be completed, edited or deleted from Noteforge ("Open in Jira" opens the issue).
+
 ## Syncing between computers
 
 Settings -> Sync between computers. Devices talk directly to each other (no server, no cloud):

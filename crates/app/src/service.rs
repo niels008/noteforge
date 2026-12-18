@@ -100,6 +100,8 @@ pub struct TaskView {
     pub parent: Option<String>,
     pub book: Option<String>,
     pub tags: Vec<String>,
+    /// Comes from another system (Jira): shown here, changed there.
+    pub readonly: bool,
 }
 
 /// Everything the UI can change on a task. Sent whole, so one call saves one edit.
@@ -996,6 +998,7 @@ impl Notes {
                 parent: t.parent.clone(),
                 book: t.book.clone(),
                 tags: t.tags.iter().cloned().collect(),
+                readonly: false,
             })
             .collect();
         // Dated tasks first by date and time, undated after; ids break ties so the order is stable.

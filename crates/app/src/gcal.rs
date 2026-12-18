@@ -133,7 +133,7 @@ fn now_ms() -> u64 {
 
 // ---- small helpers -------------------------------------------------------------------------------------
 
-fn pct(s: &str) -> String {
+pub(crate) fn pct(s: &str) -> String {
     let mut o = String::new();
     for b in s.bytes() {
         if b.is_ascii_alphanumeric() || b"-._~".contains(&b) {
