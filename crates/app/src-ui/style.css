@@ -146,7 +146,8 @@ body.note-wide.sidebar-hidden #frame { grid-template-columns: minmax(0, 1fr); }
 .day-pill:hover { background: var(--row); }
 .day-pill.selected { background: var(--accent); color: var(--on-accent); }
 .day-pill.selected span { color: color-mix(in oklab, var(--on-accent) 85%, transparent); }
-.summary { background: var(--row); border: 1px solid var(--line); border-radius: 20px; padding: 16px 20px; margin: 6px 0 20px; font-size: 20px; font-weight: 500; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.summary { background: var(--row); border: 1px solid var(--line); border-radius: 20px; padding: 16px 20px; margin: 6px 0 20px; font-size: 18px; font-weight: 500; line-height: 2.1; }
+.summary > * { vertical-align: middle; margin: 0 2px; }
 
 /* ---- kanban -------------------------------------------------------------------------------------- */
 .kanban { display: grid; grid-template-columns: repeat(4, minmax(230px, 1fr)); gap: 12px; align-items: start; overflow-x: auto; }
