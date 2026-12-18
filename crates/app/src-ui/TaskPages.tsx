@@ -142,7 +142,6 @@ function Column({ status, label, tasks }: { status: TaskStatus; label: string; t
 
 export function TasksPage() {
   const [view, setView] = useState<View>(localStorage.getItem("nf.tasksView") === "board" ? "board" : "list");
-  const top = S.tasks.filter((t) => !t.parent);
   return (
     <>
       <PageHeader title="Tasks">
@@ -150,7 +149,7 @@ export function TasksPage() {
           items={[{ value: "list", label: "List view", text: "List", content: <Icon name="list" /> }, { value: "board", label: "Board view", text: "Board", content: <Icon name="columns-3" /> }]} />
       </PageHeader>
       {view === "board"
-        ? <div className="kanban">{COLUMNS.map(([key, label]) => <Column key={key} status={key} label={label} tasks={top.filter((t) => t.status === key).sort(byTime)} />)}</div>
+        ? <div className="kanban">{COLUMNS.map(([key, label]) => <Column key={key} status={key} label={label} tasks={S.tasks.filter((t) => t.status === key).sort(byTime)} />)}</div>
         : <TaskList tasks={S.tasks} />}
     </>
   );

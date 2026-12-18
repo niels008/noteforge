@@ -10,7 +10,7 @@ import { createTaskFromText, dayEntries, saveTask } from "./tasks";
 import { saveEvent } from "./events";
 import { ask, call, toast } from "./ui";
 import { recordMeeting } from "./MeetPrompt";
-import { EventRow, TaskCheck, TaskRow } from "./components/task-row";
+import { EventRow, TaskRow } from "./components/task-row";
 import { TagEditor } from "./components/tag-editor";
 import { useAutosave } from "./components/use-autosave";
 import { Button } from "./components/ui/button";
@@ -20,7 +20,8 @@ import { Icon } from "./components/ui/icon";
 import { Input, Textarea } from "./components/ui/input";
 import { Combobox } from "./components/ui/combobox";
 import { Progress } from "./components/ui/progress";
-import { StatusLozenge } from "./components/task-parts";
+import { PriorityMark, StatusLozenge } from "./components/task-parts";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./components/ui/dropdown-menu";
 import { Select } from "./components/ui/select";
 
 const TITLE = "h-auto rounded-none shadow-none w-full border-0 bg-transparent px-0 py-1.5 text-2xl font-bold tracking-tight outline-none placeholder:text-muted-foreground focus-visible:outline-0";
@@ -43,7 +44,6 @@ export function InboxPanel() {
     <>
       <header className="rail-head"><h2>Inbox</h2></header>
       <div className="quick-new">
-        <span className="check p0 todo" aria-hidden="true" />
         <Input className="new-task-input h-auto rounded-none border-0 bg-transparent px-0 shadow-none" placeholder="New task" aria-label="New task" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && text.trim()) { const v = text; setText(""); void createTaskFromText(v); } }} />
       </div>
@@ -128,7 +128,7 @@ function TaskForm({ t }: { t: TaskView }) {
         <span>Task</span><span className="grow" /><CloseButton />
       </div>
       <Input className={TITLE} value={title} placeholder="Task title" aria-label="Title" onChange={(e) => { setTitle(e.target.value); text.schedule(); }} />
-      <div className="flex flex-wrap items-center gap-3"><StatusLozenge t={t} big /><TaskCheck t={t} /></div>
+      <div className="flex flex-wrap items-center gap-3"><StatusLozenge t={t} big /></div>
 
       <Section title="Description">
         <Textarea rows={6} placeholder="Add a description…" aria-label="Description" value={notes} onChange={(e) => { setNotes(e.target.value); text.schedule(); }} onBlur={text.flush} />
@@ -162,22 +162,38 @@ function TaskForm({ t }: { t: TaskView }) {
         </div>
       </Section>
 
-      <Section title={subs.length ? `Subtasks (${subs.filter((x) => x.status === "done").length}/${subs.length})` : "Subtasks"}>
-      {subs.length > 0 && <Progress className="mb-2 w-full" value={(100 * subs.filter((x) => x.status === "done").length) / subs.length} aria-label="Subtasks done" />}
-      <div className="list">
-        {subs.map((s) => (
-          <div key={s.id} className={"item task compact" + (s.status === "done" ? " is-done" : "")}>
-            <TaskCheck t={s} />
-            <div className="body"><div className="title">{s.title}</div></div>
-            <Button variant="ghost" className="size-8 px-0" title="Delete subtask" aria-label="Delete subtask" onClick={async () => { await call("delete_task", { id: s.id }); await reload(); }}><Icon name="x" /></Button>
+      {!t.parent && (
+        <Section title="Subtasks">
+          {subs.length > 0 && (() => {
+            const done = subs.filter((x) => x.status === "done").length;
+            const pct = Math.round((100 * done) / subs.length);
+            return <div className="mb-2 flex items-center gap-3 text-sm"><Progress className="grow" value={pct} aria-label="Subtasks done" /><span className="tabular-nums text-muted-foreground">{pct}% Done</span></div>;
+          })()}
+          {subs.length > 0 && (
+            <div className="mb-2 overflow-hidden rounded-md border border-border">
+              {subs.map((s) => (
+                <div key={s.id} className="flex items-center gap-2 border-b border-border px-2 py-1.5 last:border-b-0 hover:bg-muted">
+                  <Icon name="square-check-big" className="size-4 shrink-0 text-muted-foreground" />
+                  <button type="button" className={"min-w-0 grow truncate border-0 bg-transparent p-0 text-left text-sm text-foreground" + (s.status === "done" ? " line-through opacity-70" : "")} title={s.title} onClick={() => openItem("task", s.id)}>{s.title}</button>
+                  <PriorityMark priority={s.priority} />
+                  <StatusLozenge t={s} />
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-7" aria-label={`More for ${s.title}`}><Icon name="ellipsis" /></Button></DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onSelect={() => openItem("task", s.id)}>Open</DropdownMenuItem>
+                      <DropdownMenuItem className="text-destructive" onSelect={async () => { await call("delete_task", { id: s.id }); await reload(); }}>Delete</DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="flex items-center gap-2">
+            <Input placeholder="Create a subtask…" aria-label="Add subtask" autoComplete="off" value={sub} onChange={(e) => setSub(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void addSub(); } }} />
+            <Button disabled={!sub.trim()} onClick={() => void addSub()}>Add</Button>
           </div>
-        ))}
-      </div>
-      <div className="quick-new">
-        <span className="check p0 todo" aria-hidden="true" />
-        <Input className="new-task-input h-auto rounded-none border-0 bg-transparent px-0 shadow-none" placeholder="Add a subtask" aria-label="Add subtask" autoComplete="off" value={sub} onChange={(e) => setSub(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void addSub(); }} />
-      </div>
-      </Section>
+        </Section>
+      )}
       <Button variant="destructive" onClick={async () => {
         if (!(await ask({ title: `Delete "${t.title || "Untitled"}"?`, text: subs.length ? "Its subtasks are deleted too." : "", ok: "Delete", danger: true }))) return;
         await call("delete_task", { id: t.id });

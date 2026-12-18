@@ -14,7 +14,6 @@ import { isoWeek, layoutDay } from "./layout";
 import { openItem } from "./nav";
 import { S, eventsOn, reload, tasksOn } from "./store";
 import { call, toast } from "./ui";
-import { TaskCheck } from "./components/task-row";
 import { Button } from "./components/ui/button";
 import { Icon } from "./components/ui/icon";
 import { Input } from "./components/ui/input";
@@ -200,7 +199,7 @@ function TaskBlockView({ t, style }: { t: TaskView; style: CSSProperties }) {
   return (
     <div className="blk task" style={style} tabIndex={0} role="button" data-id={t.id} onClick={(ev) => { ev.stopPropagation(); openItem("task", t.id); }}
       onPointerDown={(ev) => ev.stopPropagation()} onKeyDown={(ev) => { if (ev.key === "Enter") openItem("task", t.id); }}>
-      <TaskCheck t={t} /><div className="b-title">{t.title || "Untitled"}</div><div className="b-time">{timeLabel(t.time)}</div>
+      <div className="b-title">{t.title || "Untitled"}</div><div className="b-time">{timeLabel(t.time)}</div>
     </div>
   );
 }
