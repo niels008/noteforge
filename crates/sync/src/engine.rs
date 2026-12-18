@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::io::{Read, Write};
 use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream, ToSocketAddrs, UdpSocket};
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -23,6 +23,8 @@ use crate::pairing;
 use crate::plan::{self, Action, Hashes};
 use crate::proto::{self, FileEntry, Msg, PROTOCOL};
 
+/// UDP port used while a code is on screen, so the other computer can find this one from the code alone.
+pub const DISCOVERY_PORT: u16 = 47901;
 const PAIRING_WINDOW: Duration = Duration::from_secs(300);
 const MAX_PAIRING_FAILURES: u8 = 3;
 const MAX_FILE: u64 = 64 << 20;
@@ -88,8 +90,6 @@ pub struct DeviceStatus {
 #[derive(Serialize, Clone, Debug)]
 pub struct OfferStatus {
     pub code: String,
-    /// Everything the other computer needs in one string (`NF1-code@address`), when the address is known.
-    pub link: Option<String>,
     pub expires_in: u64,
     pub addresses: Vec<String>,
 }
@@ -132,6 +132,7 @@ struct Shared {
     listening: Mutex<Option<u16>>,
     error: Mutex<Option<String>>,
     kick: AtomicBool,
+    discovery_port: AtomicU16,
     handshaking: AtomicUsize,
     on_event: Arc<dyn Fn(Event) + Send + Sync>,
     save_cfg: Arc<dyn Fn(&Config) + Send + Sync>,
@@ -197,6 +198,7 @@ impl Engine {
             listening: Mutex::new(None),
             error: Mutex::new(None),
             kick: AtomicBool::new(false),
+            discovery_port: AtomicU16::new(DISCOVERY_PORT),
             handshaking: AtomicUsize::new(0),
             on_event,
             save_cfg,
@@ -281,7 +283,6 @@ impl Engine {
             let addresses: Vec<String> = local_address().map(|ip| vec![SocketAddr::new(ip, port).to_string()]).unwrap_or_default();
             OfferStatus {
                 code: o.code.clone(),
-                link: addresses.first().and_then(|a| pairing::connection_string(a, &o.code)),
                 expires_in: o.until.saturating_duration_since(Instant::now()).as_secs(),
                 addresses,
             }
@@ -306,7 +307,10 @@ impl Engine {
         }
         let code = pairing::new_code()?;
         let norm = pairing::normalize(&code).ok_or("internal error")?;
-        *self.0.offer.lock().unwrap() = Some(Offer { code: norm, until: Instant::now() + PAIRING_WINDOW, failures: 0 });
+        *self.0.offer.lock().unwrap() = Some(Offer { code: norm.clone(), until: Instant::now() + PAIRING_WINDOW, failures: 0 });
+        let tag = pairing::discovery_tag(&norm);
+        let me = self.clone();
+        thread::spawn(move || me.discovery_responder(norm, tag));
         (self.0.on_event)(Event::Devices);
         Ok(code)
     }
@@ -316,10 +320,84 @@ impl Engine {
         (self.0.on_event)(Event::Devices);
     }
 
-    /// Joins another device from the single connection string it shows.
-    pub fn pair_with_link(&self, link: &str) -> Result<PairedDevice, String> {
-        let (address, code) = pairing::parse_connection_string(link).ok_or("that is not a Noteforge connection code: it looks like NF1-XXXX…@192.168.1.20:47900")?;
-        self.pair_with(&address, &code)
+    /// Answers "who shows this code?" on the local network while the offer lives. The question carries only a
+    /// hash of the code; the answer is just this device's port (the asker sees the address it came from).
+    fn discovery_responder(&self, code: String, tag: [u8; 16]) {
+        let Ok(sock) = UdpSocket::bind(("0.0.0.0", self.0.discovery_port.load(Ordering::SeqCst))) else { return };
+        if let Ok(a) = sock.local_addr() {
+            self.0.discovery_port.store(a.port(), Ordering::SeqCst);
+        }
+        let _ = sock.set_read_timeout(Some(Duration::from_millis(400)));
+        let mut buf = [0u8; 64];
+        loop {
+            let alive = self.0.offer.lock().unwrap().as_ref().is_some_and(|o| o.code == code && o.until > Instant::now());
+            if !alive {
+                return;
+            }
+            let Ok((n, from)) = sock.recv_from(&mut buf) else { continue };
+            if n == 20 && &buf[..4] == b"NFD1" && buf[4..20] == tag {
+                let port = self.0.listening.lock().unwrap().unwrap_or(0);
+                let mut reply = [0u8; 22];
+                reply[..20].copy_from_slice(&buf[..20]);
+                reply[20..].copy_from_slice(&port.to_be_bytes());
+                let _ = sock.send_to(&reply, from);
+            }
+        }
+    }
+
+    /// Finds the device that shows `code` on the local network. Returns its address.
+    fn discover(&self, code: &str, targets: &[SocketAddr]) -> Result<SocketAddr, String> {
+        let tag = pairing::discovery_tag(code);
+        let sock = UdpSocket::bind("0.0.0.0:0").map_err(|e| e.to_string())?;
+        let _ = sock.set_broadcast(true);
+        let _ = sock.set_read_timeout(Some(Duration::from_millis(300)));
+        let mut ask = [0u8; 20];
+        ask[..4].copy_from_slice(b"NFD1");
+        ask[4..].copy_from_slice(&tag);
+        let end = Instant::now() + Duration::from_secs(5);
+        let mut buf = [0u8; 64];
+        while Instant::now() < end {
+            for t in targets {
+                let _ = sock.send_to(&ask, t);
+            }
+            if let Ok((n, from)) = sock.recv_from(&mut buf) {
+                if n == 22 && buf[..20] == ask {
+                    let port = u16::from_be_bytes([buf[20], buf[21]]);
+                    if port != 0 {
+                        return Ok(SocketAddr::new(from.ip(), port));
+                    }
+                }
+            }
+        }
+        Err("could not find a computer showing that code on this network. Check that both computers are on the same network and the code is still valid, or enter the address as well.".into())
+    }
+
+    /// Joins the device that shows `code`, finding it on the local network (no address needed).
+    pub fn pair_with_code(&self, code: &str) -> Result<PairedDevice, String> {
+        let norm = pairing::normalize(code).ok_or("that code is not valid: it has 16 letters and digits")?;
+        let mut targets = vec![SocketAddr::from(([255, 255, 255, 255], DISCOVERY_PORT))];
+        if let Some(IpAddr::V4(ip)) = local_address() {
+            let o = ip.octets();
+            targets.push(SocketAddr::from(([o[0], o[1], o[2], 255], DISCOVERY_PORT)));
+        }
+        let addr = self.discover(&norm, &targets)?;
+        self.pair_with(&addr.to_string(), &norm)
+    }
+
+    /// Test hook: the UDP port the discovery responder uses (0 picks a free one).
+    pub fn set_discovery_port(&self, port: u16) {
+        self.0.discovery_port.store(port, Ordering::SeqCst);
+    }
+
+    /// Test hook: pairs by discovery through explicit targets instead of broadcast.
+    pub fn pair_with_code_via(&self, code: &str, targets: &[SocketAddr]) -> Result<PairedDevice, String> {
+        let norm = pairing::normalize(code).ok_or("that code is not valid")?;
+        let addr = self.discover(&norm, targets)?;
+        self.pair_with(&addr.to_string(), &norm)
+    }
+
+    pub fn discovery_port(&self) -> u16 {
+        self.0.discovery_port.load(Ordering::SeqCst)
     }
 
     /// Joins another device that is showing a pairing code.

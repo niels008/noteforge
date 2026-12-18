@@ -174,6 +174,19 @@ fn a_wrong_pairing_code_is_refused_and_withdrawn_after_three_tries() {
 }
 
 #[test]
+fn a_device_is_found_from_the_code_alone() {
+    let (a, b) = (node("dev-a"), node("dev-b"));
+    a.engine.set_discovery_port(0);
+    let code = a.engine.begin_pairing().unwrap();
+    wait("responder up", || a.engine.discovery_port() != 0);
+    let target: std::net::SocketAddr = format!("127.0.0.1:{}", a.engine.discovery_port()).parse().unwrap();
+    // a wrong code finds nothing: the responder only answers the hash of the right one
+    assert!(b.engine.pair_with_code_via("AAAA-AAAA-AAAA-AAAA", &[target]).is_err() || code.starts_with("AAAA"));
+    b.engine.pair_with_code_via(&code, &[target]).expect("found and paired from the code only");
+    wait("both connected", || !a.engine.status().devices.is_empty() && a.engine.status().devices.iter().all(|d| d.connected));
+}
+
+#[test]
 fn a_pairing_code_works_once() {
     let (a, b, c) = (node("dev-a"), node("dev-b"), node("dev-c"));
     let code = a.engine.begin_pairing().unwrap();

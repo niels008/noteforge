@@ -21,20 +21,14 @@ pub fn normalize(input: &str) -> Option<String> {
     (s.len() == CODE_CHARS && s.bytes().all(|b| ALPHABET.contains(&b))).then_some(s)
 }
 
-/// One string that carries everything the other computer needs: `NF1-<code>@<address>`. It contains the
-/// one-time code, so it is as secret as the code itself: valid once, for a few minutes.
-pub fn connection_string(address: &str, code: &str) -> Option<String> {
-    let norm = normalize(code)?;
-    (!address.trim().is_empty() && !address.contains(char::is_whitespace)).then(|| format!("NF1-{norm}@{}", address.trim()))
-}
-
-/// The address and canonical code inside a connection string (any case, surrounding spaces allowed).
-pub fn parse_connection_string(input: &str) -> Option<(String, String)> {
-    let t = input.trim();
-    let rest = t.get(..4).filter(|p| p.eq_ignore_ascii_case("NF1-")).map(|_| &t[4..])?;
-    let (code, address) = rest.split_once('@')?;
-    let code = normalize(code)?;
-    (!address.is_empty() && !address.contains(char::is_whitespace)).then(|| (address.to_string(), code))
+/// What goes on the network to find the device that shows a code: a hash of the code, not the code. The
+/// 80-bit code cannot be recovered from it, and the hash differs from the handshake secret.
+pub fn discovery_tag(code: &str) -> [u8; 16] {
+    let mut h = Sha256::new();
+    h.update(b"noteforge-discovery-v1\0");
+    h.update(code.as_bytes());
+    let d: [u8; 32] = h.finalize().into();
+    d[..16].try_into().unwrap()
 }
 
 /// The handshake secret for a (normalised) code.
@@ -67,15 +61,10 @@ mod tests {
     }
 
     #[test]
-    fn a_connection_string_round_trips_and_rejects_nonsense() {
-        let code = new_code().unwrap();
-        let s = connection_string("192.168.1.20:47900", &code).unwrap();
-        assert!(s.starts_with("NF1-") && s.ends_with("@192.168.1.20:47900"));
-        assert_eq!(parse_connection_string(&format!("  {}  ", s.to_lowercase())), Some(("192.168.1.20:47900".to_string(), normalize(&code).unwrap())));
-        assert_eq!(parse_connection_string("[::1]:1"), None);
-        assert_eq!(parse_connection_string("NF1-SHORT@1.2.3.4:5"), None);
-        assert_eq!(parse_connection_string(&format!("NF1-{}@", normalize(&code).unwrap())), None);
-        assert!(connection_string("", &code).is_none());
+    fn the_discovery_tag_is_not_the_code_or_the_secret() {
+        let c = normalize(&new_code().unwrap()).unwrap();
+        assert_ne!(&discovery_tag(&c)[..], &psk(&c)[..16]);
+        assert_ne!(discovery_tag(&c), discovery_tag(&normalize("AAAA-AAAA-AAAA-AAAA").unwrap()));
     }
 
     #[test]

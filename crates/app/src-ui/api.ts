@@ -79,7 +79,7 @@ export interface Commands {
   sync_begin_pairing: Cmd<{}, string>;
   sync_cancel_pairing: Cmd<{}, void>;
   sync_pair_with: Cmd<{ address: string; code: string }, SyncStatus>;
-  sync_pair_link: Cmd<{ link: string }, SyncStatus>;
+  sync_pair_code: Cmd<{ code: string }, SyncStatus>;
   sync_remove_device: Cmd<{ id: string }, SyncStatus>;
   mcp_status: Cmd<{}, McpStatus>;
   mcp_set: Cmd<{ enabled?: boolean | null; allowWrite?: boolean | null }, McpStatus>;
