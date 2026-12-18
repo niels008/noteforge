@@ -55,7 +55,7 @@ pub fn find(id: &str) -> Option<&'static Model> {
     CATALOG.iter().find(|m| m.id == id)
 }
 
-/// The best summary model this much memory can run (Yogurt's own order: Gemma 4 E4B, then smaller).
+/// The best summary model this much memory can run (Gemma 4 E4B first, then smaller).
 pub fn recommended_llm(ram_gb: u64) -> &'static Model {
     CATALOG.iter().filter(|m| m.kind == Kind::Llm).find(|m| ram_gb >= m.min_ram_gb).unwrap_or_else(|| find("qwen3-1.7b").unwrap())
 }
