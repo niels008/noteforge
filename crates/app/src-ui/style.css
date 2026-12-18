@@ -404,12 +404,12 @@ button.more:hover { text-decoration: underline; }
 :root[data-theme="ui-dark"] {
   /* shadcn/ui "Stone" dark. (Replaces the earlier softer blue-tinted charcoal; see git history to restore it.) */
   color-scheme: dark;
-  --frame: oklch(0.147 0.004 49.25); --frame-text: oklch(0.985 0.001 106.423); --frame-muted: oklch(0.709 0.01 56.259); --frame-hover: oklch(0.216 0.006 56.043); --frame-active: oklch(0.268 0.007 34.298); /* background, foreground, muted-foreground, card, accent */
-  --card: oklch(0.216 0.006 56.043); --text: oklch(0.985 0.001 106.423); --muted: oklch(0.709 0.01 56.259); --row: oklch(0.268 0.007 34.298); --line: oklch(1 0 0 / 10%); --chip: oklch(0.268 0.007 34.298); --input: oklch(1 0 0 / 15%);
+  --frame: oklch(0.255 0.006 49.25); --frame-text: oklch(0.95 0.003 106); --frame-muted: oklch(0.75 0.01 56.259); --frame-hover: oklch(0.31 0.007 56); --frame-active: oklch(0.35 0.008 34); /* lighter than shadcn Stone: the side and top bars were too dark */
+  --card: oklch(0.295 0.007 56.043); --text: oklch(0.95 0.003 106); --muted: oklch(0.75 0.01 56.259); --row: oklch(0.345 0.008 34.298); --line: oklch(1 0 0 / 11%); --chip: oklch(0.345 0.008 34.298); --input: oklch(1 0 0 / 12%);
   --accent: oklch(0.923 0.003 48.717); --danger: oklch(0.704 0.191 22.216); /* primary, destructive */
-  --event-bg: oklch(0.33 0.008 49.25); --event-text: oklch(0.985 0.001 106.423); --task-bg: oklch(0.268 0.007 34.298);
+  --event-bg: oklch(0.4 0.01 49.25); --event-text: oklch(0.97 0.002 106); --task-bg: oklch(0.345 0.008 34.298);
   --pr-0: #b9b6b0; --pr-1: #6aa8f7; --pr-2: #f0a62b; --pr-3: #f58a8a;
-  --border-input: oklch(0.62 0.012 56.259); --on-accent: oklch(0.216 0.006 56.043); --on-danger: oklch(0.147 0.004 49.25);
+  --border-input: oklch(0.62 0.012 56.259); --on-accent: oklch(0.25 0.006 56.043); --on-danger: oklch(0.2 0.004 49.25);
 }
 :root[data-theme="ui-dark"] .chip.red { background: oklch(0.3 0.08 27); color: oklch(0.8 0.12 25); }
 :root[data-theme="ui-dark"] .chip.amber { background: oklch(0.32 0.06 80); color: oklch(0.85 0.11 85); }
@@ -453,7 +453,7 @@ button.more:hover { text-decoration: underline; }
 :root[data-theme^="ui"] .swatch { border-radius: var(--radius); }
 :root[data-theme^="ui"] .vault-row input, :root[data-theme^="ui"] .secret-field input, :root[data-theme^="ui"] .secret-field select, :root[data-theme^="ui"] .secret-field textarea { border-radius: var(--radius); background: var(--card); border: 1px solid var(--line); }
 .sw-ui { background: oklch(0.985 0 0); border: 1px solid oklch(0.922 0 0); } .sw-ui i:first-child { background: oklch(0.93 0 0); } .sw-ui i:last-child { background: #fff; border: 1px solid oklch(0.922 0 0); }
-.sw-ui-dark { background: oklch(0.225 0.012 265); border: 1px solid oklch(1 0 0 / 10%); } .sw-ui-dark i:first-child { background: oklch(0.305 0.015 265); } .sw-ui-dark i:last-child { background: oklch(0.265 0.013 265); }
+.sw-ui-dark { background: oklch(0.255 0.006 49.25); border: 1px solid oklch(1 0 0 / 10%); } .sw-ui-dark i:first-child { background: oklch(0.345 0.008 34); } .sw-ui-dark i:last-child { background: oklch(0.295 0.007 56); }
 
 /* ---- Lucide icons (all themes) ---------------------------------------------------------------------- */
 .icon { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; vertical-align: -0.125em; pointer-events: none; }
