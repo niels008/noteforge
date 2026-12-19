@@ -239,9 +239,22 @@ fn gather(app: &tauri::AppHandle) -> Result<Brief, String> {
     let notes = app.state::<Arc<Mutex<Notes>>>();
     let (mut tasks, mut events, docs) = {
         let g = notes.lock().map_err(|_| "internal state is unavailable".to_string())?;
-        (g.list_tasks(), g.list_events(), g.search_docs())
+        let scope = app.state::<Arc<crate::products::ProductsState>>().active_members(&g);
+        let (mut tasks, events, mut docs) = (g.list_tasks(), g.list_events(), g.search_docs());
+        // With a product selected, the briefing is about that product only (events are not tied to products).
+        if let Some((n, t)) = scope {
+            tasks.retain(|x| t.contains(&x.id));
+            docs.retain(|d| n.contains(&d.0));
+        }
+        (tasks, events, docs)
     };
-    tasks.extend(app.state::<Arc<crate::jira::Jira>>().task_views());
+    {
+        let mut jira = app.state::<Arc<crate::jira::Jira>>().task_views();
+        if let Some(p) = app.state::<Arc<crate::products::ProductsState>>().active().filter(|p| !p.jira_projects.is_empty()) {
+            jira.retain(|t| p.jira_projects.iter().any(|k| t.id.trim_start_matches("j:").starts_with(&format!("{k}-"))));
+        }
+        tasks.extend(jira);
+    }
     events.extend(app.state::<Arc<crate::gcal::Gcal>>().event_views());
     let now = Local::now();
     Ok(build(now.date_naive(), &tasks, &events, &docs, now.timestamp_millis().max(0) as u64))

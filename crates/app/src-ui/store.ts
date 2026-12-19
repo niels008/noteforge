@@ -42,6 +42,9 @@ export const productsKnown = (): boolean => productsLoaded;
 /** The product that is the context now, or null when all products are shown. */
 export const activeProduct = (): Product | null => S.products.products.find((p) => p.id === S.products.active) ?? null;
 
+/** True when the context is "No product". */
+export const noProductLens = (): boolean => S.products.active === "none";
+
 /** Where something created now should go: the active product's notebook and tag (both null with all products). */
 export const productFiling = (): { book: string | null; tag: string | null } => { const p = activeProduct(); return { book: p?.book ?? null, tag: p?.tag ?? null }; };
 
@@ -65,11 +68,11 @@ export async function reload(from = ""): Promise<void> {
   // With a product as the context, only its notes and tasks are shown (everything else is one click away under "All products").
   let notes = allNotes, tasks = allTasks;
   const product = activeProduct();
-  if (product) {
-    const m = await call("products_members", { id: product.id });
+  if (products.active) { // a product, or "none" (what belongs to no product)
+    const m = await call("products_members", { id: products.active });
     const noteIds = new Set(m.notes), taskIds = new Set(m.tasks);
     notes = allNotes.filter((n) => noteIds.has(n.id));
-    tasks = allTasks.filter((t) => (t.id.startsWith("j:") ? inProject(t.id, product) : taskIds.has(t.id)));
+    tasks = allTasks.filter((t) => (t.id.startsWith("j:") ? !product || inProject(t.id, product) : taskIds.has(t.id)));
   }
   S.side = side;
   S.tasks = tasks;

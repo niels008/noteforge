@@ -16,6 +16,8 @@ use ts_rs::TS;
 use crate::service::Notes;
 
 const MAX_PRODUCTS: usize = 30;
+/// The context that shows only what belongs to no product.
+pub const NONE: &str = "none";
 pub const FOLDER: &str = "Products";
 pub const TAG_PREFIX: &str = "product/";
 /// Colour names the window maps to its accessible tag colours; handed out in turn.
@@ -106,7 +108,7 @@ impl ProductsState {
     }
 
     /// Adds a product: its notebook `Products/<name>` and tag `product/<name>` are created (or reused) in `notes`.
-    pub fn create(&self, notes: &mut Notes, name: &str, about: &str) -> Result<Product, String> {
+    pub fn create(&self, notes: &mut Notes, name: &str, about: &str, existing_book: Option<&str>) -> Result<Product, String> {
         let name = clean_name(name)?;
         let mut s = self.inner.lock().unwrap();
         if s.products.len() >= MAX_PRODUCTS {
@@ -116,13 +118,21 @@ impl ProductsState {
             return Err("you already have a product with that name".into());
         }
         let side = notes.sidebar();
-        let parent = match side.books.iter().find(|b| b.parent.is_none() && b.name == FOLDER) {
-            Some(b) => b.id.clone(),
-            None => notes.create_book(FOLDER, None)?,
-        };
-        let book = match side.books.iter().find(|b| b.parent.as_deref() == Some(parent.as_str()) && b.name.eq_ignore_ascii_case(&name)) {
-            Some(b) => b.id.clone(),
-            None => notes.create_book(&name, Some(&parent))?,
+        // An existing notebook can be adopted as the product's notebook; otherwise `Products/<name>` is used (and created when missing).
+        let book = if let Some(id) = existing_book {
+            if side.books.iter().all(|b| b.id != id) {
+                return Err("that notebook does not exist".into());
+            }
+            id.to_string()
+        } else {
+            let parent = match side.books.iter().find(|b| b.parent.is_none() && b.name == FOLDER) {
+                Some(b) => b.id.clone(),
+                None => notes.create_book(FOLDER, None)?,
+            };
+            match side.books.iter().find(|b| b.parent.as_deref() == Some(parent.as_str()) && b.name.eq_ignore_ascii_case(&name)) {
+                Some(b) => b.id.clone(),
+                None => notes.create_book(&name, Some(&parent))?,
+            }
         };
         let tag = notes.create_tag(&tag_name(&name))?;
         let id = format!("p{}", chrono::Utc::now().timestamp_millis().max(0) as u64 * 1000 + s.products.len() as u64);
@@ -174,7 +184,7 @@ impl ProductsState {
     pub fn set_active(&self, id: Option<&str>) -> Result<(), String> {
         let mut s = self.inner.lock().unwrap();
         if let Some(id) = id {
-            if !s.products.iter().any(|p| p.id == id) {
+            if id != NONE && !s.products.iter().any(|p| p.id == id) {
                 return Err("that product does not exist".into());
             }
         }
@@ -185,6 +195,13 @@ impl ProductsState {
 
     pub fn members(&self, notes: &Notes, id: &str) -> ProductMembers {
         let s = self.inner.lock().unwrap();
+        if id == NONE {
+            let (n, t) = Self::unassigned(&s, notes);
+            let (mut n, mut t): (Vec<String>, Vec<String>) = (n.into_iter().collect(), t.into_iter().collect());
+            n.sort();
+            t.sort();
+            return ProductMembers { notes: n, tasks: t };
+        }
         let Some(p) = s.products.iter().find(|p| p.id == id) else { return ProductMembers::default() };
         let (n, t) = notes.product_members(p.book.as_deref(), p.tag.as_deref());
         let (mut n, mut t): (Vec<String>, Vec<String>) = (n.into_iter().collect(), t.into_iter().collect());
@@ -194,7 +211,49 @@ impl ProductsState {
     }
 
     /// The note and task ids of the active product, or none when all products are shown.
+    /// The notes and tasks that belong to no product at all.
+    fn unassigned(s: &ProductsStatus, notes: &Notes) -> (HashSet<String>, HashSet<String>) {
+        let mut taken: (HashSet<String>, HashSet<String>) = (HashSet::new(), HashSet::new());
+        for p in &s.products {
+            let (n, t) = notes.product_members(p.book.as_deref(), p.tag.as_deref());
+            taken.0.extend(n);
+            taken.1.extend(t);
+        }
+        let all_notes = notes.search_docs().into_iter().map(|d| d.0).filter(|id| !taken.0.contains(id)).collect();
+        let all_tasks = notes.list_tasks().into_iter().map(|t| t.id).filter(|id| !taken.1.contains(id)).collect();
+        (all_notes, all_tasks)
+    }
+
+    /// Whether the context is "No product".
+    pub fn is_none_lens(&self) -> bool {
+        self.inner.lock().unwrap().active.as_deref() == Some(NONE)
+    }
+
+    /// Gives notes a product by tagging them (they are not moved). Returns how many were tagged.
+    pub fn assign(&self, notes: &mut Notes, ids: &[String], product_id: &str) -> Result<usize, String> {
+        let tag = {
+            let s = self.inner.lock().unwrap();
+            s.products.iter().find(|p| p.id == product_id).ok_or("that product does not exist")?.tag.clone().ok_or("that product has no tag")?
+        };
+        let mut n = 0;
+        for id in ids.iter().take(500) {
+            let Ok(note) = notes.get(id) else { continue };
+            if note.tags.contains(&tag) {
+                continue;
+            }
+            let mut tags = note.tags.clone();
+            tags.push(tag.clone());
+            notes.set_note_tags(id, tags)?;
+            n += 1;
+        }
+        Ok(n)
+    }
+
     pub fn active_members(&self, notes: &Notes) -> Option<(HashSet<String>, HashSet<String>)> {
+        if self.is_none_lens() {
+            let s = self.inner.lock().unwrap();
+            return Some(Self::unassigned(&s, notes));
+        }
         let p = self.active()?;
         let (n, t) = notes.product_members(p.book.as_deref(), p.tag.as_deref());
         Some((n, t))
@@ -217,11 +276,11 @@ pub fn products_status(p: ProductsShared) -> ProductsStatus {
 
 /// Adds a product (and makes it the active one, since you are about to work on it).
 #[tauri::command]
-pub fn products_create(p: ProductsShared, po: crate::po::PoShared, notes: NotesShared, name: String, about: String) -> Result<ProductsStatus, String> {
+pub fn products_create(p: ProductsShared, po: crate::po::PoShared, notes: NotesShared, name: String, about: String, book: Option<String>) -> Result<ProductsStatus, String> {
     if po.is_running() {
         return Err("Find ideas is still running: stop it first".into());
     }
-    let product = p.create(&mut *lock(&notes)?, &name, &about)?;
+    let product = p.create(&mut *lock(&notes)?, &name, &about, book.as_deref())?;
     p.set_active(Some(&product.id))?;
     po.switch(Some(&product.id))?;
     Ok(p.status())
@@ -260,6 +319,12 @@ pub fn products_set_active(p: ProductsShared, po: crate::po::PoShared, id: Optio
     Ok(p.status())
 }
 
+/// Tags these notes with a product (they stay where they are). Returns how many changed.
+#[tauri::command]
+pub fn products_assign(p: ProductsShared, notes: NotesShared, ids: Vec<String>, id: String) -> Result<usize, String> {
+    p.assign(&mut *lock(&notes)?, &ids, &id)
+}
+
 #[tauri::command]
 pub fn products_members(p: ProductsShared, notes: NotesShared, id: String) -> Result<ProductMembers, String> {
     Ok(p.members(&*lock(&notes)?, &id))
@@ -280,19 +345,19 @@ mod tests {
     fn a_product_gets_a_notebook_and_a_tag_and_survives_a_restart() {
         let (mut notes, dir) = setup("create");
         let ps = ProductsState::open(&dir);
-        let p = ps.create(&mut notes, "  Payslip   portal ", "For HR admins").unwrap();
+        let p = ps.create(&mut notes, "  Payslip   portal ", "For HR admins", None).unwrap();
         assert_eq!((p.name.as_str(), p.about.as_str()), ("Payslip portal", "For HR admins"));
         let side = notes.sidebar();
         let products_folder = side.books.iter().find(|b| b.name == "Products" && b.parent.is_none()).expect("a Products folder");
         assert!(side.books.iter().any(|b| b.name == "Payslip portal" && b.parent.as_deref() == Some(products_folder.id.as_str())));
         assert!(side.tags.iter().any(|t| t.name == "product/Payslip-portal"));
         // a second product reuses the Products folder; names are unique
-        let q = ps.create(&mut notes, "Time & rota", "").unwrap();
+        let q = ps.create(&mut notes, "Time & rota", "", None).unwrap();
         assert_ne!(p.color, q.color);
         assert_eq!(notes.sidebar().books.iter().filter(|b| b.name == "Products").count(), 1);
-        assert!(ps.create(&mut notes, "payslip portal", "").is_err());
+        assert!(ps.create(&mut notes, "payslip portal", "", None).is_err());
         for bad in ["", "x", "a/b", "a:b"] {
-            assert!(ps.create(&mut notes, bad, "").is_err(), "{bad}");
+            assert!(ps.create(&mut notes, bad, "", None).is_err(), "{bad}");
         }
         ps.set_active(Some(&q.id)).unwrap();
         let again = ProductsState::open(&dir);
@@ -305,8 +370,8 @@ mod tests {
     fn notes_and_tasks_belong_by_notebook_or_by_tag_and_nothing_else() {
         let (mut notes, dir) = setup("members");
         let ps = ProductsState::open(&dir);
-        let pay = ps.create(&mut notes, "Payslip portal", "").unwrap();
-        let rota = ps.create(&mut notes, "Time and rota", "").unwrap();
+        let pay = ps.create(&mut notes, "Payslip portal", "", None).unwrap();
+        let rota = ps.create(&mut notes, "Time and rota", "", None).unwrap();
         let in_folder = notes.create_note_in("Products/Payslip portal", "In the folder", "x", &[]).unwrap();
         let tagged = notes.create_note_in("", "Tagged only", "x", &[tag_name("Payslip portal")]).unwrap();
         let other = notes.create_note_in("Products/Time and rota", "Other product", "x", &[]).unwrap();
@@ -327,10 +392,35 @@ mod tests {
     }
 
     #[test]
+    fn products_can_adopt_a_notebook_and_notes_without_a_product_can_be_found_and_assigned() {
+        let (mut notes, dir) = setup("none");
+        let ps = ProductsState::open(&dir);
+        let book = notes.create_book("Customer work", None).unwrap();
+        let p = ps.create(&mut notes, "Payslip portal", "", Some(&book)).unwrap();
+        assert_eq!(p.book.as_deref(), Some(book.as_str()));
+        assert!(notes.sidebar().books.iter().all(|b| b.name != "Products"), "no Products folder when a notebook is adopted");
+        assert!(ps.create(&mut notes, "Other", "", Some("book:missing")).is_err());
+        let mine = notes.create_note_in("Customer work", "Mine", "x", &[]).unwrap();
+        let loose = notes.create_note_in("", "Loose", "x", &[]).unwrap();
+        let loose2 = notes.create_note_in("Elsewhere", "Loose too", "x", &[]).unwrap();
+        let none = ps.members(&notes, NONE);
+        assert!(none.notes.contains(&loose.id) && none.notes.contains(&loose2.id) && !none.notes.contains(&mine.id));
+        ps.set_active(Some(NONE)).unwrap();
+        assert!(ps.active().is_none() && ps.is_none_lens());
+        assert!(ps.active_members(&notes).unwrap().0.contains(&loose.id));
+        assert_eq!(ps.assign(&mut notes, &[loose.id.clone(), loose.id.clone(), "gone.md".into()], &p.id).unwrap(), 1, "tagged once, unknown ids skipped");
+        assert!(ps.members(&notes, &p.id).notes.contains(&loose.id));
+        assert!(!ps.members(&notes, NONE).notes.contains(&loose.id));
+        assert!(notes.get(&loose.id).is_ok(), "the note was not moved or changed otherwise");
+        assert!(ps.assign(&mut notes, &[loose2.id.clone()], "nope").is_err());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn deleting_or_editing_a_product_never_touches_the_notes() {
         let (mut notes, dir) = setup("delete");
         let ps = ProductsState::open(&dir);
-        let p = ps.create(&mut notes, "Payslip portal", "").unwrap();
+        let p = ps.create(&mut notes, "Payslip portal", "", None).unwrap();
         let n = notes.create_note_in("Products/Payslip portal", "Keep me", "x", &[]).unwrap();
         ps.update(&p.id, "About", vec!["pay".into(), "PAY".into(), " hr2 ".into()], vec!["RES".into()]).unwrap();
         let got = ps.status().products[0].clone();

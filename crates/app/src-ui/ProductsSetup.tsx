@@ -4,13 +4,16 @@ import { useEffect, useState } from "react";
 import type { Product } from "./bindings/Product";
 import { call, toast } from "./ui";
 import { S, reload } from "./store";
-import { Button } from "./components/ui/button";
+import { Button, Chip } from "./components/ui/button";
 import { Input } from "./components/ui/input";
 import { Checkbox } from "./components/ui/checkbox";
 import { Monogram } from "./ProductSwitcher";
 
-interface Draft { name: string; about: string; jira: string[]; spaces: string[] }
-const blank = (): Draft => ({ name: "", about: "", jira: [], spaces: [] });
+interface Draft { name: string; about: string; jira: string[]; spaces: string[]; book: string | null }
+const blank = (): Draft => ({ name: "", about: "", jira: [], spaces: [], book: null });
+
+/** Notebooks that could already be one product's: top-level ones that Noteforge itself does not use. */
+const candidateBooks = () => S.side.books.filter((b) => b.parent === null && !["Products", "Meetings", "Recaps"].includes(b.name));
 
 /** Project keys that appear in the Jira issues loaded now (`PAY-12` gives `PAY`). */
 const jiraProjectsSeen = (): string[] => [...new Set(S.tasks.filter((t) => t.id.startsWith("j:")).map((t) => t.id.slice(2).split("-")[0]!).filter(Boolean))].sort();
@@ -31,7 +34,7 @@ export function ProductsSetup({ onDone }: { onDone: () => void }) {
     setBusy(true);
     try {
       for (const d of named) {
-        const st = await call("products_create", { name: d.name, about: d.about });
+        const st = await call("products_create", { name: d.name, about: d.about, book: d.book });
         const made = st.products.find((p: Product) => p.id === st.active)!;
         if (d.jira.length || d.spaces.length || d.about.trim()) await call("products_update", { id: made.id, about: d.about, jiraProjects: d.jira, confluenceSpaces: d.spaces });
       }
@@ -57,6 +60,14 @@ export function ProductsSetup({ onDone }: { onDone: () => void }) {
               </div>
             ))}
           </div>
+          {candidateBooks().length > 0 && (
+            <div className="flex flex-col gap-2" role="group" aria-label="Use an existing notebook">
+              <span className="text-sm text-muted-foreground">Already have a notebook for it? Its notes then belong to the product.</span>
+              <div className="flex flex-wrap gap-2">
+                {candidateBooks().map((b) => <Chip key={b.id} onClick={() => set(drafts.length - 1, { name: drafts[drafts.length - 1]!.name || b.name, book: b.id })}>{b.name}{drafts.some((d) => d.book === b.id) ? " ✓" : ""}</Chip>)}
+              </div>
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-3">
             <Button variant="default" disabled={named.length === 0} onClick={() => setStep(hasSources ? 1 : -1)}>Continue</Button>
             <Button variant="ghost" disabled={drafts.length >= 6 || !drafts[drafts.length - 1]!.name.trim()} onClick={() => setDrafts((d) => [...d, blank()])}>I work on another product too</Button>

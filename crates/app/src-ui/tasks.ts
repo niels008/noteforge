@@ -3,7 +3,7 @@
 
 import { dayLabel } from "./dates";
 import { parse } from "./quickadd";
-import { S, eventsOn, reload, tasksOn } from "./store";
+import { S, eventsOn, productFiling, reload, tasksOn } from "./store";
 import type { EventView, TaskInput, TaskView } from "./api";
 import { celebrate } from "./motion";
 import { call, toast } from "./ui";
@@ -28,8 +28,10 @@ export async function createTaskFromText(text: string, extra: Partial<TaskInput>
   if (!p.title) return null;
   const tags: string[] = [];
   for (const name of p.tags) tags.push(await call("create_tag", { name }));
+  const filing = productFiling(); // filed in the active product, if any
+  if (filing.tag && !tags.includes(filing.tag)) tags.push(filing.tag);
   const id = await call("create_task", {
-    input: { title: p.title, notes: "", status: "todo", priority: p.priority, due: p.date, time: p.date ? p.time : null, parent: null, book: null, tags, ...extra },
+    input: { title: p.title, notes: "", status: "todo", priority: p.priority, due: p.date, time: p.date ? p.time : null, parent: null, book: filing.book, tags, ...extra },
   });
   await reload();
   return id;

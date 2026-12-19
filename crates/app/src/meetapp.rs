@@ -450,7 +450,12 @@ pub async fn meet_stop(app: tauri::AppHandle, s: State<'_, MeetState>, title: St
         let title = if !title.trim().is_empty() { title.trim().to_string() } else if let Some(t) = &linked { t.clone() } else { format!("Meeting {label}") };
         let notes_state = app2.state::<Arc<Mutex<Notes>>>();
         let mut guard = notes_state.lock().map_err(|_| "internal state is unavailable".to_string())?;
-        guard.create_note_in("Meetings", &title, &body, &["meeting".to_string()])
+        // filed under the product you are working on, if one is selected
+        let mut tags = vec!["meeting".to_string()];
+        if let Some(p) = app2.state::<Arc<crate::products::ProductsState>>().active() {
+            tags.push(crate::products::tag_name(&p.name));
+        }
+        guard.create_note_in("Meetings", &title, &body, &tags)
     })
     .await
     .map_err(|e| e.to_string())?;

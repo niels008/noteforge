@@ -6,6 +6,11 @@ When a feature is added, add a scenario to `scripts/whats-new/record.py`, record
 
 ## 2026-12-19
 
+### Notes without a product, and everything filed for you
+The product menu has a new **No product** view that shows only notes and tasks that belong to no product, with a banner to give them all to one product in a click (they get its tag and are not moved). Meeting recordings and tasks you add while a product is selected are filed in it too, the Briefing follows the selected product, and the first-time setup can adopt one of your existing notebooks as a product's notebook.
+
+![No product and assigning](products-assign.gif)
+
 ### Products: one context for the whole window
 Open Product for the first time and Noteforge asks which product you work on (and whether there are more). Each product gets a notebook under **Products** and a `product/` tag. The **product chip in the top bar** switches the context for the whole window: notes, tasks, search, Ask and Product show only that product, and **All products** shows everything again. **New product…** in the same menu adds one in a few seconds. Notes you create while a product is selected are filed in it. Each product has its own saved ideas and decisions, and you can say which Jira projects and Confluence spaces belong to it in Settings > Products.
 

@@ -27,7 +27,7 @@ import { digest, evidencePack, strength, strengthText } from "./research";
 import { Switch } from "./components/ui/switch";
 import { ToggleGroup } from "./components/ui/toggle-group";
 import { ResearchOverview } from "./ResearchOverview";
-import { S, activeProduct, productsKnown, reload, subscribe } from "./store";
+import { S, activeProduct, noProductLens, productsKnown, reload, subscribe } from "./store";
 import { Monogram } from "./ProductSwitcher";
 import { ProductsSetup } from "./ProductsSetup";
 
@@ -48,7 +48,7 @@ function ProductLine() {
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
       {prod ? <><span className="text-muted-foreground">Ideas for</span><Monogram product={prod} size={18} /><b>{prod.name}</b>{prod.about && <span className="text-muted-foreground">{prod.about}</span>}</>
-        : <span className="text-muted-foreground">Ideas from everything. Choose a product in the top bar to focus on one.</span>}
+        : <span className="text-muted-foreground">{noProductLens() ? "Ideas from notes that belong to no product." : "Ideas from everything. Choose a product in the top bar to focus on one."}</span>}
     </div>
   );
 }

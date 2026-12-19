@@ -221,6 +221,7 @@ const handlers: Handlers = {
   po_start: () => { po.phase = "running"; po.started = Date.now(); po.job++; },
   po_cancel: () => { po.phase = "idle"; },
   products_status: () => ({ products: products.map((p) => ({ ...p })), active: activeProductId }),
+  products_assign: ({ ids }) => ids.length,
   products_create: ({ name, about }) => {
     const p = { id: "p" + (products.length + 1), name: name.trim(), about, color: ["blue", "green", "amber", "red"][products.length % 4]!, book: null, tag: null, jira_projects: [] as string[], confluence_spaces: [] as string[] };
     products.push(p); activeProductId = p.id;
@@ -234,7 +235,7 @@ const handlers: Handlers = {
   products_delete: ({ id }) => { const i = products.findIndex((x) => x.id === id); if (i >= 0) products.splice(i, 1); if (activeProductId === id) activeProductId = null; return { products: products.map((x) => ({ ...x })), active: activeProductId }; },
   products_set_active: ({ id }) => { activeProductId = id; return { products: products.map((x) => ({ ...x })), active: activeProductId }; },
   // In the preview, notes are shared out between products in turn so the switch has a visible effect.
-  products_members: ({ id }) => { const i = products.findIndex((x) => x.id === id); return { notes: notes.filter((_, k) => k % Math.max(products.length, 1) === i).map((n) => n.id), tasks: [] }; },
+  products_members: ({ id }) => { if (id === "none") return { notes: notes.slice(0, 2).map((n) => n.id), tasks: [] }; const i = products.findIndex((x) => x.id === id); return { notes: notes.filter((_, k) => k % Math.max(products.length, 1) === i).map((n) => n.id), tasks: [] }; },
   po_set_product: ({ name, about }) => { poProduct.name = name.trim(); poProduct.about = about.trim(); return (handlers.po_status as () => Result<"po_status">)(); },
   confluence_set_ideas: ({ enabled }) => { confluence.ideas = enabled; return confluenceState(); },
   po_set_status: ({ title, status }) => { poMarks[title.toLowerCase()] = status; },
