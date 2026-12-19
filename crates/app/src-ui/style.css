@@ -167,7 +167,9 @@ body.note-wide #page { display: none; }
 .blk { position: absolute; border-radius: 8px; padding: 5px 8px; overflow: hidden; font-size: 13px; line-height: 1.25; display: flex; flex-wrap: wrap; align-content: flex-start; align-items: center; gap: 1px 7px; cursor: pointer; }
 .blk.event { background: var(--event-bg); color: var(--event-text); }
 .blk.task { background: var(--task-bg); }
-.blk .b-title { font-weight: 600; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.blk .b-title { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.blk { container-type: inline-size; }
+@container (max-width: 90px) { .blk .dot-red { display: none; } .blk .b-time { font-size: 11px; } }
 .blk .b-time { width: 100%; opacity: .75; }
 .blk:hover { filter: brightness(.96); }
 .now-line { position: absolute; left: 52px; right: 0; height: 2px; background: var(--accent); pointer-events: none; z-index: 2; }

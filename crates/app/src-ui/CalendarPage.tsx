@@ -192,7 +192,7 @@ function EventBlockView({ b, style, dragging, onDrag }: { b: EventBlock; style: 
     <div className={"blk event" + (dragging ? " dragging" : "") + (e.done ? " is-done" : "")} style={style} tabIndex={0} role="button" data-id={e.id}
       onKeyDown={(ev) => { if (ev.key === "Enter") openItem("event", e.id); }} onPointerDown={(ev) => onDrag(ev, e, "move")}>
       <span className="dot-red" />
-      <div className="b-title">{e.title || "Untitled"}</div>
+      <div className="b-title" title={`${e.title || "Untitled"}, ${label(e)}`}>{e.title || "Untitled"}</div>
       <div className="b-time">{dragging ? `${timeLabel(hhmm(b.start))}–${timeLabel(hhmm(b.end))}` : label(e)}</div>
       {!e.readonly && <div className="resize-handle" title="Drag to change the end time" onPointerDown={(ev) => onDrag(ev, e, "resize")} />}
     </div>

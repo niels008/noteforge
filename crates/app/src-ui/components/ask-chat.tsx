@@ -266,7 +266,7 @@ export function AgentChat({ examples: _examples, compact = false, getFocus, star
             </div>
             <div className={"grid w-full gap-2 " + (compact ? "" : "sm:grid-cols-3")}>
               {cards.map(([icon, q]) => (
-                <Button key={q} className="h-auto flex-col items-start gap-2 whitespace-normal p-3 text-left font-normal" disabled={ready === false && !cloud} onClick={() => void send(q)}>
+                <Button key={q} className="h-auto flex-col items-start justify-start gap-2 whitespace-normal p-3 text-left font-normal" disabled={ready === false && !cloud} onClick={() => void send(q)}>
                   <Icon name={icon} className="size-4 text-muted-foreground" /><span>{q}</span>
                 </Button>
               ))}

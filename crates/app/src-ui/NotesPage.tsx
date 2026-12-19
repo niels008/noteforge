@@ -35,7 +35,7 @@ export function NotesPage() {
   return (
     <>
       <PageHeader title="Notes">
-        <Button variant="default" title="New note" aria-label="New note" onClick={() => void createNote()}><Icon name="plus" /></Button>
+        <Button variant="default" title="New note" aria-label="New note" onClick={() => void createNote()}><Icon name="plus" /> New note</Button>
       </PageHeader>
       <Tabs<NotesTab> label="Notes" value={tab} onValueChange={(v) => { setNotesTab(v); bump((n) => n + 1); }}
         tabs={[{ value: "all", label: "All", count: S.notes.length }, { value: "favorites", label: "Favorites", count: S.notes.filter((n) => n.pinned).length }, { value: "trash", label: "Trash", count: S.trashed.length }]} />
