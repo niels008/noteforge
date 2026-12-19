@@ -191,8 +191,9 @@ fn normalize_site(s: &str) -> Result<String, String> {
 }
 
 fn agent() -> ureq::Agent {
+    // (Tests talk to a fake Jira on this computer over plain http; real builds only ever use https.)
     // No redirects: the Authorization header must only ever go to the address that was entered.
-    ureq::Agent::config_builder().https_only(true).max_redirects(0).http_status_as_error(false).timeout_global(Some(Duration::from_secs(30))).build().into()
+    ureq::Agent::config_builder().https_only(!cfg!(test)).max_redirects(0).http_status_as_error(false).timeout_global(Some(Duration::from_secs(30))).build().into()
 }
 
 fn auth_header(c: &Creds) -> String {
@@ -674,5 +675,105 @@ mod tests {
         j.disconnect().unwrap();
         assert!(!j.status().connected);
         assert!(j.inner.lock().unwrap().creds.is_none());
+    }
+
+    /// A tiny fake Jira on 127.0.0.1: answers each request in turn with the given (status, extra headers, body)
+    /// and returns what it received (request line, headers, body) once `n` requests were served.
+    fn fake_jira(replies: Vec<(u16, &'static str, String)>) -> (String, std::thread::JoinHandle<Vec<(String, String, String)>>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let site = format!("http://{}", listener.local_addr().unwrap());
+        let handle = std::thread::spawn(move || {
+            let mut seen = Vec::new();
+            for (status, extra, body) in replies {
+                let (mut sock, _) = listener.accept().unwrap();
+                let mut buf = Vec::new();
+                let mut chunk = [0u8; 4096];
+                let (head_end, len) = loop {
+                    let n = sock.read(&mut chunk).unwrap();
+                    buf.extend_from_slice(&chunk[..n]);
+                    if let Some(p) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                        let head = String::from_utf8_lossy(&buf[..p]).to_string();
+                        let len = head.lines().find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap_or(0))).unwrap_or(0);
+                        break (p + 4, len);
+                    }
+                    assert!(n > 0, "closed early");
+                };
+                while buf.len() < head_end + len {
+                    let n = sock.read(&mut chunk).unwrap();
+                    buf.extend_from_slice(&chunk[..n]);
+                }
+                let head = String::from_utf8_lossy(&buf[..head_end]).to_string();
+                let (line, headers) = head.split_once("\r\n").unwrap_or((&head, ""));
+                seen.push((line.to_string(), headers.to_string(), String::from_utf8_lossy(&buf[head_end..head_end + len]).to_string()));
+                let reply = format!("HTTP/1.1 {status} X\r\nContent-Type: application/json\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                sock.write_all(reply.as_bytes()).unwrap();
+            }
+            seen
+        });
+        (site, handle)
+    }
+
+    fn jira_for(site: &str) -> Jira {
+        let store = Mem::default();
+        let c = Creds { site: site.into(), email: "tester@example.test".into(), token: "fake-token-000000".into() };
+        store.set(&serde_json::to_string(&c).unwrap()).unwrap();
+        let d = std::env::temp_dir().join(format!("nf-jira-net-{}-{}", std::process::id(), site.len() + site.bytes().map(usize::from).sum::<usize>()));
+        std::fs::create_dir_all(&d).unwrap();
+        Jira::with_store(&d, Box::new(store))
+    }
+
+    #[test]
+    fn the_search_is_sent_with_basic_auth_and_every_page_is_read() {
+        let page = |key: &str, next: Option<&str>| serde_json::json!({ "issues": [{"key": key, "fields": {"summary": "S", "status": {"name": "To Do", "statusCategory": {"key": "new"}}}}], "nextPageToken": next, "isLast": next.is_none() }).to_string();
+        let (site, server) = fake_jira(vec![(200, "", page("PAY-1", Some("tok 2"))), (200, "", page("PAY-2", None))]);
+        let j = jira_for(&site);
+        let creds = j.inner.lock().unwrap().creds.clone().unwrap();
+        let issues = j.fetch(&creds, "project = PAY AND assignee = currentUser()").unwrap();
+        assert_eq!(issues.iter().map(|i| i.key.as_str()).collect::<Vec<_>>(), ["PAY-1", "PAY-2"]);
+        let seen = server.join().unwrap();
+        assert!(seen[0].0.starts_with("GET /rest/api/3/search/jql?jql=project%20%3D%20PAY"), "{}", seen[0].0);
+        assert!(seen[1].0.contains("nextPageToken=tok%202"), "the second page asks for the token Jira gave: {}", seen[1].0);
+        let auth = format!("Basic {}", base64::engine::general_purpose::STANDARD.encode("tester@example.test:fake-token-000000"));
+        assert!(seen[0].1.to_ascii_lowercase().contains(&format!("authorization: {}", auth.to_ascii_lowercase())), "{}", seen[0].1);
+    }
+
+    #[test]
+    fn a_story_is_created_in_the_chosen_project_and_the_link_points_at_the_site() {
+        let (site, server) = fake_jira(vec![(201, "", r#"{"id":"1","key":"PAY-77"}"#.into())]);
+        let j = jira_for(&site);
+        j.set_create_project("PAY").unwrap();
+        let made = j.create_story("Bulk  PDF export", "Why: HR wants it\n\nEvidence: \"one by one\"").unwrap();
+        assert_eq!(made.key, "PAY-77");
+        assert_eq!(made.url, format!("{site}/browse/PAY-77"));
+        let seen = server.join().unwrap();
+        assert!(seen[0].0.starts_with("POST /rest/api/3/issue "), "{}", seen[0].0);
+        let body: serde_json::Value = serde_json::from_str(&seen[0].2).unwrap();
+        assert_eq!(body["fields"]["project"]["key"], "PAY");
+        assert_eq!(body["fields"]["summary"], "Bulk PDF export", "white space is tidied");
+        assert_eq!(body["fields"]["issuetype"]["name"], "Story");
+        assert_eq!(body["fields"]["description"]["content"].as_array().unwrap().len(), 2, "one paragraph per non-empty line");
+    }
+
+    #[test]
+    fn wrong_credentials_a_rejected_search_and_redirects_give_clear_messages_without_the_token() {
+        let (site, server) = fake_jira(vec![
+            (401, "", "{}".into()),
+            (400, "", r#"{"errorMessages":["The value 'x' does not exist for the field 'project'."]}"#.into()),
+            (302, "Location: https://evil.example/\r\n", String::new()),
+        ]);
+        let j = jira_for(&site);
+        let creds = j.inner.lock().unwrap().creds.clone().unwrap();
+        let e1 = j.fetch(&creds, "project = PAY").unwrap_err();
+        assert_eq!(e1, "Jira did not accept the email or API token");
+        let e2 = j.fetch(&creds, "project = x").unwrap_err();
+        assert!(e2.contains("does not exist"), "{e2}");
+        let e3 = j.fetch(&creds, "project = PAY").unwrap_err();
+        assert!(e3.contains("redirects somewhere else"), "{e3}");
+        for e in [&e1, &e2, &e3] {
+            assert!(!e.contains("fake-token-000000"));
+        }
+        let seen = server.join().unwrap();
+        assert_eq!(seen.len(), 3, "the redirect was not followed, so the token never went to another address");
     }
 }
