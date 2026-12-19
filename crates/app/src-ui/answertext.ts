@@ -8,14 +8,15 @@ export type Block =
   | { t: "ul" | "ol"; items: Inline[][] }
   | { t: "code"; v: string };
 
-const INLINE = /(\*\*[^*\n]+?\*\*|`[^`\n]+`|\[\d+\]|\*[^*\s][^*\n]*?\*)/g;
+const INLINE = /(\*\*[^*\n]+?\*\*|\*\*[^*\n]+$|`[^`\n]+`|\[\d+\]|\*[^*\s][^*\n]*?\*)/g;
 
 export function parseInline(s: string): Inline[] {
   const out: Inline[] = [];
   for (const part of s.split(INLINE)) {
     if (!part) continue;
     let m: RegExpExecArray | null;
-    if ((m = /^\*\*(.+)\*\*$/.exec(part))) out.push({ t: "b", v: m[1] ?? "" });
+    if ((m = /^\*\*(.+?)(?:\*\*)?$/.exec(part)) && part.startsWith("**") && part.length > 2 && !part.slice(2).includes("*", 0)) out.push({ t: "b", v: m[1] ?? "" }); // a bold that is still being written has no closing ** yet
+    else if ((m = /^\*\*(.+)\*\*$/.exec(part))) out.push({ t: "b", v: m[1] ?? "" });
     else if ((m = /^`(.+)`$/.exec(part))) out.push({ t: "code", v: m[1] ?? "" });
     else if ((m = /^\[(\d+)\]$/.exec(part))) out.push({ t: "cite", n: Number(m[1]) });
     else if ((m = /^\*(.+)\*$/.exec(part))) out.push({ t: "i", v: m[1] ?? "" });

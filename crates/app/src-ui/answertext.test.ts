@@ -8,8 +8,9 @@ describe("answer text", () => {
     ]);
     expect(parseInline("an *important* point")[1]).toEqual({ t: "i", v: "important" });
   });
-  it("leaves unfinished markers alone while an answer is still arriving", () => {
-    expect(parseInline("half **bold")).toEqual([{ t: "text", v: "half **bold" }]);
+  it("shows bold that is still being written as bold, without stray stars", () => {
+    expect(parseInline("half **bold")).toEqual([{ t: "text", v: "half " }, { t: "b", v: "bold" }]);
+    expect(parseInline("a `code")).toEqual([{ t: "text", v: "a `code" }]);
   });
   it("groups lines into paragraphs and lists, even without blank lines around a list", () => {
     const b = parseBlocks("Here is what they say:\n- one [1]\n- two\n\nNext paragraph.\n1. first\n2. second");

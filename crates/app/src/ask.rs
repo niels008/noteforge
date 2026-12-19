@@ -238,6 +238,8 @@ pub struct AskStatus {
     pub job: u64,
     /// "local" or "claude": where the answer is written (and, for claude, where the passages were sent).
     pub engine: String,
+    /// What Claude has looked up in your notes so far (only with Claude Code), in order.
+    pub activity: Vec<String>,
 }
 
 #[derive(Default)]
@@ -249,6 +251,25 @@ struct Job {
     n: u64,
     /// "local" (the model on this computer) or "claude" (excerpts are sent to Anthropic, see claude.rs).
     engine: &'static str,
+    /// What Claude Code has looked up so far, one short line per step.
+    activity: Vec<String>,
+}
+
+/// A plain-words line for something Claude Code looked up; None for tools that do not need showing.
+pub(crate) fn activity_line(tool: &str) -> Option<&'static str> {
+    Some(match tool {
+        "search_notes" => "Searched your notes",
+        "read_note" => "Read a note",
+        "list_tasks" => "Checked your tasks",
+        "list_events" => "Checked your calendar",
+        "get_overview" => "Looked at your vault",
+        "list_tags_and_folders" => "Looked at folders and tags",
+        "note_action_items" => "Found action items in a note",
+        "tasks_for_note" => "Checked the tasks linked to a note",
+        "get_briefing" => "Read your briefing",
+        "list_product_ideas" => "Looked at product ideas",
+        _ => return None,
+    })
 }
 
 pub struct AskState {
@@ -263,7 +284,7 @@ impl AskState {
 
     fn status(&self) -> AskStatus {
         let j = self.job.lock().unwrap();
-        AskStatus { phase: j.phase.to_string(), answer: j.answer.clone(), sources: j.sources.clone(), error: j.error.clone(), job: j.n, engine: if j.engine.is_empty() { "local".into() } else { j.engine.to_string() } }
+        AskStatus { phase: j.phase.to_string(), answer: j.answer.clone(), sources: j.sources.clone(), error: j.error.clone(), job: j.n, engine: if j.engine.is_empty() { "local".into() } else { j.engine.to_string() }, activity: j.activity.clone() }
     }
 
     /// Runs `f` with the model (started on first use, kept loaded for a few minutes so follow-up questions are quick).
@@ -429,7 +450,13 @@ pub fn ask_start(app: tauri::AppHandle, a: AskShared, question: String, history:
                 let turns: Vec<AskTurn> = history.iter().map(|t| AskTurn { role: t.role.clone(), text: crate::claude::mask_personal(&t.text) }).collect();
                 let user = build_prompt(&masked, &turns, &crate::claude::mask_personal(&question));
                 // Claude Code may also look things up in Noteforge itself, read-only: a private server that lives only for this answer.
-                let access = if c.cli.is_some() && c.lookup { crate::scoped_access(&app2).ok() } else { None };
+                let seen = a2.clone();
+                let observer: Arc<dyn Fn(&crate::mcp::Audit) + Send + Sync> = Arc::new(move |au| {
+                    if let Some(line) = activity_line(&au.tool) {
+                        if let Ok(mut j) = seen.job.lock() { j.activity.push(line.to_string()); }
+                    }
+                });
+                let access = if c.cli.is_some() && c.lookup { crate::scoped_access(&app2, Some(observer)).ok() } else { None };
                 let grant = access.as_ref().map(|a| crate::claude::Grant { url: a.url.clone(), token: a.token.clone() });
                 let system = format!("{SYSTEM}{}{}", if focus.is_some() { WRITE_RULES } else { "" }, if grant.is_some() { crate::claude::LOOKUP_RULES } else { "" });
                 let answer = crate::claude::complete(&c, &system, &user, 2000, grant.as_ref())?;
@@ -513,6 +540,14 @@ pub async fn note_tasks_ai(app: tauri::AppHandle, a: AskShared<'_>, id: String) 
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn every_tool_claude_may_use_has_a_plain_words_line() {
+        for t in crate::claude::READ_TOOLS {
+            assert!(activity_line(t).is_some(), "{t} is not shown to the user");
+        }
+        assert!(activity_line("create_note").is_none());
+    }
+
     use super::*;
 
     #[test]

@@ -248,6 +248,7 @@ pub fn start(
     po: Arc<PoState>,
     dir: PathBuf,
     on_change: Arc<dyn Fn() + Send + Sync>,
+    observer: Option<Arc<dyn Fn(&Audit) + Send + Sync>>,
 ) -> Result<Running, String> {
     let port = cfg.lock().map_err(|_| "settings are unavailable")?.port;
     let listener = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, port))).map_err(|e| format!("cannot listen on 127.0.0.1:{port}: {e}"))?;
@@ -273,7 +274,7 @@ pub fn start(
                     match read_request(&mut stream) {
                         Err((status, msg)) => respond(&mut stream, status, &json!({ "error": msg }).to_string(), &[]),
                         Ok(req) => {
-                            let (status, body, changed) = route(&req, &snapshot, snapshot.port, &notes, Some(&po), &dir, &mut |a| write_audit(&dir, a));
+                            let (status, body, changed) = route(&req, &snapshot, snapshot.port, &notes, Some(&po), &dir, &mut |a| { write_audit(&dir, a); if let Some(o) = &observer { o(a); } });
                             let extra: &[(&str, &str)] = if status == 401 { &[("WWW-Authenticate", "Bearer")] } else if status == 405 { &[("Allow", "POST")] } else { &[] };
                             respond(&mut stream, status, &body, extra);
                             if changed {
@@ -306,10 +307,10 @@ impl Drop for ReadOnlyAccess {
     }
 }
 
-pub fn start_read_only(notes: Arc<Mutex<Notes>>, po: Arc<PoState>, dir: PathBuf) -> Result<ReadOnlyAccess, String> {
+pub fn start_read_only(notes: Arc<Mutex<Notes>>, po: Arc<PoState>, dir: PathBuf, observer: Option<Arc<dyn Fn(&Audit) + Send + Sync>>) -> Result<ReadOnlyAccess, String> {
     let token = new_token()?;
     let cfg = Arc::new(Mutex::new(Config { enabled: true, allow_write: false, port: 0, token_hash: hash_token(&token), mask: true }));
-    let running = start(cfg.clone(), notes, po, dir, Arc::new(|| {}))?;
+    let running = start(cfg.clone(), notes, po, dir, Arc::new(|| {}), observer)?;
     let port = cfg.lock().map_err(|_| "settings are unavailable")?.port;
     Ok(ReadOnlyAccess { url: format!("http://127.0.0.1:{port}/mcp"), token, running: Some(running) })
 }
@@ -417,7 +418,7 @@ mod tests {
         let (notes, dir) = setup("scoped");
         let notes = Arc::new(notes);
         let po = Arc::new(PoState::default());
-        let a = start_read_only(notes.clone(), po, dir.clone()).unwrap();
+        let a = start_read_only(notes.clone(), po, dir.clone(), None).unwrap();
         assert!(a.url.starts_with("http://127.0.0.1:") && !a.url.ends_with(":0/mcp") && a.token.starts_with("nfmcp_"));
         let port: u16 = a.url.trim_start_matches("http://127.0.0.1:").trim_end_matches("/mcp").parse().unwrap();
         let post = |tok: &str, body: &str| -> String {
@@ -449,7 +450,7 @@ mod tests {
             let mut n = notes.lock().unwrap();
             n.create_note_in("", "Zebra project", "The Zebra launch is on 3 March 2027. Contact: anna@example.com", &[]).unwrap();
         }
-        let a = start_read_only(Arc::new(notes), Arc::new(PoState::default()), dir.clone()).unwrap();
+        let a = start_read_only(Arc::new(notes), Arc::new(PoState::default()), dir.clone(), None).unwrap();
         let g = crate::claude::Grant { url: a.url.clone(), token: a.token.clone() };
         let path = crate::claude::find_claude().expect("claude");
         let sys = format!("You answer questions about the user's notes.{}", crate::claude::LOOKUP_RULES);
@@ -509,7 +510,7 @@ mod tests {
         let n = Arc::new(n);
         let port = 47890;
         let c = Arc::new(Mutex::new(Config { port, ..cfg("secret", false) }));
-        let running = start(c, n.clone(), Arc::new(PoState::default()), dir, Arc::new(|| {})).unwrap();
+        let running = start(c, n.clone(), Arc::new(PoState::default()), dir, Arc::new(|| {}), None).unwrap();
         let body = PING;
         let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
         write!(s, "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer secret\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();

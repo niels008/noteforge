@@ -6,6 +6,11 @@ When a feature is added, add a scenario to `scripts/whats-new/record.py`, record
 
 ## 2026-12-19
 
+### See what Claude is doing, and continue in Ask
+While Claude works, the chat shows what it looks up in your notes ("Looking up: Searched your notes · Read a note"), and each answer keeps a "Claude looked up" line next to its sources. In the assistant, the expand button (**Open this chat in Ask**) moves the conversation to the full Ask page, where you can carry on.
+
+![Claude steps and Open in Ask](claude-steps.gif)
+
 ### Readable answers, and Claude can look things up
 Answers now read like text: paragraphs, bullet and numbered lists, **bold** key terms, `code`, and citation chips. With Claude Code as the engine, Claude can also use Noteforge's own read-only tools (search and read notes, tasks, events) while answering, through a private one-answer connection that cannot change anything and masks e-mail addresses, IBANs and phone numbers. Turn it off in Settings > Ask with Claude.
 

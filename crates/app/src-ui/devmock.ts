@@ -187,11 +187,11 @@ const handlers: Handlers = {
   note_tasks_ai: () => ["Send the offer to the customer (Anna, friday)", "Book the test environment"],
   ask_start: ({ question }) => { ask.job++; ask.phase = "answering"; ask.question = question; ask.started = Date.now(); },
   ask_status: () => {
-    if (ask.phase === "idle") return { phase: "idle", answer: ask.answer, sources: ask.sources, error: null, job: ask.job, engine: claudeState().enabled ? "claude" : "local" };
+    if (ask.phase === "idle") return { phase: "idle", answer: ask.answer, sources: ask.sources, error: null, job: ask.job, engine: claudeState().enabled ? "claude" : "local", activity: claudeState().enabled ? ["Searched your notes", "Read a note"] : [] };
     const full = /rewrite|draft|outline|break this down/i.test(ask.question) ? "Here is a clearer version.\n\n```draft\n# Weekly sync\n\n- Decide on the release date\n- Book a room for the demo\n```\n\nTASK: Book a room for the demo | 2026-12-22\nTASK: Confirm the release date" : /todo|to-do|task|action/i.test(ask.question) ? "You have **three open tasks**:\n- **Pay the invoice**, due Wed 16 Dec [1]\n- **Plan the holiday**, no date yet\n- **Call Anna** today at 16:00\n\nStart with the invoice: it is overdue. Tasks live in the `Board` page." : "We decided to go live on 1 April if the two blocking bugs are fixed [1].";
     const shown = Math.min(full.length, Math.floor((Date.now() - ask.started) / 25));
     if (shown >= full.length) { ask.phase = "idle"; ask.answer = full; ask.sources = [{ n: 1, id: /todo|to-do|task|action/i.test(ask.question) ? "@tasks" : notes[0]?.id ?? "x", title: /todo|to-do|task|action/i.test(ask.question) ? "Your tasks" : notes[0]?.title ?? "Payroll migration" }]; }
-    return { phase: ask.phase, answer: ask.phase === "idle" ? full : full.slice(0, shown), sources: ask.phase === "idle" ? ask.sources : [], error: null, job: ask.job, engine: claudeState().enabled ? "claude" : "local" };
+    return { phase: ask.phase, answer: ask.phase === "idle" ? full : full.slice(0, shown), sources: ask.phase === "idle" ? ask.sources : [], error: null, job: ask.job, engine: claudeState().enabled ? "claude" : "local", activity: claudeState().enabled ? ["Searched your notes"] : [] };
   },
   brief_status: () => {
     const open = [...tasks, ...(jira.connected ? JTASKS : [])].filter((t) => t.status !== "done" && !t.parent);

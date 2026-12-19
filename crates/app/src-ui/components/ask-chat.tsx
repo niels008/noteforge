@@ -10,13 +10,14 @@ import { parseReply, draftTitle, withFallbackDraft } from "../proposals";
 import { applyDraft, restoreBody } from "../notes";
 import { reload } from "../store";
 import { ask as confirmAsk, call, toast } from "../ui";
-import { go, openItem } from "../nav";
+import { go, nav, openItem } from "../nav";
+import { handOff, summarizeSteps, takeHandOff } from "../transfer";
 import { Button, Chip } from "./ui/button";
 import { Card } from "./ui/card";
 import { Icon } from "./ui/icon";
 import { Textarea } from "./ui/input";
 
-interface Turn extends AskTurn { sources?: AskSource[]; error?: string; /** The question this answers (assistant only). */ q?: string; /** What was open when this was asked (assistant only): drafts apply to that note. */ focus?: AskFocus | null }
+interface Turn extends AskTurn { sources?: AskSource[]; error?: string; /** The question this answers (assistant only). */ q?: string; /** What was open when this was asked (assistant only): drafts apply to that note. */ focus?: AskFocus | null; /** What Claude looked up in your notes while answering. */ steps?: string[] }
 
 /** The answer as readable text: paragraphs, lists, bold and code, with [1] [2] turned into buttons that open the note. */
 function Answer({ text, sources, onOpen }: { text: string; sources: AskSource[]; onOpen?: () => void }) {
@@ -48,18 +49,29 @@ function Answer({ text, sources, onOpen }: { text: string; sources: AskSource[];
   );
 }
 
+/** What Claude looked up in your notes while answering, so it is clear where it is and what it used. */
+function Steps({ steps, done = false }: { steps: string[]; done?: boolean }) {
+  return (
+    <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground" aria-label="What Claude looked up">
+      <Icon name="search" className="size-3.5" />{done ? "Claude looked up:" : "Looking up:"}
+      {summarizeSteps(steps).map((t, i) => <span key={i} className="rounded-md bg-muted px-1.5 py-0.5">{t}</span>)}
+    </div>
+  );
+}
+
 /** The chat's state and actions, shared by the compact chat and the full-page agent view. */
-function useAskChat(noteId: string | null, initial?: string, getFocus?: () => AskFocus | null) {
-  const [turns, setTurns] = useState<Turn[]>([]);
+function useAskChat(noteId: string | null, initial?: string, getFocus?: () => AskFocus | null, adopt = false) {
+  const [turns, setTurns] = useState<Turn[]>(() => (adopt ? takeHandOff() : null) ?? []); // the Ask page picks up a chat handed over by the assistant
   const [input, setInput] = useState("");
-  const [live, setLive] = useState<{ phase: string; answer: string; sources: AskSource[] } | null>(null);
+  const [live, setLive] = useState<{ phase: string; answer: string; sources: AskSource[]; steps: string[] } | null>(null);
   const [ready, setReady] = useState<boolean | null>(null);
+  const [looks, setLooks] = useState(false); // Claude Code may look things up itself
   const [cloud, setCloud] = useState(false); // Claude answers (and the passages are sent to Anthropic)
   const end = useRef<HTMLDivElement>(null);
   const busy = live !== null;
 
   useEffect(() => {
-    call("claude_status").then((c) => setCloud(c.enabled)).catch(() => {});
+    call("claude_status").then((c) => { setCloud(c.enabled); setLooks(c.enabled && c.engine === "cli" && c.lookup); }).catch(() => {});
     call("meet_status").then((s) => setReady(!!s.models.find((m) => m.id === s.settings.llm)?.installed)).catch(() => setReady(null));
   }, []);
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [turns.length, live?.answer]);
@@ -70,15 +82,15 @@ function useAskChat(noteId: string | null, initial?: string, getFocus?: () => As
     const history: AskTurn[] = base.filter((t) => !t.error).map((t) => ({ role: t.role, text: t.text }));
     setTurns((t) => [...t, { role: "user", text: q }]);
     setInput("");
-    setLive({ phase: "thinking", answer: "", sources: [] });
+    setLive({ phase: "thinking", answer: "", sources: [], steps: [] });
     try {
       const focus = getFocus?.() ?? null;
       await call("ask_start", { question: q, history, note: noteId, focus });
       for (;;) {
         await new Promise((r) => setTimeout(r, 350));
         const s = await call("ask_status");
-        if (s.phase !== "idle") { setLive({ phase: s.phase, answer: s.answer, sources: s.sources }); continue; }
-        setTurns((t) => [...t, s.error ? { role: "assistant", text: "", error: s.error } : { role: "assistant", text: s.answer.trim() || "I could not write an answer.", sources: s.sources, focus, q }]);
+        if (s.phase !== "idle") { setLive({ phase: s.phase, answer: s.answer, sources: s.sources, steps: s.activity }); continue; }
+        setTurns((t) => [...t, s.error ? { role: "assistant", text: "", error: s.error } : { role: "assistant", text: s.answer.trim() || "I could not write an answer.", sources: s.sources, focus, q, steps: s.activity }]);
         break;
       }
     } catch (e) {
@@ -91,7 +103,7 @@ function useAskChat(noteId: string | null, initial?: string, getFocus?: () => As
   const started = useRef(false);
   useEffect(() => { if (initial && !started.current) { started.current = true; void send(initial); } }); // eslint-disable-line react-hooks/exhaustive-deps
   const retry = () => { const last = [...turns].reverse().find((t) => t.role === "user"); if (last) { const base = turns.slice(0, turns.lastIndexOf(last)); setTurns(base); void send(last.text, base); } };
-  return { turns, setTurns, input, setInput, live, ready, cloud, end, busy, send, retry };
+  return { turns, setTurns, input, setInput, live, ready, cloud, looks, end, busy, send, retry };
 }
 
 /** `noteId` limits the answers to that one note (a meeting); without it the chat looks through all notes. */
@@ -149,7 +161,7 @@ export function AskChat({ noteId = null, examples, placeholder, onOpen, initial,
         ))}
       {live && (
         <Card className="flex flex-col gap-2 p-3 text-sm" role="status">
-          {live.answer ? <Answer text={live.answer} sources={live.sources} onOpen={onOpen} /> : <span className="text-muted-foreground">{live.phase === "thinking" ? "Reading… (the first question loads the model, which takes a few seconds)" : "Writing…"}</span>}
+          {live.answer ? <Answer text={live.answer} sources={live.sources} onOpen={onOpen} /> : <span className="text-muted-foreground">{live.phase === "thinking" ? "Reading… (the first question loads the model, which takes a few seconds)" : live.steps.length ? summarizeSteps(live.steps).join(" · ") + "…" : "Writing…"}</span>}
         </Card>
       )}
       {cloud && turns.length > 0 && <div className="text-xs text-muted-foreground">Answered by Claude. Your question and the matching passages (personal details masked) were sent to Anthropic. Turn this off in Settings.</div>}
@@ -231,7 +243,7 @@ function Proposals({ text, question, focus, sources, onOpen, onRefine }: { text:
 }
 
 export function AgentChat({ examples: _examples, compact = false, getFocus, starters, focusLabel, onOpen }: { examples?: string[]; compact?: boolean; getFocus?: () => AskFocus | null; starters?: readonly (readonly [string, string])[]; focusLabel?: string; onOpen?: (id: string) => void }) {
-  const { turns, setTurns, input, setInput, live, ready, cloud, end, busy, send, retry } = useAskChat(null, undefined, getFocus);
+  const { turns, setTurns, input, setInput, live, ready, cloud, looks, end, busy, send, retry } = useAskChat(null, undefined, getFocus, !getFocus);
   const cards = starters ?? STARTERS;
   const assistant = !!getFocus;
   const box = useRef<HTMLTextAreaElement>(null);
@@ -250,7 +262,7 @@ export function AgentChat({ examples: _examples, compact = false, getFocus, star
             <span className="grid size-12 place-items-center rounded-2xl bg-primary text-primary-foreground"><Icon name="sparkles" className="size-6" /></span>
             <div>
               <h1 className={compact ? "text-xl font-semibold tracking-tight" : "text-3xl font-semibold tracking-tight"}>{assistant ? "How can I help?" : "What do you want to know?"}</h1>
-              <p className="mt-2 text-muted-foreground">{assistant && focusLabel ? `Looking at: ${focusLabel}. ` : "Ask about your notes, meetings and tasks. "}{cloud ? "Claude answers, using only the passages found for your question." : "Answers are written on this computer."}</p>
+              <p className="mt-2 text-muted-foreground">{assistant && focusLabel ? `Looking at: ${focusLabel}. ` : "Ask about your notes, meetings and tasks. "}{cloud ? (looks ? "Claude answers, and may look things up in your notes (read-only)." : "Claude answers, using only the passages found for your question.") : "Answers are written on this computer."}</p>
             </div>
             <div className={"grid w-full gap-2 " + (compact ? "" : "sm:grid-cols-3")}>
               {cards.map(([icon, q]) => (
@@ -276,6 +288,7 @@ export function AgentChat({ examples: _examples, compact = false, getFocus, star
             <div className="flex min-w-0 grow flex-col gap-2">
               <div className="text-sm font-medium">{name}</div>
               {t.error ? <div role="alert" className="text-destructive">{t.error}</div> : assistant ? <Proposals text={t.text} question={t.q ?? ""} focus={t.focus} sources={t.sources ?? []} onRefine={(q) => void send(q)} onOpen={(id) => { onOpen?.(id); go({ page: "notes" }); openItem("note", id); }} /> : <div className="text-[15px] leading-relaxed"><Answer text={t.text} sources={t.sources ?? []} /></div>}
+              {!t.error && t.steps && t.steps.length > 0 && <Steps steps={t.steps} done />}
               {!t.error && t.sources && t.sources.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground"><Icon name="book-open" className="size-3.5" />Sources
                   {t.sources.map((s) => <Chip key={s.n} onClick={() => open(s.id)}>{s.n} · {s.title}</Chip>)}
@@ -298,7 +311,8 @@ export function AgentChat({ examples: _examples, compact = false, getFocus, star
               {live.answer
                 ? <div className="text-[15px] leading-relaxed"><Answer text={assistant ? parseReply(live.answer).prose || "Writing…" : live.answer} sources={live.sources} />
                     {assistant && parseReply(live.answer).drafts.map((d, i) => <Card key={i} className="mt-2 max-h-48 overflow-y-auto whitespace-pre-wrap p-3 text-sm opacity-80">{d}</Card>)}</div>
-                : <span className="flex items-center gap-2 text-sm text-muted-foreground"><span className="size-2 animate-pulse rounded-full bg-primary" />{live.phase === "thinking" ? (cloud ? "Searching your notes…" : "Searching your notes… (the first question loads the model, which takes a moment)") : "Writing…"}</span>}
+                : <span className="flex items-center gap-2 text-sm text-muted-foreground"><span className="size-2 animate-pulse rounded-full bg-primary" />{live.phase === "thinking" ? (cloud ? "Sending your question to Claude…" : "Searching your notes… (the first question loads the model, which takes a moment)") : cloud ? "Claude is working on it…" : "Writing…"}</span>}
+              {live.steps.length > 0 && <Steps steps={live.steps} />}
             </div>
           </div>
         )}
@@ -312,12 +326,13 @@ export function AgentChat({ examples: _examples, compact = false, getFocus, star
             className="max-h-[200px] min-h-9 grow resize-none self-center border-0 bg-transparent py-1.5 text-[15px] text-foreground outline-none composer-input placeholder:text-muted-foreground"
             placeholder={turns.length > 0 ? "Reply, or tell it what was wrong…" : "Ask about your notes…"} value={input} onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(input); } }} />
+          {assistant && turns.length > 0 && <Button variant="ghost" size="icon" type="button" className="size-9 rounded-full text-muted-foreground" aria-label="Open this chat in Ask" title="Open this chat in Ask (full page)" disabled={busy} onClick={() => { if (nav.route.page !== "ask") handOff(turns.filter((t) => !t.error).map((t) => ({ role: t.role, text: t.text, sources: t.sources, steps: t.steps }))); onOpen?.("@ask"); go({ page: "ask" }); }}><Icon name="maximize-2" className="size-4" /></Button>}
           {turns.length > 0 && <Button variant="ghost" size="icon" type="button" className="size-9 rounded-full text-muted-foreground" aria-label="New chat" title="New chat" disabled={busy} onClick={() => setTurns([])}><Icon name="square-pen" className="size-4" /></Button>}
           <Button variant="default" type="submit" size="icon" className="size-9 rounded-full" aria-label="Ask" disabled={busy || !input.trim() || (ready === false && !cloud)}><Icon name="arrow-up" className="size-4" /></Button>
         </form>
         <div className="mt-1.5 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
           <Icon name={cloud ? "sparkles" : "lock-keyhole"} className="size-3" />
-          {cloud ? "Claude answers: your question and the matching passages (personal details masked) go to Anthropic." : "Answered on this computer. The chat is not saved."}
+          {cloud ? (looks ? "Claude answers and may look things up in your notes (read-only): what it reads goes to Anthropic, personal details masked." : "Claude answers: your question and the matching passages (personal details masked) go to Anthropic.") : "Answered on this computer. The chat is not saved."}
         </div>
       </div>
     </div>

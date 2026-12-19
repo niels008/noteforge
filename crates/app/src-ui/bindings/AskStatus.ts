@@ -13,4 +13,8 @@ job: number,
 /**
  * "local" or "claude": where the answer is written (and, for claude, where the passages were sent).
  */
-engine: string, };
+engine: string, 
+/**
+ * What Claude has looked up in your notes so far (only with Claude Code), in order.
+ */
+activity: Array<string>, };
