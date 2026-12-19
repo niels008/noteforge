@@ -13,6 +13,7 @@ import { ask, call, toast } from "./ui";
 import { Badge } from "./components/ui/badge";
 import { Button, Chip } from "./components/ui/button";
 import { Card } from "./components/ui/card";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./components/ui/dropdown-menu";
 import { Icon } from "./components/ui/icon";
 import { PageHeader } from "./components/ui/page-header";
 import { Select } from "./components/ui/select";
@@ -71,6 +72,8 @@ function Idea({ i, mask, project, onStatus }: { i: PoIdea; mask: boolean; projec
   async function copy() {
     try { await navigator.clipboard.writeText(ideaText(i, mask)); toast(mask ? "Copied, personal details masked" : "Copied"); } catch { toast("Could not copy", true); }
   }
+  const canCreate = !!project && !i.similar_key && i.status === "";
+  function draftStory() { const s = i.sources[0]; if (s) openAskAbout(s.id, s.title, `Write a user story with acceptance criteria for this feature idea: "${i.title}". Why it matters: ${i.why} Evidence from this meeting: "${i.quote}"`); }
   return (
     <Card className="flex flex-col gap-4 p-5 text-sm">
       <div className="flex flex-col gap-2">
@@ -104,22 +107,27 @@ function Idea({ i, mask, project, onStatus }: { i: PoIdea; mask: boolean; projec
         </div>
       )}
       {!showEvidence && i.quote && evidence.length === 0 && <blockquote className="m-0 rounded-xl border border-border bg-muted/40 p-4 text-[15px] leading-relaxed">“{i.quote}”{!i.quote_found && <span className="ml-2 text-xs text-muted-foreground">(not found word for word: check the note)</span>}</blockquote>}
-      <div className="flex flex-col gap-3 border-t border-border pt-4">
-        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
         <Select aria-label="Decision" className="h-8 w-32" value={i.status} onChange={(e) => void call("po_set_status", { title: i.title, status: e.target.value }).then(() => call("po_status")).then(onStatus)}>
           <option value="">Open</option><option value="planned">Planned</option><option value="done">Done</option><option value="rejected">Rejected</option>
         </Select>
-          <span className="ml-2">From:</span>
-          {i.sources.map((s) => <Chip key={s.id} onClick={() => open(s.id)}>{s.title}</Chip>)}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="secondary" title="The local model writes a user story with acceptance criteria" onClick={() => { const s = i.sources[0]; if (s) openAskAbout(s.id, s.title, `Write a user story with acceptance criteria for this feature idea: "${i.title}". Why it matters: ${i.why} Evidence from this meeting: "${i.quote}"`); }}><Icon name="sparkles" /> Draft story</Button>
-        <Button size="sm" onClick={() => void copy()}><Icon name="copy" /> Copy for Jira</Button>
-        <Button size="sm" title="The idea with every quote, who said it and when, as Markdown" onClick={() => void copyEvidence()}><Icon name="copy" /> Copy evidence</Button>
-        <Button size="sm" variant="secondary" title="Saves the evidence as a note in the Research folder" onClick={() => void saveEvidence()}><Icon name="file-text" /> Save as note</Button>
-        {project && !i.similar_key && i.status === "" && <Button size="sm" variant="secondary" onClick={() => void createStory()}>Create story in {project}</Button>}
-        <Button size="sm" variant="secondary" disabled={made} onClick={() => void makeTask()}>{made ? "Task added" : "Make task"}</Button>
-        </div>
+        {evidence.length === 0 && i.sources.length > 0 && <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">From {i.sources.map((s) => <Chip key={s.id} onClick={() => open(s.id)}>{s.title}</Chip>)}</span>}
+        <span className="grow" />
+        {canCreate
+          ? <Button size="sm" onClick={() => void createStory()}>Create story in {project}</Button>
+          : <Button size="sm" title="The local model writes a user story with acceptance criteria" onClick={draftStory}><Icon name="sparkles" /> Draft story</Button>}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button size="sm" variant="ghost" aria-label={`More actions for ${i.title}`}>More<Icon name="chevron-down" className="size-3 opacity-60" /></Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {canCreate && <DropdownMenuItem onSelect={draftStory}>Draft story with the local model</DropdownMenuItem>}
+            <DropdownMenuItem onSelect={() => void copy()}>Copy for Jira</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => void copyEvidence()}>Copy evidence</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => void saveEvidence()}>Save evidence as note</DropdownMenuItem>
+            <DropdownMenuItem disabled={made} onSelect={() => void makeTask()}>{made ? "Task added" : "Make task"}</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </Card>
   );
