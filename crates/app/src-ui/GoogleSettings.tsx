@@ -38,7 +38,7 @@ export function GoogleCard() {
   return (
     <div className="flex flex-col gap-2">
       {st.mac_supported && (
-        <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
+        <div className="flex flex-col gap-2">
           <SettingRow icon="calendar" title="Use the calendars on this Mac" text={st.mac_on ? "Showing the calendars you tick below, read-only. Noteforge never signs in to anything: macOS holds your accounts." : "Easiest for a work account: add it in System Settings > Internet Accounts (turn Calendars on), then switch this on. No Google Cloud and no secret address needed."}>
             <Switch aria-label="Use the calendars on this Mac" checked={st.mac_on} disabled={busy} onCheckedChange={(on) => void run(() => call("gcal_mac_enable", { on }))} />
           </SettingRow>

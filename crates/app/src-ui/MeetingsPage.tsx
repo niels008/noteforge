@@ -63,6 +63,7 @@ function ModelRow({ m, st, busy, onGet, onRemove }: { m: MeetModel; st: MeetStat
 export function MeetingsPage() {
   const [st, setSt] = useState<MeetStatus | null>(null);
   const [title, setTitle] = useState("");
+  const [setupOpen, setSetupOpen] = useState(false);
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
   const [recent, setRecent] = useState<NoteSummary[]>([]);
@@ -159,6 +160,9 @@ export function MeetingsPage() {
           </Card>
         )}
 
+        <details className="flex flex-col gap-3" open={setupOpen || !st.models.some((m) => m.kind === "speech" && m.installed)} onToggle={(e) => setSetupOpen(e.currentTarget.open)}>
+          <summary className="w-fit cursor-pointer rounded-md px-1 py-1 text-sm font-medium text-foreground">Models and recording settings</summary>
+          <div className="mt-3 flex flex-col gap-4">
         <Card className="flex flex-col gap-3 p-4">
           <b>Models</b>
           <div className="text-sm text-muted-foreground">Downloaded once, checked against a fixed checksum, and kept on this computer ({st.ram_gb} GB memory). Speech and summaries then work offline.</div>
@@ -194,6 +198,8 @@ export function MeetingsPage() {
             <span><b>Keep the audio</b> as a file on this computer. Off by default: a recording is personal data, so keep it only if you need it, and delete it when you don't.</span>
           </div>
         </Card>
+          </div>
+        </details>
       </div>
     </>
   );

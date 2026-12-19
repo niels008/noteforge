@@ -115,9 +115,12 @@ body.note-wide #page { display: none; }
 .item.note { align-items: flex-start; }
 .note-ico { width: 26px; text-align: center; color: var(--muted); margin-top: 2px; }
 .preview-line { color: var(--muted); font-size: 13.5px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.cards .item, .notes-list .item { background: var(--row); }
+.cards .item { background: var(--row); }
+.notes-list .item { background: transparent; border-radius: 0; border-bottom: 1px solid var(--line); padding: 12px 8px; }
+.notes-list .item:hover { background: var(--row); }
 .cards .item:hover, .notes-list .item:hover { filter: brightness(.975); }
-.cards, .notes-list { display: flex; flex-direction: column; gap: 8px; }
+.cards { display: flex; flex-direction: column; gap: 8px; }
+.notes-list { display: flex; flex-direction: column; gap: 0; }
 
 .agenda { display: flex; flex-direction: column; }
 .day-group { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 20px; padding: 18px 0; border-top: 1px solid var(--line); }
