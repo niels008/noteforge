@@ -10,7 +10,6 @@ import type { TaskStatus } from "./types";
 import { ask } from "./ui";
 import { EventRow, TaskRow, TaskCard } from "./components/task-row";
 import { useFlip } from "./components/use-flip";
-import { Badge } from "./components/ui/badge";
 import { Button } from "./components/ui/button";
 import { Empty } from "./components/ui/empty";
 import { Icon } from "./components/ui/icon";
@@ -56,10 +55,9 @@ export function TodayPage() {
           );
         })}
       </div>
-      <div className="summary">
-        {isToday ? greet : dayLabel(day, today)}, you have <Badge variant="red" big>{plural(events, "event")}</Badge>{" "}
-        <Badge variant="amber" big>{important} important</Badge> and <Badge big>{plural(open.length + overdue.length, "task")}</Badge>
-      </div>
+      <p className="summary">
+        <span className="font-medium text-foreground">{isToday ? greet : dayLabel(day, today)}.</span> {plural(events, "event")}, {plural(open.length + overdue.length, "open task")}{important > 0 && <>, <span className="font-medium text-[var(--pr-3)]">{important} important</span></>}.
+      </p>
       <div className="list">
         {overdue.length > 0 && <div className="group-title">Overdue</div>}
         {overdue.map((t) => <TaskRow key={t.id} t={t} showDate />)}
