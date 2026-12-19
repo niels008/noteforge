@@ -32,7 +32,7 @@ const ABOUT: Record<string, string> = {
   vault: "Where your notes live on this computer.",
   shortcuts: "Keys that save you a trip to the mouse.",
   google: "Show your calendar events next to your tasks.",
-  jira: "Show Jira issues that are assigned to you as tasks.",
+  jira: "One sign-in for your Atlassian site. Jira issues assigned to you show up as tasks; Ask can also use them and pages from the Confluence spaces you choose.",
   sync: "Keep your notes in step on more than one computer.",
   claude: "Let Claude answer in Ask and the assistant, instead of the model on this computer.",
   mcp: "Let an assistant you trust read your notes, and only change them if you allow it.",

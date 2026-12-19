@@ -5,7 +5,7 @@ import { go, nav } from "./nav";
 import { fuzzy } from "./palette";
 
 export const SECTION_TITLES: Record<string, string> = {
-  appearance: "Appearance", vault: "Your vault", google: "Google Calendar", jira: "Jira", claude: "Ask with Claude (optional)", permissions: "Permissions",
+  appearance: "Appearance", vault: "Your vault", google: "Google Calendar", jira: "Atlassian (Jira and Confluence)", claude: "Ask with Claude (optional)", permissions: "Permissions",
   sync: "Sync between computers", mcp: "AI assistants", examples: "Tasks and events", shortcuts: "Shortcuts",
 };
 
@@ -20,7 +20,7 @@ export const SETTINGS: SettingEntry[] = [
   { section: "vault", label: "Your vault", desc: "The folder where your notes live as Markdown files", words: "notes folder obsidian markdown path location files" },
   { section: "vault", label: "Reload from disk", desc: "Pick up notes changed outside Noteforge", words: "rescan refresh vault" },
   { section: "google", label: "Google Calendar", desc: "Show your Google events next to your tasks", words: "gcal events calendar connect sign in" },
-  { section: "jira", label: "Jira", desc: "Show Jira issues assigned to you as tasks", words: "issues tickets atlassian connect site token jql" },
+  { section: "jira", label: "Atlassian: Jira and Confluence", desc: "Connect once to show your Jira issues as tasks and let Ask use them and Confluence pages", words: "jira confluence issues tickets atlassian connect site token jql wiki" },
   { section: "claude", label: "Ask with Claude", desc: "Let Claude answer Ask and the assistant", words: "anthropic api key claude code sign in account model ai assistant answers" },
   { section: "claude", label: "Keep folders away from Claude", desc: "Notes in these folders are never sent to Claude", words: "private confidential privacy customers exclude block folder notebook" },
   { section: "jira", label: "Confluence pages in Ask", desc: "Choose the spaces Ask may search", words: "confluence wiki spaces pages atlassian knowledge" },

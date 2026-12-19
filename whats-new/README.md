@@ -12,7 +12,7 @@ Each quote under a Product idea is now labelled **Pain** (a problem someone desc
 ![Pain or request and the digest](research-digest.gif)
 
 ### Jira issues and Confluence pages in Ask
-Ask now also knows your Jira issues, and Confluence pages from spaces you choose. Jira issues are always available to the model on this computer; for Claude, turn on **Include my Jira issues** (Settings > Ask with Claude). For Confluence, connect Jira first (same sign-in), then in Settings > Jira choose the spaces Ask may search. Each question makes one read-only search there and uses only page titles and a short excerpt; nothing is copied or saved. Claude sees Confluence pages only if you switch that on. Source chips open the issue or page in your browser.
+Ask now also knows your Jira issues, and Confluence pages from spaces you choose. Jira issues are always available to the model on this computer; for Claude, turn on **Include my Jira issues** (Settings > Ask with Claude). For Confluence, connect Jira first (same sign-in), then in Settings > Atlassian choose the spaces Ask may search. Each question makes one read-only search there and uses only page titles and a short excerpt; nothing is copied or saved. Claude sees Confluence pages only if you switch that on. Source chips open the issue or page in your browser.
 
 ![Jira and Confluence in Ask](atlassian-in-ask.gif)
 
@@ -75,7 +75,7 @@ Briefing > Weekly recap: on Fridays the local model writes a recap of the week's
 ![Weekly recap](weekly-recap.gif)
 
 ### Create a Jira story from a Product idea
-Opt-in per project (Settings > Jira). Every story is confirmed first, with personal details masked.
+Opt-in per project (Settings > Atlassian). Every story is confirmed first, with personal details masked.
 
 ![Create a Jira story from an idea](product-jira-story.gif)
 

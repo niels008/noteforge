@@ -37,7 +37,7 @@ pub struct ConfluenceSpace {
 #[derive(Serialize, TS)]
 #[ts(export)]
 pub struct ConfluenceStatus {
-    /// Whether an Atlassian sign-in exists (it is the one from Settings > Jira).
+    /// Whether an Atlassian sign-in exists (it is the one from Settings > Atlassian).
     pub connected: bool,
     pub spaces: Vec<String>,
     pub share_claude: bool,

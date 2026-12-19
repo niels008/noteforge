@@ -348,7 +348,7 @@ impl Jira {
             (i.creds.clone().ok_or("connect Jira first")?, i.prefs.create_project.clone())
         };
         if project.is_empty() {
-            return Err("creating stories is switched off: choose a project in Settings > Jira".into());
+            return Err("creating stories is switched off: choose a project in Settings > Atlassian".into());
         }
         let summary: String = summary.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(250).collect();
         if summary.is_empty() {

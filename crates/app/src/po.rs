@@ -1,6 +1,6 @@
 //! Product ideas for a product owner: the local language model reads your recent meeting notes and
 //! transcripts and lists feature ideas that people asked for or complained about. Ideas that are already on
-//! your Jira list (the issues loaded in Settings > Jira) are marked, so you do not add them twice.
+//! your Jira list (the issues loaded in Settings > Atlassian) are marked, so you do not add them twice.
 //! The text goes to the model on this computer and nowhere else. The last finished run is kept in `po-ideas.json`
 //! in the app data folder (same protection as the notes: use full-disk encryption), so the page is not empty
 //! after a restart and the next run can mark ideas that are new.

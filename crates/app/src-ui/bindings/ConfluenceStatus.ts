@@ -2,6 +2,6 @@
 
 export type ConfluenceStatus = { 
 /**
- * Whether an Atlassian sign-in exists (it is the one from Settings > Jira).
+ * Whether an Atlassian sign-in exists (it is the one from Settings > Atlassian).
  */
 connected: boolean, spaces: Array<string>, share_claude: boolean, };

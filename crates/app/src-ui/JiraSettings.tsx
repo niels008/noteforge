@@ -1,4 +1,4 @@
-// Settings > Jira: show the Jira issues assigned to you as tasks (read-only). The site, email and API token
+// Settings > Atlassian: show the Jira issues assigned to you as tasks (read-only). The site, email and API token
 // go to the system keychain; the window never keeps them. Issues are held in memory only.
 
 import { useCallback, useEffect, useState } from "react";
