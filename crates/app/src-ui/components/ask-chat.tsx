@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import type { AskSource } from "../bindings/AskSource";
 import type { AskTurn } from "../bindings/AskTurn";
 import type { AskFocus } from "../bindings/AskFocus";
+import { parseBlocks, type Inline } from "../answertext";
 import { parseReply, draftTitle, withFallbackDraft } from "../proposals";
 import { applyDraft, restoreBody } from "../notes";
 import { reload } from "../store";
@@ -17,15 +18,31 @@ import { Textarea } from "./ui/input";
 
 interface Turn extends AskTurn { sources?: AskSource[]; error?: string; /** The question this answers (assistant only). */ q?: string; /** What was open when this was asked (assistant only): drafts apply to that note. */ focus?: AskFocus | null }
 
-/** The answer with [1] [2] turned into buttons that open the note. */
+/** The answer as readable text: paragraphs, lists, bold and code, with [1] [2] turned into buttons that open the note. */
 function Answer({ text, sources, onOpen }: { text: string; sources: AskSource[]; onOpen?: () => void }) {
   const open = (id: string) => { onOpen?.(); if (id === "@tasks") { go({ page: "tasks" }); return; } go({ page: "notes" }); openItem("note", id); };
+  const inline = (parts: Inline[]) => parts.map((p, i) => {
+    switch (p.t) {
+      case "b": return <strong key={i} className="font-semibold">{p.v}</strong>;
+      case "i": return <em key={i}>{p.v}</em>;
+      case "code": return <code key={i} className="rounded bg-muted px-1 py-0.5 font-mono text-[0.88em]">{p.v}</code>;
+      case "cite": {
+        const src = sources.find((s) => s.n === p.n);
+        return src ? <Chip key={i} className="mx-0.5 h-5 px-1 align-baseline" title={src.title} onClick={() => open(src.id)}>{src.n}</Chip> : <span key={i}>[{p.n}]</span>;
+      }
+      default: return <span key={i}>{p.v}</span>;
+    }
+  });
   return (
-    <div className="whitespace-pre-wrap">
-      {text.split(/(\[\d+\])/g).map((part, i) => {
-        const m = /^\[(\d+)\]$/.exec(part);
-        const src = m ? sources.find((s) => s.n === Number(m[1])) : undefined;
-        return src ? <Chip key={i} className="mx-0.5 h-5 px-1 align-baseline" title={src.title} onClick={() => open(src.id)}>{src.n}</Chip> : <span key={i}>{part}</span>;
+    <div className="flex flex-col gap-2.5 leading-relaxed [&_ol]:my-0 [&_ol]:pl-0 [&_ul]:pl-0 [&_p]:my-0 [&_pre]:my-0 [&_ul]:my-0">
+      {parseBlocks(text).map((b, i) => {
+        switch (b.t) {
+          case "h": return <div key={i} className="mt-1 font-semibold">{inline(b.inline)}</div>;
+          case "ul": return <ul key={i} className="ml-5 flex list-disc flex-col gap-1.5 marker:text-muted-foreground">{b.items.map((it, j) => <li key={j}>{inline(it)}</li>)}</ul>;
+          case "ol": return <ol key={i} className="ml-5 flex list-decimal flex-col gap-1.5 marker:text-muted-foreground">{b.items.map((it, j) => <li key={j}>{inline(it)}</li>)}</ol>;
+          case "code": return <pre key={i} className="overflow-x-auto rounded-lg bg-muted p-3 font-mono text-[13px] leading-snug">{b.v}</pre>;
+          default: return <p key={i}>{b.lines.map((l, j) => <span key={j}>{j > 0 && <br />}{inline(l)}</span>)}</p>;
+        }
       })}
     </div>
   );
