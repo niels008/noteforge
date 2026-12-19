@@ -74,12 +74,31 @@ export async function reload(from = ""): Promise<void> {
     notes = allNotes.filter((n) => noteIds.has(n.id));
     tasks = allTasks.filter((t) => (t.id.startsWith("j:") ? !product || inProject(t.id, product) : taskIds.has(t.id)));
   }
-  S.side = side;
+  let shownEvents = events, shownSide = side;
+  if (products.active) {
+    const within = (root: string | null): Set<string> => { // a notebook and everything below it
+      const out = new Set<string>(root ? [root] : []);
+      for (let grew = true; grew;) { grew = false; for (const b of side.books) if (b.parent && out.has(b.parent) && !out.has(b.id)) { out.add(b.id); grew = true; } }
+      return out;
+    };
+    const mine = (p: Product, e: { book?: string | null; tags: string[] }) => (p.tag !== null && e.tags.includes(p.tag)) || (p.book !== null && !!e.book && within(p.book).has(e.book));
+    // An event is hidden only when it belongs to another product (by tag or notebook): events without a product stay, so the calendar is not empty. Google events stay too.
+    const ofAny = (e: { book?: string | null; tags: string[] }) => products.products.some((p) => mine(p, e));
+    shownEvents = events.filter((e) => e.id.startsWith("g:") || (product ? mine(product, e) || !ofAny(e) : !ofAny(e)));
+    // The sidebar counts are of what is shown.
+    const bookIds = new Map<string, Set<string>>(side.books.map((b) => [b.id, within(b.id)]));
+    shownSide = {
+      ...side, total: notes.length, pinned: notes.filter((n) => n.pinned).length, unfiled: notes.filter((n) => !n.book).length,
+      books: side.books.map((b) => ({ ...b, count: notes.filter((n) => n.book && bookIds.get(b.id)!.has(n.book)).length })),
+      tags: side.tags.map((t) => ({ ...t, count: notes.filter((n) => n.tags.includes(t.id)).length })),
+    };
+  }
+  S.side = shownSide;
   S.tasks = tasks;
-  S.events = events;
+  S.events = shownEvents;
   S.notes = notes;
   S.trashed = trashed;
-  S.tagById = new Map(side.tags.map((t) => [t.id, t]));
+  S.tagById = new Map(side.tags.map((t) => [t.id, t])); // lookups by id keep every notebook and tag
   S.bookById = new Map(side.books.map((b) => [b.id, b]));
   const byRecent = [...notes].sort((a, b) => b.updated_ms - a.updated_ms);
   S.recent = byRecent.slice(0, 5);
