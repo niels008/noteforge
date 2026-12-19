@@ -9,6 +9,7 @@ import { addExamples, hasExamples, removeExamples } from "./examples";
 import { call, toast } from "./ui";
 import { Button } from "./components/ui/button";
 import { Input } from "./components/ui/input";
+import { SearchField } from "./components/search-field";
 import { SettingRow } from "./components/ui/card";
 import { Switch } from "./components/ui/switch";
 import { Kbd } from "./components/ui/kbd";
@@ -76,11 +77,8 @@ export function SettingsPage({ theme, setTheme }: { theme: () => string; setThem
   return (
     <div className="flex flex-col gap-3">
       <PageHeader title="Settings" />
-      <div className="relative">
-        <Icon name="search" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-        <Input aria-label="Search settings" className="pl-9" placeholder="Search settings: theme, zoom, Jira, token, shortcuts…" autoComplete="off" spellCheck={false}
-          value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape" && q) { e.stopPropagation(); setQ(""); } }} />
-      </div>
+      <SearchField aria-label="Search settings" placeholder="Search settings: theme, zoom, Jira, token, shortcuts…"
+        value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape" && q) { e.stopPropagation(); setQ(""); } }} />
       <div className="grid gap-8 md:grid-cols-[210px_minmax(0,1fr)]">
         <nav aria-label="Settings sections" className="flex flex-col gap-4 md:sticky md:top-2 md:self-start">
           {GROUPS.map(([group, ids]) => (

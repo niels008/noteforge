@@ -10,8 +10,8 @@ import { NoteRow } from "./components/note-row";
 import { Button } from "./components/ui/button";
 import { Empty } from "./components/ui/empty";
 import { Icon } from "./components/ui/icon";
-import { Input } from "./components/ui/input";
 import { PageHeader } from "./components/ui/page-header";
+import { SearchField } from "./components/search-field";
 import { Tabs } from "./components/ui/tabs";
 
 const FILTER = { all: "all", favorites: "pinned", trash: "trash" } as const;
@@ -39,7 +39,7 @@ export function NotesPage() {
       </PageHeader>
       <Tabs<NotesTab> label="Notes" value={tab} onValueChange={(v) => { setNotesTab(v); bump((n) => n + 1); }}
         tabs={[{ value: "all", label: "All", count: S.notes.length }, { value: "favorites", label: "Favorites", count: S.notes.filter((n) => n.pinned).length }, { value: "trash", label: "Trash", count: S.trashed.length }]} />
-      <Input type="search" className="search-input mb-3" placeholder="Search notes…  notebook: tag: is:pinned" aria-label="Search notes" autoComplete="off" value={query} onChange={(e) => setQuery(e.target.value)} />
+      <SearchField className="mb-3" placeholder="Search notes, or try tag: and is:pinned" aria-label="Search notes" value={query} onChange={(e) => setQuery(e.target.value)} />
       <div className="list notes-list">
         {list.length === 0 ? <Empty>{tab === "trash" ? "The trash is empty." : "No notes found."}</Empty> : list.map((n) => <NoteRow key={n.id} n={n} trashed={tab === "trash"} />)}
       </div>

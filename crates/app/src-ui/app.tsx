@@ -188,7 +188,7 @@ document.addEventListener("keydown", (e) => {
   else if (mod && e.key.toLowerCase() === "f" && !dialogOpen() && !paletteOpen()) {
     e.preventDefault();
     if (nav.route.page !== "notes") go({ page: "notes" });
-    setTimeout(() => document.querySelector<HTMLElement>(".search-input")?.focus(), 0);
+    setTimeout(() => document.querySelector<HTMLElement>(".search-input, [role=searchbox]")?.focus(), 0);
   }
   else if (mod && e.key === "[") { e.preventDefault(); back(); }
   else if (mod && e.key === "]") { e.preventDefault(); forward(); }
