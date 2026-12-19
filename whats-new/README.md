@@ -6,6 +6,11 @@ When a feature is added, add a scenario to `scripts/whats-new/record.py`, record
 
 ## 2026-12-19
 
+### Pain or request, and a weekly digest
+Each quote under a Product idea is now labelled **Pain** (a problem someone described) or **Request** (a specific ask), so you can tell "customers hurt here" from "customers asked for this". The Overview has a new "Said as" column, and **Copy digest** (above the ideas) gives a short Markdown summary for your weekly update: new ideas, ideas getting more attention, the strongest proof and what still needs a decision. Personal details are masked while the mask switch is on. Ideas from older runs have no label until you run Find ideas again.
+
+![Pain or request and the digest](research-digest.gif)
+
 ### Jira issues and Confluence pages in Ask
 Ask now also knows your Jira issues, and Confluence pages from spaces you choose. Jira issues are always available to the model on this computer; for Claude, turn on **Include my Jira issues** (Settings > Ask with Claude). For Confluence, connect Jira first (same sign-in), then in Settings > Jira choose the spaces Ask may search. Each question makes one read-only search there and uses only page titles and a short excerpt; nothing is copied or saved. Claude sees Confluence pages only if you switch that on. Source chips open the issue or page in your browser.
 

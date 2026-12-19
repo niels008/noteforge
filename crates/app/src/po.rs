@@ -25,7 +25,7 @@ const MAX_CHUNKS_PER_NOTE: usize = 3;
 const MAX_CHUNK_CHARS: usize = 24_000;
 const MAX_IDEAS_PER_CHUNK: usize = 8;
 
-const SYSTEM: &str = "You help a product owner. From a meeting transcript or notes, find product feature ideas: things users, customers or colleagues ask for, complain about, or wish they could do, and problems that a new capability would solve. Output ONLY lines in this exact format, one per idea:\nIDEA: <short feature name> | <who needs it and why, in one sentence> | <a short exact quote from the text>\nDo not list tasks for people, bugs that are already being fixed, or topics that were only discussed. Write in the language of the text, but copy the quote exactly as written. If there are no ideas, output nothing.";
+const SYSTEM: &str = "You help a product owner. From a meeting transcript or notes, find product feature ideas: things users, customers or colleagues ask for, complain about, or wish they could do, and problems that a new capability would solve. Output ONLY lines in this exact format, one per idea:\nIDEA: <short feature name> | <who needs it and why, in one sentence> | <a short exact quote from the text> | <pain or request>\nUse pain when the person describes a problem or frustration without asking for anything specific, and request when they ask for or propose a specific capability.\nDo not list tasks for people, bugs that are already being fixed, or topics that were only discussed. Write in the language of the text, but copy the quote exactly as written. If there are no ideas, output nothing.";
 
 #[derive(Clone, Serialize, Deserialize, PartialEq, Debug, TS)]
 #[ts(export)]
@@ -52,6 +52,9 @@ pub struct PoEvidence {
     pub quote: String,
     /// The quote really occurs in that note.
     pub quote_found: bool,
+    /// "pain" (a problem described), "request" (a specific ask) or empty when unknown.
+    #[serde(default)]
+    pub kind: String,
 }
 
 pub const CUSTOMER_PREFIX: &str = "customer/";
@@ -102,6 +105,7 @@ struct Raw {
     why: String,
     quote: String,
     quote_found: bool,
+    kind: String,
 }
 
 fn plain(s: &str) -> String {
@@ -132,7 +136,13 @@ fn parse_ideas(answer: &str, text: &str) -> Vec<Raw> {
         if out.iter().any(|o| plain(&o.title) == plain(&title)) {
             continue;
         }
-        out.push(Raw { title, why, quote, quote_found });
+        let kind = match plain(parts.next().unwrap_or("")).as_str() {
+            "pain" => "pain",
+            "request" => "request",
+            _ => "",
+        }
+        .to_string();
+        out.push(Raw { title, why, quote, quote_found, kind });
         if out.len() >= MAX_IDEAS_PER_CHUNK {
             break;
         }
@@ -173,7 +183,7 @@ fn merge(found: Vec<(Raw, PoSource)>) -> Vec<PoIdea> {
             Some(k) => {
                 let (idea, _) = &mut out[k];
                 if !raw.quote.is_empty() && !idea.evidence.iter().any(|e| e.source.id == src.id && plain(&e.quote) == plain(&raw.quote)) {
-                    idea.evidence.push(PoEvidence { source: src.clone(), quote: raw.quote.clone(), quote_found: raw.quote_found });
+                    idea.evidence.push(PoEvidence { source: src.clone(), quote: raw.quote.clone(), quote_found: raw.quote_found, kind: raw.kind.clone() });
                 }
                 if !idea.sources.contains(&src) {
                     idea.sources.push(src);
@@ -185,7 +195,7 @@ fn merge(found: Vec<(Raw, PoSource)>) -> Vec<PoIdea> {
             }
             None => out.push((
                 PoIdea {
-                    evidence: if raw.quote.is_empty() { vec![] } else { vec![PoEvidence { source: src.clone(), quote: raw.quote.clone(), quote_found: raw.quote_found }] },
+                    evidence: if raw.quote.is_empty() { vec![] } else { vec![PoEvidence { source: src.clone(), quote: raw.quote.clone(), quote_found: raw.quote_found, kind: raw.kind.clone() }] },
                     title: raw.title, why: raw.why, quote: raw.quote, quote_found: raw.quote_found, sources: vec![src], similar_key: None, similar_title: None, is_new: false, status: String::new(), runs: 1,
                 },
                 t,
@@ -557,7 +567,7 @@ mod tests {
 
     #[test]
     fn every_call_that_raised_an_idea_keeps_its_own_quote_as_evidence() {
-        let raw = |t: &str, q: &str, found: bool| Raw { title: t.into(), why: "why".into(), quote: q.into(), quote_found: found };
+        let raw = |t: &str, q: &str, found: bool| Raw { title: t.into(), why: "why".into(), quote: q.into(), quote_found: found, kind: String::new() };
         let s = |id: &str, c: &str| PoSource { id: id.into(), title: id.into(), customer: c.into(), segment: "Enterprise".into(), date_ms: 5 };
         let ideas = merge(vec![
             (raw("Export schedules to Excel", "we need Excel export", true), s("a", "Acme")),
@@ -607,6 +617,12 @@ mod tests {
     }
 
     #[test]
+    fn an_idea_line_can_say_whether_it_is_a_pain_or_a_request() {
+        let r = parse_ideas("IDEA: Bulk export | admins | we export by hand every month | Pain\nIDEA: Single sign-on | IT | we need single sign-on now | request\nIDEA: Dark mode | someone | I like dark things a lot | whatever\nIDEA: Audit trail | people | who changed this entry | ", "we export by hand every month. we need single sign-on now. I like dark things a lot. who changed this entry");
+        assert_eq!(r.iter().map(|x| x.kind.as_str()).collect::<Vec<_>>(), vec!["pain", "request", "", ""]);
+    }
+
+    #[test]
     fn idea_lines_are_read_and_quotes_are_checked_against_the_text() {
         let text = "Anna: customers keep asking whether they can export the payslips as a PDF in bulk.\nBram: ok.";
         let answer = "Here you go:\n- IDEA: Bulk PDF export | HR admins need all payslips at once | \"can export the payslips as a PDF in bulk\"\nIDEA: Dark mode | someone wants it | \"we need a dark mode, said nobody\"\nIDEA: x | too short title\nidea: Bulk PDF export | duplicate | \"x\"\nnot an idea line";
@@ -621,7 +637,7 @@ mod tests {
 
     #[test]
     fn the_same_idea_from_two_meetings_becomes_one_idea_with_two_sources() {
-        let raw = |t: &str, q: bool| Raw { title: t.into(), why: "w".into(), quote: "quote".into(), quote_found: q };
+        let raw = |t: &str, q: bool| Raw { title: t.into(), why: "w".into(), quote: "quote".into(), quote_found: q, kind: String::new() };
         let ideas = merge(vec![
             (raw("Bulk PDF export of payslips", false), src("a")),
             (raw("Export payslips as bulk PDF", true), src("b")),
@@ -635,7 +651,7 @@ mod tests {
 
     #[test]
     fn ideas_that_look_like_a_jira_issue_are_marked() {
-        let raw = |t: &str, w: &str| Raw { title: t.into(), why: w.into(), quote: String::new(), quote_found: false };
+        let raw = |t: &str, w: &str| Raw { title: t.into(), why: w.into(), quote: String::new(), quote_found: false, kind: String::new() };
         let mut ideas = merge(vec![
             (raw("Bulk PDF export", "HR admins need all payslips as PDF"), src("a")),
             (raw("Dark mode", "eyes hurt at night"), src("a")),

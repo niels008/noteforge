@@ -8,4 +8,8 @@ export type PoEvidence = { source: PoSource, quote: string,
 /**
  * The quote really occurs in that note.
  */
-quote_found: boolean, };
+quote_found: boolean, 
+/**
+ * "pain" (a problem described), "request" (a specific ask) or empty when unknown.
+ */
+kind: string, };

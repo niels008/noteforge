@@ -23,7 +23,7 @@ import { addSampleMeetings } from "./samples";
 import { openAskAbout } from "./AskAbout";
 import { maskPersonal } from "./mask";
 import { groupThemes } from "./themes";
-import { evidencePack, strength, strengthText } from "./research";
+import { digest, evidencePack, strength, strengthText } from "./research";
 import { Switch } from "./components/ui/switch";
 import { ToggleGroup } from "./components/ui/toggle-group";
 import { ResearchOverview } from "./ResearchOverview";
@@ -44,7 +44,7 @@ function Idea({ i, mask, project, onStatus }: { i: PoIdea; mask: boolean; projec
   const [showEvidence, setShowEvidence] = useState(false);
   const now = Date.now();
   const sg = strength(i, now);
-  const evidence = i.evidence.length ? i.evidence : i.quote && i.sources[0] ? [{ source: i.sources[0], quote: i.quote, quote_found: i.quote_found }] : [];
+  const evidence = i.evidence.length ? i.evidence : i.quote && i.sources[0] ? [{ source: i.sources[0], quote: i.quote, quote_found: i.quote_found, kind: "" }] : [];
   async function copyEvidence() {
     try { await navigator.clipboard.writeText(evidencePack(i, now, mask)); toast(mask ? "Evidence copied, personal details masked" : "Evidence copied"); } catch { toast("Could not copy", true); }
   }
@@ -101,7 +101,7 @@ function Idea({ i, mask, project, onStatus }: { i: PoIdea; mask: boolean; projec
                 <p className="m-0">{e.quote}{!e.quote_found && <span className="ml-2 text-xs text-muted-foreground">(not found word for word: check the note)</span>}</p>
               </blockquote>
               <figcaption className="flex flex-wrap items-center gap-x-2 gap-y-1.5 pl-9 text-xs text-muted-foreground">
-                {e.source.customer && <Badge>{e.source.customer}</Badge>}{e.source.segment && <Badge>{e.source.segment}</Badge>}
+                {e.kind && <Badge variant={e.kind === "pain" ? "amber" : "green"}>{e.kind === "pain" ? "Pain" : "Request"}</Badge>}{e.source.customer && <Badge>{e.source.customer}</Badge>}{e.source.segment && <Badge>{e.source.segment}</Badge>}
                 <Chip onClick={() => open(e.source.id)}>{e.source.title}</Chip>
                 {e.source.date_ms > 0 && <span>{new Date(e.source.date_ms).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</span>}
                 {e.quote_found && <button type="button" className="cursor-pointer border-0 bg-transparent p-0 text-xs text-foreground underline underline-offset-2" onClick={() => openNoteAtQuote(e.source.id, e.quote)}>Show in transcript</button>}
@@ -235,6 +235,7 @@ export function ProductPage() {
             <label className="flex items-center gap-2"><Switch checked={hideDecided} onCheckedChange={(b) => flip("nf.po.hide", b, setHideDecided)} aria-label="Hide rejected and done ideas" />Hide rejected and done</label>
             {view === "cards" && <label className="flex items-center gap-2"><Switch checked={group} onCheckedChange={(b) => flip("nf.po.group", b, setGroup)} aria-label="Group by theme" />Group by theme</label>}
             <label className="flex items-center gap-2" title="Removes e-mail addresses, IBANs, phone numbers and 9-digit numbers from copied ideas"><Switch checked={mask} onCheckedChange={(b) => flip("nf.po.mask", b, setMask)} aria-label="Mask personal details when copying" />Mask personal details when copying</label>
+            <Button variant="outline" size="sm" onClick={() => { void navigator.clipboard.writeText(digest(st.ideas, Date.now(), mask)).then(() => toast(mask ? "Digest copied, personal details masked" : "Digest copied"), () => toast("Could not copy", true)); }}>Copy digest</Button>
           </div>
         )}
         {st && view === "overview" && st.ideas.length > 0 && (

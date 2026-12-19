@@ -302,6 +302,18 @@ def atlassian_in_ask():
     js('document.querySelector("button[aria-label=\\"Include my Jira issues when Claude answers\\"]")?.scrollIntoView({block:"center"}); 1'); wait(.4); shot(2000)
 
 
+def research_digest():
+    js('localStorage.setItem("nf.po.view","cards"); 1')
+    start("/?mock#/product"); wait(.6)
+    click_text("Find ideas", "button"); wait(3.5)
+    click_text("Show what people said (3)", "button"); wait(.6)
+    js('document.querySelector("figure")?.scrollIntoView({block:"center"}); 1'); wait(.4); shot(2200)
+    click('button[aria-label="Who asked for what"]'); wait(.8)
+    js('document.querySelector("table")?.scrollIntoView({block:"center"}); 1'); wait(.5); shot(2600)
+    click_text("Copy digest", "button"); wait(.6); shot(1800)
+    js('localStorage.removeItem("nf.po.view"); 1')
+
+
 # ---- screenshots for the README (docs/images) ---------------------------------------------------------
 
 def png(name: str, width: int = 1280) -> None:
@@ -341,7 +353,7 @@ def img_briefing():
 
 IMAGES = {"notes": img_notes, "board": img_board, "calendar": img_calendar, "meeting": img_meeting, "product": img_product, "briefing": img_briefing}
 
-SCENARIOS = {"sidebar-groups": sidebar_groups, "board-done": board_done, "calendar-views": calendar_views, "trash-lid": trash_lid, "trash-restore": trash_restore, "event-done": event_done, "meeting-widget": widget, "ask-bar": ask_bar, "transcript-view": transcript, "action-items": action_items, "product-ideas": product_ideas, "product-jira-story": product_jira, "weekly-recap": weekly_recap, "claude-ask": claude_ask, "islands": islands, "ask-agent": ask_agent, "assistant": assistant, "search-everything": search_everything, "claude-steps": claude_steps, "research-proof": research_proof, "research-overview": research_overview, "privacy-controls": privacy_controls, "atlassian-in-ask": atlassian_in_ask}
+SCENARIOS = {"sidebar-groups": sidebar_groups, "board-done": board_done, "calendar-views": calendar_views, "trash-lid": trash_lid, "trash-restore": trash_restore, "event-done": event_done, "meeting-widget": widget, "ask-bar": ask_bar, "transcript-view": transcript, "action-items": action_items, "product-ideas": product_ideas, "product-jira-story": product_jira, "weekly-recap": weekly_recap, "claude-ask": claude_ask, "islands": islands, "ask-agent": ask_agent, "assistant": assistant, "search-everything": search_everything, "claude-steps": claude_steps, "research-proof": research_proof, "research-overview": research_overview, "privacy-controls": privacy_controls, "atlassian-in-ask": atlassian_in_ask, "research-digest": research_digest}
 
 if __name__ == "__main__":
     if "--images" in sys.argv:

@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { PoIdea } from "./bindings/PoIdea";
-import { cleanValue, evidencePack, retag, strength, strengthText, tagValue } from "./research";
+import { cleanValue, digest, evidencePack, retag, saidText, strength, strengthText, tagValue } from "./research";
 
 const NOW = Date.UTC(2026, 11, 19);
 const D = 86_400_000;
 const src = (id: string, customer: string, ageDays: number, segment = "") => ({ id, title: `Call ${id}`, customer, segment, date_ms: NOW - ageDays * D });
 const idea = (sources: ReturnType<typeof src>[], extra: Partial<PoIdea> = {}): PoIdea => ({
   title: "Excel export", why: "Admins copy by hand", quote: "we need Excel export", quote_found: true, sources, similar_key: null, similar_title: null, is_new: false, status: "", runs: 1,
-  evidence: sources.map((s) => ({ source: s, quote: `quote from ${s.id}`, quote_found: true })), ...extra,
+  evidence: sources.map((s) => ({ source: s, quote: `quote from ${s.id}`, quote_found: true, kind: "" })), ...extra,
 });
 
 describe("customer and segment tags", () => {
@@ -42,7 +42,7 @@ describe("strength of the evidence", () => {
 
 describe("evidence pack", () => {
   it("lists every quote with who said it and where, and masks personal details on request", () => {
-    const i = idea([src("a", "Acme", 4, "Enterprise")], { evidence: [{ source: src("a", "Acme", 4, "Enterprise"), quote: "mail anna@example.com", quote_found: false }] });
+    const i = idea([src("a", "Acme", 4, "Enterprise")], { evidence: [{ source: src("a", "Acme", 4, "Enterprise"), quote: "mail anna@example.com", quote_found: false, kind: "" }] });
     const plain = evidencePack(i, NOW);
     expect(plain).toContain("# Evidence: Excel export");
     expect(plain).toContain("Acme (Enterprise) · Call a · 2026-12-15");
@@ -68,5 +68,33 @@ describe("overview", () => {
     expect(o.customers).toHaveLength(2);
     expect(o.hiddenCustomers).toBe(2);
     expect(o.rows[0]!.others).toBe(2);
+  });
+});
+
+describe("pain or request", () => {
+  it("counts what people described and what they asked for, and says so in one line", () => {
+    const a = src("a", "Acme", 4, "Enterprise"), b = src("b", "Beta", 5, "SMB");
+    const i = idea([a, b], { evidence: [{ source: a, quote: "q1", quote_found: true, kind: "pain" }, { source: b, quote: "q2", quote_found: true, kind: "request" }, { source: b, quote: "q3", quote_found: true, kind: "" }] });
+    const s = strength(i, NOW);
+    expect([s.pains, s.requests]).toEqual([1, 1]);
+    expect(saidText(s)).toBe("1 pain, 1 request");
+    expect(strengthText(s, NOW)).toContain("1 pain, 1 request");
+    expect(saidText({ pains: 0, requests: 0 })).toBe("");
+    expect(evidencePack(i, NOW)).toContain("**Pain:** “q1”");
+  });
+});
+
+describe("weekly digest", () => {
+  it("summarises new, rising and strongest ideas and leaves out decided ones", () => {
+    const a = src("a", "Acme", 4), b = src("b", "Beta", 6), c = src("c", "Gamma", 40);
+    const strong = idea([a, b, c], { title: "Bulk export", is_new: true, status: "" });
+    const done = idea([a], { title: "Old thing", status: "done" });
+    const text = digest([strong, done], NOW);
+    expect(text).toContain("# Product discovery digest, 2026-12-19");
+    expect(text).toContain("1 open idea from 3 named customers");
+    expect(text).toContain("## New since the last run");
+    expect(text).toContain("- **Bulk export**");
+    expect(text).not.toContain("Old thing");
+    expect(digest([idea([a], { title: "Mail anna@example.com" })], NOW, true)).not.toContain("anna@example.com");
   });
 });
