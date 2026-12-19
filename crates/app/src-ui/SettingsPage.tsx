@@ -65,11 +65,11 @@ export function SettingsPage({ theme, setTheme }: { theme: () => string; setThem
   }, []);
   return (
     <div className="flex flex-col gap-6">
-      <header className="flex items-center gap-2 text-[15px]" aria-label="Where you are">
-        <h1 className="m-0 text-[15px] font-normal text-muted-foreground">Settings</h1><span aria-hidden="true" className="text-muted-foreground">/</span>
-        <span className="font-medium">{q.trim() ? `Search: ${q.trim()}` : SECTION_TITLES[active]}</span>
-      </header>
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-8">
+        <header className="flex items-center gap-2 text-[15px]" aria-label="Where you are">
+          <h1 className="m-0 text-[15px] font-normal text-muted-foreground">Settings</h1><span aria-hidden="true" className="text-muted-foreground">/</span>
+          <span className="font-medium">{q.trim() ? `Search: ${q.trim()}` : SECTION_TITLES[active]}</span>
+        </header>
         {shown && shown.size === 0 && <div className="text-sm text-muted-foreground">No setting matches “{q}”. Try another word, or search everything with Cmd/Ctrl+K.</div>}
         <Section active={active} shown={shown} id="appearance">
           <div className="theme-grid">
@@ -94,9 +94,9 @@ export function SettingsPage({ theme, setTheme }: { theme: () => string; setThem
           <SettingRow icon="folder" title="Stored on this computer" text="Tasks and events live in a local database. Notes are plain Markdown files in your vault. Neither is encrypted by Noteforge, so use full-disk encryption (FileVault, BitLocker, LUKS)." />
         </Section>
         <Section active={active} shown={shown} id="shortcuts">
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-2">
-            {SHORTCUTS.map(([k, t]) => <div key={k} className="flex items-center gap-3 text-sm"><Kbd>{k}</Kbd><span>{t}</span></div>)}
-          </div>
+          <Card className="flex flex-col divide-y divide-border p-0">
+            {SHORTCUTS.map(([k, t]) => <div key={k} className="flex items-center justify-between gap-4 px-4 py-2.5 text-sm"><span>{t}</span><Kbd>{k}</Kbd></div>)}
+          </Card>
         </Section>
       </div>
     </div>
