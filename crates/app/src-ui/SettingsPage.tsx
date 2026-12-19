@@ -77,8 +77,6 @@ export function SettingsPage({ theme, setTheme }: { theme: () => string; setThem
   return (
     <div className="flex flex-col gap-3">
       <PageHeader title="Settings" />
-      <SearchField aria-label="Search settings" placeholder="Search settings: theme, zoom, Jira, token, shortcuts…"
-        value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape" && q) { e.stopPropagation(); setQ(""); } }} />
       <div className="grid gap-8 md:grid-cols-[210px_minmax(0,1fr)]">
         <nav aria-label="Settings sections" className="flex flex-col gap-4 md:sticky md:top-2 md:self-start">
           {GROUPS.map(([group, ids]) => (
@@ -96,7 +94,9 @@ export function SettingsPage({ theme, setTheme }: { theme: () => string; setThem
             </div>
           ))}
         </nav>
-        <div className="flex max-w-3xl flex-col gap-10">
+        <div className="flex max-w-3xl flex-col gap-8">
+        <SearchField aria-label="Search settings" placeholder="Search settings"
+        value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape" && q) { e.stopPropagation(); setQ(""); } }} />
       {shown && shown.size === 0 && <div className="text-sm text-muted-foreground">No setting matches “{q}”. Try another word, or search everything with Cmd/Ctrl+K.</div>}
       <Section active={active} shown={shown} id="appearance">
         <div className="theme-grid">
