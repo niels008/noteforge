@@ -65,6 +65,12 @@ struct Tool {
     schema: fn() -> Value,
 }
 
+/// `(writes, destructive)` of a tool, or None when there is no such tool.
+#[cfg(test)]
+pub(crate) fn tool_flags(name: &str) -> Option<(bool, bool)> {
+    tools().iter().find(|t| t.name == name).map(|t| (t.write, t.destructive))
+}
+
 fn obj(props: Value, required: &[&str]) -> Value {
     json!({ "type": "object", "properties": props, "required": required, "additionalProperties": false })
 }

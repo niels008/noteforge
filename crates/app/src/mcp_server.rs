@@ -38,11 +38,14 @@ pub struct Config {
     pub port: u16,
     /// Hex SHA-256 of the access token. Empty until a token has been created.
     pub token_hash: String,
+    /// Mask e-mail addresses, IBANs and phone numbers in what tools return (for an assistant that runs outside this computer). Never saved.
+    #[serde(skip)]
+    pub mask: bool,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Config { enabled: false, allow_write: false, port: DEFAULT_PORT, token_hash: String::new() }
+        Config { enabled: false, allow_write: false, port: DEFAULT_PORT, token_hash: String::new(), mask: false }
     }
 }
 
@@ -212,7 +215,12 @@ fn route(req: &Request, cfg: &Config, port: u16, notes: &Mutex<Notes>, po: Optio
         audit(a);
     }
     match out.response {
-        Some(r) => (200, r.to_string(), out.changed),
+        Some(mut r) => {
+            if cfg.mask {
+                crate::claude::mask_json(&mut r);
+            }
+            (200, r.to_string(), out.changed)
+        }
         None => (202, String::new(), false),
     }
 }
@@ -243,6 +251,11 @@ pub fn start(
 ) -> Result<Running, String> {
     let port = cfg.lock().map_err(|_| "settings are unavailable")?.port;
     let listener = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, port))).map_err(|e| format!("cannot listen on 127.0.0.1:{port}: {e}"))?;
+    if port == 0 {
+        // port 0 means "any free port": remember which one it got, so the Host check below knows it
+        let got = listener.local_addr().map_err(|e| e.to_string())?.port();
+        cfg.lock().map_err(|_| "settings are unavailable")?.port = got;
+    }
     listener.set_nonblocking(true).map_err(|e| e.to_string())?;
     let stop = Arc::new(AtomicBool::new(false));
     let flag = stop.clone();
@@ -277,6 +290,30 @@ pub fn start(
     Ok(Running { stop, join: Some(join) })
 }
 
+/// Read-only access for one answer by Claude Code: a server on a free port of this computer, with a random one-time token, that can only read
+/// and masks personal details in what it returns. It ends when this value is dropped.
+pub struct ReadOnlyAccess {
+    pub url: String,
+    pub token: String,
+    running: Option<Running>,
+}
+
+impl Drop for ReadOnlyAccess {
+    fn drop(&mut self) {
+        if let Some(r) = self.running.take() {
+            r.stop();
+        }
+    }
+}
+
+pub fn start_read_only(notes: Arc<Mutex<Notes>>, po: Arc<PoState>, dir: PathBuf) -> Result<ReadOnlyAccess, String> {
+    let token = new_token()?;
+    let cfg = Arc::new(Mutex::new(Config { enabled: true, allow_write: false, port: 0, token_hash: hash_token(&token), mask: true }));
+    let running = start(cfg.clone(), notes, po, dir, Arc::new(|| {}))?;
+    let port = cfg.lock().map_err(|_| "settings are unavailable")?.port;
+    Ok(ReadOnlyAccess { url: format!("http://127.0.0.1:{port}/mcp"), token, running: Some(running) })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -289,7 +326,7 @@ mod tests {
     }
 
     fn cfg(token: &str, write: bool) -> Config {
-        Config { enabled: true, allow_write: write, port: 4000, token_hash: hash_token(token) }
+        Config { enabled: true, allow_write: write, port: 4000, token_hash: hash_token(token), mask: false }
     }
 
     fn req(method: &str, path: &str, headers: &[(&str, &str)], body: &str) -> Request {
@@ -376,6 +413,56 @@ mod tests {
     }
 
     #[test]
+    fn read_only_access_reads_and_masks_but_never_changes_anything() {
+        let (notes, dir) = setup("scoped");
+        let notes = Arc::new(notes);
+        let po = Arc::new(PoState::default());
+        let a = start_read_only(notes.clone(), po, dir.clone()).unwrap();
+        assert!(a.url.starts_with("http://127.0.0.1:") && !a.url.ends_with(":0/mcp") && a.token.starts_with("nfmcp_"));
+        let port: u16 = a.url.trim_start_matches("http://127.0.0.1:").trim_end_matches("/mcp").parse().unwrap();
+        let post = |tok: &str, body: &str| -> String {
+            use std::io::{Read, Write};
+            let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+            write!(s, "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer {tok}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();
+            let mut out = String::new();
+            let _ = s.read_to_string(&mut out);
+            out
+        };
+        let call = |name: &str, args: &str| format!(r#"{{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"{name}","arguments":{args}}}}}"#);
+        assert!(post("wrong", &call("get_overview", "{}")).contains("401"));
+        assert!(post(&a.token, &call("get_overview", "{}")).contains("200 OK"));
+        let w = post(&a.token, &call("create_note", r#"{"title":"nope","body":"x"}"#));
+        assert!(w.contains("read-only") || w.contains("not allowed") || w.contains("isError"), "a change is refused: {w}");
+        let url = a.url.clone();
+        drop(a);
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(std::net::TcpStream::connect(("127.0.0.1", url.trim_start_matches("http://127.0.0.1:").trim_end_matches("/mcp").parse::<u16>().unwrap())).is_err(), "it ends with the answer");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Manual check with the real Claude Code (uses your Claude account, sends only made-up text): `cargo test -p noteforge-app real_claude_code -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn real_claude_code_uses_the_read_only_tools() {
+        let (notes, dir) = setup("real");
+        {
+            let mut n = notes.lock().unwrap();
+            n.create_note_in("", "Zebra project", "The Zebra launch is on 3 March 2027. Contact: anna@example.com", &[]).unwrap();
+        }
+        let a = start_read_only(Arc::new(notes), Arc::new(PoState::default()), dir.clone()).unwrap();
+        let g = crate::claude::Grant { url: a.url.clone(), token: a.token.clone() };
+        let path = crate::claude::find_claude().expect("claude");
+        let sys = format!("You answer questions about the user's notes.{}", crate::claude::LOOKUP_RULES);
+        let out = crate::claude::complete(&crate::claude::Active { key: String::new(), model: "claude-haiku-5-5".into(), cli: Some(path), lookup: true }, &sys, "When is the Zebra launch, and who is the contact?", 500, Some(&g)).unwrap();
+        println!("ANSWER: {out}");
+        let log = fs::read_to_string(audit_path(&dir)).unwrap_or_default();
+        println!("AUDIT: {log}");
+        assert!(out.contains("3 March") || out.contains("March 3"), "{out}");
+        assert!(!out.contains("anna@example.com"), "personal details stay masked");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn tokens_are_random_prefixed_and_only_their_hash_is_stored() {
         let (a, b) = (new_token().unwrap(), new_token().unwrap());
         assert_ne!(a, b);
@@ -384,7 +471,7 @@ mod tests {
         assert_eq!(h.len(), 64);
         assert!(!h.contains(&a));
         let (_, dir) = setup("cfg");
-        let c = Config { enabled: true, allow_write: false, port: 5000, token_hash: h.clone() };
+        let c = Config { enabled: true, allow_write: false, port: 5000, token_hash: h.clone(), mask: false };
         c.save(&dir).unwrap();
         let on_disk = fs::read_to_string(dir.join("mcp.json")).unwrap();
         assert!(on_disk.contains(&h) && !on_disk.contains(&a), "the token itself is never written");

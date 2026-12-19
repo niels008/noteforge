@@ -428,7 +428,12 @@ pub fn ask_start(app: tauri::AppHandle, a: AskShared, question: String, history:
                 let masked: Vec<AskSource> = sources.iter().map(|s| AskSource { text: crate::claude::mask_personal(&s.text), title: crate::claude::mask_personal(&s.title), ..s.clone() }).collect();
                 let turns: Vec<AskTurn> = history.iter().map(|t| AskTurn { role: t.role.clone(), text: crate::claude::mask_personal(&t.text) }).collect();
                 let user = build_prompt(&masked, &turns, &crate::claude::mask_personal(&question));
-                let answer = crate::claude::complete(&c, &if focus.is_some() { format!("{SYSTEM}{WRITE_RULES}") } else { SYSTEM.to_string() }, &user, 2000)?;
+                // Claude Code may also look things up in Noteforge itself, read-only: a private server that lives only for this answer.
+                let access = if c.cli.is_some() && c.lookup { crate::scoped_access(&app2).ok() } else { None };
+                let grant = access.as_ref().map(|a| crate::claude::Grant { url: a.url.clone(), token: a.token.clone() });
+                let system = format!("{SYSTEM}{}{}", if focus.is_some() { WRITE_RULES } else { "" }, if grant.is_some() { crate::claude::LOOKUP_RULES } else { "" });
+                let answer = crate::claude::complete(&c, &system, &user, 2000, grant.as_ref())?;
+                drop(access);
                 a2.job.lock().unwrap().answer = summary::strip_think(&answer);
                 return Ok(());
             }

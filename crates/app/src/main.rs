@@ -255,6 +255,13 @@ fn add_image(state: Shared, name: String, data: String) -> Result<String, String
     lock(&state)?.add_image(&name, &data)
 }
 
+/// Read-only access to the notes for one answer by Claude Code (see `mcp_server::start_read_only`). Works whether or not the MCP setting is on,
+/// and never uses the access token you made.
+pub(crate) fn scoped_access(app: &tauri::AppHandle) -> Result<mcp_server::ReadOnlyAccess, String> {
+    let m = app.state::<Mcp>();
+    mcp_server::start_read_only(m.notes.clone(), m.po.clone(), m.dir.clone())
+}
+
 // ---- MCP server (lets an AI assistant such as Claude use the app) ----------------------------------------
 
 struct Mcp {
@@ -630,7 +637,7 @@ fn main() {
             list_tasks, create_task, update_task, delete_task, list_events, create_event, update_event, delete_event,
             create_book, rename_book, delete_book, create_tag, rename_tag, set_tag_color, delete_tag,
             vault_info, add_sample_notes, remove_sample_notes, set_vault, refresh_vault, resolve_link, links_in, tasks_for_note, note_names, graph, attachment_url, add_image,
-            lock_status, unlock, lock_app, perms::permissions_status, perms::permission_request_microphone, perms::permission_request_system_audio, perms::permission_open_settings, perms::onboarding_done, sync_status, sync_set_enabled, sync_set_name, sync_begin_pairing, sync_cancel_pairing, sync_pair_with, sync_pair_code, sync_remove_device, meetapp::meet_status, meetapp::meet_set_settings, meetapp::meet_download_model, meetapp::meet_cancel_download, meetapp::meet_dismiss_error, meetapp::meet_remove_model, meetapp::meet_start, meetapp::meet_stop, meetapp::meet_discard, meetapp::meet_regenerate, gcal::gcal_status, gcal::gcal_save_client, gcal::gcal_connect, gcal::gcal_save_ical, gcal::gcal_mac_enable, gcal::gcal_mac_select, gcal::gcal_mac_open_settings, gcal::gcal_disconnect, gcal::gcal_refresh, gcal::gcal_set_prompts, gcal::meet_prompt, gcal::meet_prompt_dismiss, gcal::open_external, snapshot::meet_snapshot, widget::widget_resize, widget::widget_hide, widget::widget_open, jira::jira_status, jira::jira_connect, jira::jira_disconnect, jira::jira_refresh, jira::jira_set_search, jira::jira_set_create_project, jira::jira_create_story, jira::jira_open, jira::jira_issue, ask::ask_start, ask::ask_status, ask::note_tasks, ask::note_tasks_ai, brief::brief_status, brief::brief_set_settings, brief::brief_test, brief::brief_set_recap, brief::recap_now, po::po_start, po::po_status, po::po_cancel, po::po_set_status, claude::claude_status, claude::claude_save_key, claude::claude_remove_key, claude::claude_set, claude::claude_test,
+            lock_status, unlock, lock_app, perms::permissions_status, perms::permission_request_microphone, perms::permission_request_system_audio, perms::permission_open_settings, perms::onboarding_done, sync_status, sync_set_enabled, sync_set_name, sync_begin_pairing, sync_cancel_pairing, sync_pair_with, sync_pair_code, sync_remove_device, meetapp::meet_status, meetapp::meet_set_settings, meetapp::meet_download_model, meetapp::meet_cancel_download, meetapp::meet_dismiss_error, meetapp::meet_remove_model, meetapp::meet_start, meetapp::meet_stop, meetapp::meet_discard, meetapp::meet_regenerate, gcal::gcal_status, gcal::gcal_save_client, gcal::gcal_connect, gcal::gcal_save_ical, gcal::gcal_mac_enable, gcal::gcal_mac_select, gcal::gcal_mac_open_settings, gcal::gcal_disconnect, gcal::gcal_refresh, gcal::gcal_set_prompts, gcal::meet_prompt, gcal::meet_prompt_dismiss, gcal::open_external, snapshot::meet_snapshot, widget::widget_resize, widget::widget_hide, widget::widget_open, jira::jira_status, jira::jira_connect, jira::jira_disconnect, jira::jira_refresh, jira::jira_set_search, jira::jira_set_create_project, jira::jira_create_story, jira::jira_open, jira::jira_issue, ask::ask_start, ask::ask_status, ask::note_tasks, ask::note_tasks_ai, brief::brief_status, brief::brief_set_settings, brief::brief_test, brief::brief_set_recap, brief::recap_now, po::po_start, po::po_status, po::po_cancel, po::po_set_status, claude::claude_status, claude::claude_save_key, claude::claude_remove_key, claude::claude_set, claude::claude_test, claude::claude_set_lookup,
             po::po_set_status, mcp_status, mcp_set, mcp_new_token, secrets_list, secret_get, secret_save, secret_delete
         ])
         .run(tauri::generate_context!())

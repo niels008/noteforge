@@ -4,6 +4,11 @@ Short GIFs of what was added, newest first. They are recorded from the app's **p
 
 When a feature is added, add a scenario to `scripts/whats-new/record.py`, record it, and put it at the top of this list with its date.
 
+## 2026-12-19
+
+### Readable answers, and Claude can look things up
+Answers now read like text: paragraphs, bullet and numbered lists, **bold** key terms, `code`, and citation chips. With Claude Code as the engine, Claude can also use Noteforge's own read-only tools (search and read notes, tasks, events) while answering, through a private one-answer connection that cannot change anything and masks e-mail addresses, IBANs and phone numbers. Turn it off in Settings > Ask with Claude.
+
 ## 2026-12-18
 
 ### Search everything, and search the settings

@@ -12,4 +12,8 @@ engine: string,
 /**
  * Where Claude Code was found on this computer, if it was.
  */
-cli_path: string | null, };
+cli_path: string | null, 
+/**
+ * Claude Code may look things up in your notes while answering (read-only, personal details masked).
+ */
+lookup: boolean, };

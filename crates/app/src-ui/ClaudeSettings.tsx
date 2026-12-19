@@ -71,12 +71,17 @@ export function ClaudeCard() {
               {st.models.map((m) => <option key={m} value={m}>{NAMES[m] ?? m}</option>)}
             </Select>
           </SettingRow>
+          {cli && (
+            <SettingRow icon="search" title="Let Claude look things up in Noteforge" text={st.lookup ? "On: while answering, Claude can search and read your notes, tasks and events itself (read-only, through a private address that lives only for that answer). E-mail addresses, IBANs and phone numbers are masked." : "Off: Claude only sees the passages Noteforge picks for the question."}>
+              <Switch aria-label="Let Claude look things up in Noteforge" checked={st.lookup} disabled={busy} onCheckedChange={(on) => void run(() => call("claude_set_lookup", { enabled: on }))} />
+            </SettingRow>
+          )}
           {!cli && <div><Button disabled={busy} onClick={() => void run(() => call("claude_remove_key"))}>Remove key</Button></div>}
         </>
       )}
       <Alert>
         While it is on, each question leaves this computer: the question, the last few messages of the chat, what you have open and the passages found in your notes
-        (not your whole vault). E-mail addresses, IBANs, phone numbers and 9-digit numbers are replaced by placeholders first, but names are not.
+        {cli && st.lookup ? ", plus anything Claude looks up itself in your notes, tasks and events while answering (it can read, never change)" : " (not your whole vault)"}. E-mail addresses, IBANs, phone numbers and 9-digit numbers are replaced by placeholders first, but names are not.
         {cli ? " Usage counts against your Claude account and follows its terms and data settings (for example your company's, if you sign in with a work account)." : ""}
         {" "}Do not turn it on for notes about customers or employees unless your agreement with Anthropic and your data policy allow it. Traffic is encrypted, the chat is not saved, and the screen says when Claude answered.
       </Alert>

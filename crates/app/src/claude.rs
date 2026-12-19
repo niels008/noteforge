@@ -36,6 +36,13 @@ struct Prefs {
     /// "cli" (the signed-in Claude Code on this computer) or "api" (your own key).
     #[serde(default = "default_engine")]
     engine: String,
+    /// Claude Code may look things up in Noteforge itself while answering (read-only, see `Grant`).
+    #[serde(default = "yes")]
+    lookup: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 fn default_engine() -> String {
@@ -44,7 +51,7 @@ fn default_engine() -> String {
 
 impl Default for Prefs {
     fn default() -> Self {
-        Prefs { enabled: false, model: MODELS[0].into(), engine: "cli".into() }
+        Prefs { enabled: false, model: MODELS[0].into(), engine: "cli".into(), lookup: true }
     }
 }
 
@@ -60,6 +67,8 @@ pub struct ClaudeStatus {
     pub engine: String,
     /// Where Claude Code was found on this computer, if it was.
     pub cli_path: Option<String>,
+    /// Claude Code may look things up in your notes while answering (read-only, personal details masked).
+    pub lookup: bool,
 }
 
 pub struct ClaudeState {
@@ -84,6 +93,8 @@ pub struct Active {
     pub model: String,
     /// Set when Claude Code answers (the program to start).
     pub cli: Option<PathBuf>,
+    /// Claude Code is given read-only access to Noteforge for the answer.
+    pub lookup: bool,
 }
 
 impl ClaudeState {
@@ -115,7 +126,7 @@ impl ClaudeState {
         let ready = if i.prefs.engine == "cli" { cli.is_some() } else { key_set };
         ClaudeStatus {
             enabled: i.prefs.enabled && ready, key_set, model: i.prefs.model.clone(), models: MODELS.iter().map(|m| m.to_string()).collect(),
-            engine: i.prefs.engine.clone(), cli_path: cli.map(|p| p.to_string_lossy().to_string()),
+            engine: i.prefs.engine.clone(), cli_path: cli.map(|p| p.to_string_lossy().to_string()), lookup: i.prefs.lookup,
         }
     }
 
@@ -126,10 +137,10 @@ impl ClaudeState {
             return None;
         }
         if i.prefs.engine == "cli" {
-            return Some(Active { key: String::new(), model: i.prefs.model.clone(), cli: Some(find_claude()?) });
+            return Some(Active { key: String::new(), model: i.prefs.model.clone(), cli: Some(find_claude()?), lookup: i.prefs.lookup });
         }
         self.load(&mut i);
-        Some(Active { key: i.key.clone()?, model: i.prefs.model.clone(), cli: None })
+        Some(Active { key: i.key.clone()?, model: i.prefs.model.clone(), cli: None, lookup: false })
     }
 
     fn save_prefs(&self, p: &Prefs) -> Result<(), String> {
@@ -154,7 +165,15 @@ impl ClaudeState {
         if enabled && engine == "cli" && find_claude().is_none() {
             return Err("Claude Code was not found on this computer: install it and sign in once by running `claude` in a terminal".into());
         }
-        let p = Prefs { enabled, model: model.into(), engine: engine.into() };
+        let p = Prefs { enabled, model: model.into(), engine: engine.into(), lookup: i.prefs.lookup };
+        self.save_prefs(&p)?;
+        i.prefs = p;
+        Ok(())
+    }
+
+    pub fn set_lookup(&self, on: bool) -> Result<(), String> {
+        let mut i = self.inner.lock().unwrap();
+        let p = Prefs { lookup: on, ..i.prefs.clone() };
         self.save_prefs(&p)?;
         i.prefs = p;
         Ok(())
@@ -164,7 +183,7 @@ impl ClaudeState {
     pub fn test_cli(&self) -> Result<(), String> {
         let path = find_claude().ok_or("Claude Code was not found on this computer")?;
         let model = self.inner.lock().unwrap().prefs.model.clone();
-        complete(&Active { key: String::new(), model, cli: Some(path) }, "Reply with the single word: ok", "ping", 8).map(|_| ())
+        complete(&Active { key: String::new(), model, cli: Some(path), lookup: false }, "Reply with the single word: ok", "ping", 8, None).map(|_| ())
     }
 
     /// Checks the key with a tiny request, then keeps it in the secure store. A wrong key is never saved.
@@ -174,7 +193,7 @@ impl ClaudeState {
             return Err("that does not look like an Anthropic API key (it starts with sk-ant-)".into());
         }
         let model = self.inner.lock().unwrap().prefs.model.clone();
-        complete(&Active { key: key.into(), model, cli: None }, "Reply with the single word: ok", "ping", 8)?;
+        complete(&Active { key: key.into(), model, cli: None, lookup: false }, "Reply with the single word: ok", "ping", 8, None)?;
         self.store.set(key)?;
         let mut i = self.inner.lock().unwrap();
         i.key = Some(key.to_string());
@@ -221,9 +240,21 @@ pub fn http_error(status: u16, body: &str) -> String {
 }
 
 /// Sends one question to Claude and returns the text of the answer. Blocking: call it off the UI thread.
-pub fn complete(a: &Active, system: &str, user: &str, max_tokens: u32) -> Result<String, String> {
+/// Read-only access to Noteforge for one answer: a private address on this computer and a one-time token (see `mcp_server::start_read_only`).
+pub struct Grant {
+    pub url: String,
+    pub token: String,
+}
+
+/// The only Noteforge tools Claude Code may call: the ones that read. (The server also refuses every change for this access.)
+pub const READ_TOOLS: [&str; 10] = ["get_overview", "search_notes", "read_note", "list_tags_and_folders", "list_tasks", "list_events", "note_action_items", "tasks_for_note", "get_briefing", "list_product_ideas"];
+
+/// Tells Claude Code that the tools exist and how to treat what they return.
+pub const LOOKUP_RULES: &str = " You also have read-only tools (mcp__noteforge__*) to look things up in the user's notes, tasks and events: use them when the excerpts do not answer the question, for example search_notes and then read_note. The excerpts keep their numbers [1], [2]; for a note you found yourself, name its title in plain words instead of inventing a number. Never try to change anything.";
+
+pub fn complete(a: &Active, system: &str, user: &str, max_tokens: u32, grant: Option<&Grant>) -> Result<String, String> {
     if let Some(cli) = &a.cli {
-        return complete_cli(cli, &a.model, system, user, Duration::from_secs(180));
+        return complete_cli(cli, &a.model, system, user, Duration::from_secs(if grant.is_some() { 240 } else { 180 }), grant);
     }
     let body = serde_json::json!({
         "model": a.model, "max_tokens": max_tokens, "system": system,
@@ -290,13 +321,27 @@ fn parse_cli_output(stdout: &str) -> Result<String, String> {
 
 /// Runs Claude Code once: in an empty temporary folder, with no tools, MCP servers, skills, settings or saved session, so it can only
 /// answer the text it is given. The text goes in on standard input (not on the command line, where other programs could read it).
-fn complete_cli(path: &Path, model: &str, system: &str, user: &str, limit: Duration) -> Result<String, String> {
+fn complete_cli(path: &Path, model: &str, system: &str, user: &str, limit: Duration, grant: Option<&Grant>) -> Result<String, String> {
     let dir = std::env::temp_dir().join(format!("noteforge-claude-{}-{}", std::process::id(), Instant::now().elapsed().as_nanos() ^ rand_tag()));
     std::fs::create_dir_all(&dir).map_err(|_| "could not prepare a temporary folder".to_string())?;
     let result = (|| {
-        let mut child = Command::new(path)
-            .current_dir(&dir)
-            .args(["-p", "--output-format", "json", "--tools", "", "--no-session-persistence", "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands", "--model", model, "--system-prompt", system])
+        let mut cmd = Command::new(path);
+        cmd.current_dir(&dir)
+            .args(["-p", "--output-format", "json", "--tools", "", "--no-session-persistence", "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands", "--model", model, "--system-prompt", system]);
+        if let Some(g) = grant {
+            // The address and token go in a private file in the temporary folder (not on the command line), and only the read tools are allowed.
+            let file = dir.join("noteforge-mcp.json");
+            let cfg = serde_json::json!({ "mcpServers": { "noteforge": { "type": "http", "url": g.url, "headers": { "Authorization": format!("Bearer {}", g.token) } } } });
+            std::fs::write(&file, cfg.to_string()).map_err(|_| "could not prepare a temporary file".to_string())?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600));
+            }
+            let allowed = READ_TOOLS.iter().map(|t| format!("mcp__noteforge__{t}")).collect::<Vec<_>>().join(",");
+            cmd.arg("--mcp-config").arg(&file).args(["--allowedTools", &allowed]);
+        }
+        let mut child = cmd
             .env_remove("CLAUDECODE")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -331,6 +376,20 @@ fn complete_cli(path: &Path, model: &str, system: &str, user: &str, limit: Durat
 
 fn rand_tag() -> u128 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)
+}
+
+/// Masks every text inside a JSON value (what a tool returns), keeping its shape.
+pub fn mask_json(v: &mut serde_json::Value) {
+    match v {
+        // tool results carry JSON as text: mask the texts inside it, not the JSON punctuation around them
+        serde_json::Value::String(s) => match serde_json::from_str::<serde_json::Value>(s) {
+            Ok(mut inner) if inner.is_object() || inner.is_array() => { mask_json(&mut inner); *s = inner.to_string(); }
+            _ => *s = mask_personal(s),
+        },
+        serde_json::Value::Array(a) => a.iter_mut().for_each(mask_json),
+        serde_json::Value::Object(o) => o.values_mut().for_each(mask_json),
+        _ => {}
+    }
 }
 
 // ---- taking personal details out before anything is sent ------------------------------------------------------
@@ -461,6 +520,13 @@ pub async fn claude_save_key(c: ClaudeShared<'_>, key: String) -> Result<ClaudeS
     Ok(cc.status())
 }
 
+/// Lets Claude Code look things up in Noteforge itself while answering (read-only), or not.
+#[tauri::command]
+pub fn claude_set_lookup(c: ClaudeShared, enabled: bool) -> Result<ClaudeStatus, String> {
+    c.set_lookup(enabled)?;
+    Ok(c.status())
+}
+
 #[tauri::command]
 pub fn claude_remove_key(c: ClaudeShared) -> Result<ClaudeStatus, String> {
     c.remove_key()?;
@@ -565,7 +631,7 @@ mod tests {
         // writes what it was given (arguments, folder, input) next to itself and answers with the input's length
         let p = fake_claude(&dir, &format!("echo \"$@\" > {d}/args; pwd > {d}/cwd; cat > {d}/stdin; printf '{{\"result\":\"got %s\",\"is_error\":false}}' \"$(wc -c < {d}/stdin | tr -d ' ')\"", d = dir.display()));
         assert_eq!(find_in(&[dir.clone()]), Some(p.clone()));
-        let out = complete_cli(&p, "claude-haiku-5-5", "SYS PROMPT", "private question text", Duration::from_secs(20)).unwrap();
+        let out = complete_cli(&p, "claude-haiku-5-5", "SYS PROMPT", "private question text", Duration::from_secs(20), None).unwrap();
         assert_eq!(out, "got 21");
         let args = std::fs::read_to_string(dir.join("args")).unwrap();
         for must in ["-p", "--output-format json", "--no-session-persistence", "--strict-mcp-config", "--disable-slash-commands", "--setting-sources", "--model claude-haiku-5-5", "--tools"] {
@@ -580,15 +646,58 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
+    fn read_only_access_is_given_through_a_private_file_and_only_read_tools_are_allowed() {
+        let dir = std::env::temp_dir().join(format!("nf-fakeclaude-mcp-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // copies the MCP config file it is pointed at, and what it may call, before the folder is removed
+        let p = fake_claude(&dir, &format!("echo \"$@\" > {d}/args; f=$(echo \"$@\" | sed 's/.*--mcp-config \\([^ ]*\\).*/\\1/'); cp \"$f\" {d}/mcp.json; cat > /dev/null; printf '{{\"result\":\"ok\",\"is_error\":false}}'", d = dir.display()));
+        let g = Grant { url: "http://127.0.0.1:4999/mcp".into(), token: "nfmcp_onetime".into() };
+        assert_eq!(complete_cli(&p, "claude-haiku-5-5", "s", "q", Duration::from_secs(20), Some(&g)).unwrap(), "ok");
+        let args = std::fs::read_to_string(dir.join("args")).unwrap();
+        assert!(!args.contains("nfmcp_onetime"), "the token is not on the command line: {args}");
+        assert!(args.contains("--strict-mcp-config") && args.contains("--tools"), "{args}");
+        let allowed = args.split("--allowedTools ").nth(1).unwrap().split_whitespace().next().unwrap().to_string();
+        for t in allowed.split(',') {
+            assert!(t.starts_with("mcp__noteforge__"), "{t}");
+            let name = t.trim_start_matches("mcp__noteforge__");
+            assert!(READ_TOOLS.contains(&name), "{name}");
+        }
+        assert!(READ_TOOLS.iter().all(|t| !t.starts_with("create_") && !t.starts_with("update_") && !t.starts_with("delete_") && !t.starts_with("trash_")));
+        let cfg = std::fs::read_to_string(dir.join("mcp.json")).unwrap();
+        assert!(cfg.contains("Bearer nfmcp_onetime") && cfg.contains("127.0.0.1:4999"));
+    }
+
+    #[test]
+    fn what_tools_return_is_masked_text_by_text() {
+        let mut v = serde_json::json!({ "content": [{ "text": "mail anna@example.com about NL91ABNA0417164300" }], "n": 3 });
+        mask_json(&mut v);
+        let mut nested = serde_json::json!({ "content": [{ "type": "text", "text": "{\"notes\":[{\"preview\":\"call anna@example.com\"}]}" }] });
+        mask_json(&mut nested);
+        assert!(!nested.to_string().contains("anna@example.com") && nested.to_string().contains("[email]"), "{nested}");
+        let s = v.to_string();
+        assert!(!s.contains("anna@example.com") && !s.contains("NL91ABNA") && s.contains("[email]") && s.contains("[iban]") && s.contains("\"n\":3"), "{s}");
+    }
+
+    #[test]
+    fn every_read_tool_exists_and_none_of_them_writes() {
+        for name in READ_TOOLS {
+            let t = crate::mcp::tool_flags(name).unwrap_or_else(|| panic!("no such tool {name}"));
+            assert!(!t.0 && !t.1, "{name} must not write or delete");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn a_failing_or_stuck_claude_code_gives_a_clear_error() {
         let dir = std::env::temp_dir().join(format!("nf-fakeclaude2-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let bad = fake_claude(&dir, "cat >/dev/null; echo 'Not logged in' >&2; exit 1");
-        assert!(complete_cli(&bad, "claude-sonnet-5-5", "s", "q", Duration::from_secs(20)).unwrap_err().contains("not signed in"));
+        assert!(complete_cli(&bad, "claude-sonnet-5-5", "s", "q", Duration::from_secs(20), None).unwrap_err().contains("not signed in"));
         let slow = fake_claude(&dir, "sleep 30");
-        assert!(complete_cli(&slow, "claude-sonnet-5-5", "s", "q", Duration::from_millis(300)).unwrap_err().contains("too long"));
-        assert!(complete_cli(&dir.join("missing"), "m", "s", "q", Duration::from_secs(1)).is_err());
+        assert!(complete_cli(&slow, "claude-sonnet-5-5", "s", "q", Duration::from_millis(300), None).unwrap_err().contains("too long"));
+        assert!(complete_cli(&dir.join("missing"), "m", "s", "q", Duration::from_secs(1), None).is_err());
     }
 
     #[test]
