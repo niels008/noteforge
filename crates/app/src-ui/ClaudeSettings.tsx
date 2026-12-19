@@ -10,6 +10,8 @@ import { Input } from "./components/ui/input";
 import { Select } from "./components/ui/select";
 import { Switch } from "./components/ui/switch";
 import { Alert } from "./components/ui/alert";
+import { Checkbox } from "./components/ui/checkbox";
+import { S } from "./store";
 import { SettingRow } from "./components/ui/card";
 
 const NAMES: Record<string, string> = { "claude-sonnet-5-5": "Claude Sonnet 5.5 (balanced)", "claude-opus-5-5": "Claude Opus 5.5 (most capable)", "claude-haiku-5-5": "Claude Haiku 5.5 (fastest)" };
@@ -85,6 +87,27 @@ export function ClaudeCard() {
         {cli ? " Usage counts against your Claude account and follows its terms and data settings (for example your company's, if you sign in with a work account)." : ""}
         {" "}Do not turn it on for notes about customers or employees unless your agreement with Anthropic and your data policy allow it. Traffic is encrypted, the chat is not saved, and the screen says when Claude answered.
       </Alert>
+      <PrivateFolders st={st} busy={busy} run={run} />
     </div>
+  );
+}
+
+/** Notebooks whose notes and tasks are never sent to Claude, however Ask is set up. The local model may still read them. */
+function PrivateFolders({ st, busy, run }: { st: ClaudeStatus; busy: boolean; run: (f: () => Promise<ClaudeStatus>, ok?: string) => Promise<void> }) {
+  const books = S.side.books;
+  if (books.length === 0) return null;
+  const depth = (id: string | null, n = 0): number => { const b = books.find((x) => x.id === id); return b?.parent ? depth(b.parent, n + 1) : n; };
+  const order = (parent: string | null): typeof books => books.filter((b) => (books.some((p) => p.id === b.parent) ? b.parent : null) === parent).flatMap((b) => [b, ...order(b.id)]);
+  const set = (id: string, on: boolean) => void run(() => call("claude_set_private_books", { books: on ? [...st.private_books, id] : st.private_books.filter((x) => x !== id) }));
+  return (
+    <fieldset className="m-0 flex flex-col gap-2 rounded-lg border border-border p-4 text-sm">
+      <legend className="px-1 font-medium">Keep folders away from Claude</legend>
+      <p className="m-0 text-muted-foreground">Notes and tasks in the folders you tick (and the folders inside them) are never sent to Claude. Ask can still use them with the model on this computer.{st.private_books.length > 0 && " While any folder is ticked, Claude cannot look things up in Noteforge by itself."}</p>
+      {order(null).map((b) => (
+        <label key={b.id} className="flex items-center gap-2" style={{ paddingLeft: depth(b.id) * 18 }}>
+          <Checkbox aria-label={`Keep ${b.name} away from Claude`} checked={st.private_books.includes(b.id)} disabled={busy} onCheckedChange={(on) => set(b.id, on)} />{b.name}
+        </label>
+      ))}
+    </fieldset>
   );
 }

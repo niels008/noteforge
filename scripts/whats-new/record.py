@@ -276,6 +276,18 @@ def research_overview():
     js('localStorage.removeItem("nf.po.view"); 1')
 
 
+def privacy_controls():
+    start("/?mock#/settings"); wait(.6)
+    click_text("Ask with Claude (optional)", "nav button"); wait(.8)
+    js('document.querySelector("fieldset")?.scrollIntoView({block:"center"}); 1'); wait(.4); shot(1500)
+    click('button[aria-label="Keep Projects away from Claude"]'); wait(.6); shot(2600)
+    js('location.hash="#/meetings"; 1'); wait(1.2)
+    click_text("Models and recording settings", "summary"); wait(.6)
+    click('button[aria-label="Keep the audio"]'); wait(.5)
+    js('document.querySelector("button[aria-label=\\"Keep the audio\\"]")?.scrollIntoView({block:"center"}); 1'); wait(.4); shot(1500)
+    click('button[aria-label="Delete saved audio after"]'); wait(.5); click_text("30 days", "[role=option]"); wait(.6); shot(2600)
+
+
 # ---- screenshots for the README (docs/images) ---------------------------------------------------------
 
 def png(name: str, width: int = 1280) -> None:
@@ -315,7 +327,7 @@ def img_briefing():
 
 IMAGES = {"notes": img_notes, "board": img_board, "calendar": img_calendar, "meeting": img_meeting, "product": img_product, "briefing": img_briefing}
 
-SCENARIOS = {"sidebar-groups": sidebar_groups, "board-done": board_done, "calendar-views": calendar_views, "trash-lid": trash_lid, "trash-restore": trash_restore, "event-done": event_done, "meeting-widget": widget, "ask-bar": ask_bar, "transcript-view": transcript, "action-items": action_items, "product-ideas": product_ideas, "product-jira-story": product_jira, "weekly-recap": weekly_recap, "claude-ask": claude_ask, "islands": islands, "ask-agent": ask_agent, "assistant": assistant, "search-everything": search_everything, "claude-steps": claude_steps, "research-proof": research_proof, "research-overview": research_overview}
+SCENARIOS = {"sidebar-groups": sidebar_groups, "board-done": board_done, "calendar-views": calendar_views, "trash-lid": trash_lid, "trash-restore": trash_restore, "event-done": event_done, "meeting-widget": widget, "ask-bar": ask_bar, "transcript-view": transcript, "action-items": action_items, "product-ideas": product_ideas, "product-jira-story": product_jira, "weekly-recap": weekly_recap, "claude-ask": claude_ask, "islands": islands, "ask-agent": ask_agent, "assistant": assistant, "search-everything": search_everything, "claude-steps": claude_steps, "research-proof": research_proof, "research-overview": research_overview, "privacy-controls": privacy_controls}
 
 if __name__ == "__main__":
     if "--images" in sys.argv:

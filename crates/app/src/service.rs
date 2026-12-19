@@ -1,6 +1,6 @@
 //! The app's note operations, independent of Tauri so they can be tested directly.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use crate::index::{self, Index};
@@ -462,6 +462,20 @@ impl Notes {
                 modified: e.modified,
             })
             .collect()
+    }
+
+    /// Ids of the live notes and of the tasks that are in any of these notebooks or in a notebook below them.
+    pub fn ids_in_books(&self, books: &[String]) -> (HashSet<String>, HashSet<String>) {
+        if books.is_empty() {
+            return (HashSet::new(), HashSet::new());
+        }
+        let mut within: HashSet<String> = HashSet::new();
+        for b in books {
+            within.extend(self.book_subtree(b));
+        }
+        let notes = self.notes_all().into_iter().filter(|n| !n.trashed && n.book.as_ref().is_some_and(|b| within.contains(b))).map(|n| n.id).collect();
+        let tasks = self.list_tasks().into_iter().filter(|t| t.book.as_ref().is_some_and(|b| within.contains(b))).map(|t| t.id).collect();
+        (notes, tasks)
     }
 
     /// Ids of `book` and every notebook below it.
@@ -1957,6 +1971,29 @@ mod tests {
         assert_eq!(second.id, "Kick-off- plan-.md");
         assert_eq!(n.create_note_in("../escape", "x", "", &[]).unwrap().id, "Untitled/escape/x.md", ".. is neutralised, not followed");
         assert!(!n.index.root().parent().unwrap().join("escape").exists(), "never leaves the vault");
+    }
+
+    #[test]
+    fn notes_and_tasks_in_a_kept_away_notebook_are_found_including_sub_notebooks() {
+        let mut n = open_test(temp_db("private-books"));
+        n.create_note_in("Customers", "Call", "x", &[]).unwrap();
+        n.create_note_in("Customers/Harbor", "Notes", "x", &[]).unwrap();
+        n.create_note_in("Projects", "Plan", "x", &[]).unwrap();
+        let books = n.sidebar().books;
+        let book = |name: &str| books.iter().find(|b| b.name == name).unwrap().id.clone();
+        let customers = book("Customers");
+        let mut t = task("Call back");
+        t.book = Some(book("Harbor"));
+        let hidden_task = n.create_task(t).unwrap();
+        let mut other = task("Elsewhere");
+        other.book = Some(book("Projects"));
+        n.create_task(other).unwrap();
+        let (notes, tasks) = n.ids_in_books(&[customers]);
+        assert_eq!(notes.len(), 2, "the notebook and the one below it: {notes:?}");
+        assert!(notes.iter().all(|id| id.starts_with("Customers/")));
+        assert_eq!(tasks.len(), 1);
+        assert!(tasks.contains(&hidden_task));
+        assert!(n.ids_in_books(&[]).0.is_empty(), "nothing is hidden when nothing is chosen");
     }
 
     #[test]

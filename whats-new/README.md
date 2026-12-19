@@ -6,6 +6,11 @@ When a feature is added, add a scenario to `scripts/whats-new/record.py`, record
 
 ## 2026-12-19
 
+### Privacy controls for customer calls
+Two new controls. **Keep folders away from Claude** (Settings > Ask with Claude): tick a folder and its notes and tasks (and the folders inside it) are never sent to Claude; the local model can still use them, and Claude's own lookup in Noteforge is switched off while any folder is ticked. **Delete saved audio after** (Meetings > Models and recording settings, when you keep the audio): after 7 or 30 days, 90 days or a year the audio file is removed and the note with the transcript stays. Both are off until you choose.
+
+![Privacy controls](privacy-controls.gif)
+
 ### Who asked for what
 Product has an **Overview** next to Cards: one row per idea, one column per customer, with a dot where that customer raised it, plus how strong the proof is and whether it is rising. You see where the proof is strong at a glance, and selecting an idea takes you to its quotes. Calls without a customer, or from customers that do not fit as a column, are counted under Others.
 

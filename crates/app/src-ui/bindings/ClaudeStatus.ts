@@ -16,4 +16,8 @@ cli_path: string | null,
 /**
  * Claude Code may look things up in your notes while answering (read-only, personal details masked).
  */
-lookup: boolean, };
+lookup: boolean, 
+/**
+ * Notebooks kept away from Claude: their notes and tasks are not sent, and Claude may not look things up while any are set.
+ */
+private_books: Array<string>, };

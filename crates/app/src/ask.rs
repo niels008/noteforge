@@ -437,7 +437,18 @@ pub fn ask_start(app: tauri::AppHandle, a: AskShared, question: String, history:
                 }
             }
             let all_notes = note.is_none();
-            let tasks = if all_notes { app2.state::<Arc<Mutex<Notes>>>().lock().map(|g| g.list_tasks()).unwrap_or_default() } else { vec![] };
+            let mut tasks = if all_notes { app2.state::<Arc<Mutex<Notes>>>().lock().map(|g| g.list_tasks()).unwrap_or_default() } else { vec![] };
+            // Notebooks kept away from Claude: their notes and tasks never go into what is sent. Only Claude is limited; the local model may read them.
+            let keep_private = !app2.state::<Arc<crate::claude::ClaudeState>>().private_books().is_empty() && claude.is_some();
+            if keep_private {
+                let books = app2.state::<Arc<crate::claude::ClaudeState>>().private_books();
+                let (hidden_notes, hidden_tasks) = app2.state::<Arc<Mutex<Notes>>>().lock().map(|g| g.ids_in_books(&books)).unwrap_or_default();
+                if note.as_ref().is_some_and(|id| hidden_notes.contains(id)) {
+                    return Err("This note is in a notebook you keep away from Claude. Turn Claude off for this question, or change that in Settings > Ask with Claude.".into());
+                }
+                docs.retain(|d| !hidden_notes.contains(&d.id));
+                tasks.retain(|t| !hidden_tasks.contains(&t.id));
+            }
             if let Some(c) = claude {
                 // Claude: the same passages, with personal details masked, answered outside this computer (see claude.rs).
                 let sources = gather_sources(&docs, &tasks, &history, &question, all_notes, MAX_CONTEXT_CHARS, focus.as_ref());
@@ -456,7 +467,7 @@ pub fn ask_start(app: tauri::AppHandle, a: AskShared, question: String, history:
                         if let Ok(mut j) = seen.job.lock() { j.activity.push(line.to_string()); }
                     }
                 });
-                let access = if c.cli.is_some() && c.lookup { crate::scoped_access(&app2, Some(observer)).ok() } else { None };
+                let access = if c.cli.is_some() && c.lookup && !keep_private { crate::scoped_access(&app2, Some(observer)).ok() } else { None };
                 let grant = access.as_ref().map(|a| crate::claude::Grant { url: a.url.clone(), token: a.token.clone() });
                 let system = format!("{SYSTEM}{}{}", if focus.is_some() { WRITE_RULES } else { "" }, if grant.is_some() { crate::claude::LOOKUP_RULES } else { "" });
                 let answer = crate::claude::complete(&c, &system, &user, 2000, grant.as_ref())?;

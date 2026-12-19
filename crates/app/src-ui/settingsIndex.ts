@@ -22,6 +22,7 @@ export const SETTINGS: SettingEntry[] = [
   { section: "google", label: "Google Calendar", desc: "Show your Google events next to your tasks", words: "gcal events calendar connect sign in" },
   { section: "jira", label: "Jira", desc: "Show Jira issues assigned to you as tasks", words: "issues tickets atlassian connect site token jql" },
   { section: "claude", label: "Ask with Claude", desc: "Let Claude answer Ask and the assistant", words: "anthropic api key claude code sign in account model ai assistant answers" },
+  { section: "claude", label: "Keep folders away from Claude", desc: "Notes in these folders are never sent to Claude", words: "private confidential privacy customers exclude block folder notebook" },
   { section: "claude", label: "Claude model", desc: "Which Claude model answers", words: "sonnet opus haiku" },
   { section: "permissions", label: "Permissions", desc: "Microphone, screen recording and notifications", words: "microphone camera screen recording notifications access privacy" },
   { section: "sync", label: "Sync between computers", desc: "Keep your notes in step on more than one computer", words: "devices backup share cloud" },

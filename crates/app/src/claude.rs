@@ -39,6 +39,9 @@ struct Prefs {
     /// Claude Code may look things up in Noteforge itself while answering (read-only, see `Grant`).
     #[serde(default = "yes")]
     lookup: bool,
+    /// Notebooks (and everything below them) whose notes and tasks are never sent to Claude.
+    #[serde(default)]
+    private_books: Vec<String>,
 }
 
 fn yes() -> bool {
@@ -51,7 +54,7 @@ fn default_engine() -> String {
 
 impl Default for Prefs {
     fn default() -> Self {
-        Prefs { enabled: false, model: MODELS[0].into(), engine: "cli".into(), lookup: true }
+        Prefs { enabled: false, model: MODELS[0].into(), engine: "cli".into(), lookup: true, private_books: Vec::new() }
     }
 }
 
@@ -69,6 +72,8 @@ pub struct ClaudeStatus {
     pub cli_path: Option<String>,
     /// Claude Code may look things up in your notes while answering (read-only, personal details masked).
     pub lookup: bool,
+    /// Notebooks kept away from Claude: their notes and tasks are not sent, and Claude may not look things up while any are set.
+    pub private_books: Vec<String>,
 }
 
 pub struct ClaudeState {
@@ -126,7 +131,7 @@ impl ClaudeState {
         let ready = if i.prefs.engine == "cli" { cli.is_some() } else { key_set };
         ClaudeStatus {
             enabled: i.prefs.enabled && ready, key_set, model: i.prefs.model.clone(), models: MODELS.iter().map(|m| m.to_string()).collect(),
-            engine: i.prefs.engine.clone(), cli_path: cli.map(|p| p.to_string_lossy().to_string()), lookup: i.prefs.lookup,
+            engine: i.prefs.engine.clone(), cli_path: cli.map(|p| p.to_string_lossy().to_string()), lookup: i.prefs.lookup, private_books: i.prefs.private_books.clone(),
         }
     }
 
@@ -165,7 +170,7 @@ impl ClaudeState {
         if enabled && engine == "cli" && find_claude().is_none() {
             return Err("Claude Code was not found on this computer: install it and sign in once by running `claude` in a terminal".into());
         }
-        let p = Prefs { enabled, model: model.into(), engine: engine.into(), lookup: i.prefs.lookup };
+        let p = Prefs { enabled, model: model.into(), engine: engine.into(), lookup: i.prefs.lookup, private_books: i.prefs.private_books.clone() };
         self.save_prefs(&p)?;
         i.prefs = p;
         Ok(())
@@ -174,6 +179,21 @@ impl ClaudeState {
     pub fn set_lookup(&self, on: bool) -> Result<(), String> {
         let mut i = self.inner.lock().unwrap();
         let p = Prefs { lookup: on, ..i.prefs.clone() };
+        self.save_prefs(&p)?;
+        i.prefs = p;
+        Ok(())
+    }
+
+    pub fn private_books(&self) -> Vec<String> {
+        self.inner.lock().unwrap().prefs.private_books.clone()
+    }
+
+    pub fn set_private_books(&self, books: Vec<String>) -> Result<(), String> {
+        let mut i = self.inner.lock().unwrap();
+        let mut books = books;
+        books.sort();
+        books.dedup();
+        let p = Prefs { private_books: books, ..i.prefs.clone() };
         self.save_prefs(&p)?;
         i.prefs = p;
         Ok(())
@@ -524,6 +544,13 @@ pub async fn claude_save_key(c: ClaudeShared<'_>, key: String) -> Result<ClaudeS
 #[tauri::command]
 pub fn claude_set_lookup(c: ClaudeShared, enabled: bool) -> Result<ClaudeStatus, String> {
     c.set_lookup(enabled)?;
+    Ok(c.status())
+}
+
+/// Chooses the notebooks that are never sent to Claude.
+#[tauri::command]
+pub fn claude_set_private_books(c: ClaudeShared, books: Vec<String>) -> Result<ClaudeStatus, String> {
+    c.set_private_books(books)?;
     Ok(c.status())
 }
 
