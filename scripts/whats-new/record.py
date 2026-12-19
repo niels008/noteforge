@@ -372,6 +372,43 @@ def products_rollup():
     click("#searchbar"); wait(.6); type_into('[role=dialog] input', "switch to"); wait(.6); shot(2400)
 
 
+def _first_product():
+    start("/?mock#/product"); wait(1.2)
+    type_into('input[aria-label="Product 1 name"]', "Payslip portal"); wait(.3)
+    click_text("Continue", "button"); wait(1.5)
+    click_text("Find ideas for Payslip portal", "button"); wait(3.5)
+
+
+def research_weights():
+    js('localStorage.setItem("nf.po.view","cards"); 1')
+    _first_product()
+    click_text("Customer weights", "button"); wait(.8); shot(1800)
+    click('button[aria-label="Weight of Healthcare"]'); wait(.5); click_text("Strategic (×3)", "[role=option]"); wait(.7); shot(2200)
+    click_text("Done", "button"); wait(.6)
+    js('document.querySelector("h2.text-lg")?.scrollIntoView(); 1'); wait(.5); shot(2600)
+    js('localStorage.removeItem("nf.po.view"); 1')
+
+
+def close_the_loop():
+    js('localStorage.setItem("nf.po.view","cards"); 1')
+    _first_product()
+    js('document.querySelector("button[aria-label=\\"Decision\\"]")?.scrollIntoView({block:"center"}); 1'); wait(.4)
+    click('button[aria-label="Decision"]'); wait(.5)
+    click_text("Done", "[role=option]"); wait(1.0)
+    js('document.querySelector("[aria-label=\\"Tell customers\\"]")?.scrollIntoView({block:"center"}); 1'); wait(.5); shot(2600)
+    click_text("Copy message", "button"); wait(.6); shot(1600)
+    click_text("Add task", "button"); wait(1.0); shot(2200)
+    js('localStorage.removeItem("nf.po.view"); 1')
+
+
+def email_source():
+    _first_product()
+    click_text("Add an email", "button"); wait(.8)
+    type_into('textarea[aria-label="Email text"]', "Subject: Bulk approval\n\nWe approve holiday requests one by one, it costs hours every week. Call 0612345678."); wait(.3)
+    type_into('input[aria-label="Customer"]', "Harbor Logistics"); wait(.4); shot(2600)
+    click_text("Add email", "button"); wait(1.0); shot(2200)
+
+
 # ---- screenshots for the README (docs/images) ---------------------------------------------------------
 
 def png(name: str, width: int = 1280) -> None:
@@ -411,7 +448,7 @@ def img_briefing():
 
 IMAGES = {"notes": img_notes, "board": img_board, "calendar": img_calendar, "meeting": img_meeting, "product": img_product, "briefing": img_briefing}
 
-SCENARIOS = {"sidebar-groups": sidebar_groups, "board-done": board_done, "calendar-views": calendar_views, "trash-lid": trash_lid, "trash-restore": trash_restore, "event-done": event_done, "meeting-widget": widget, "ask-bar": ask_bar, "transcript-view": transcript, "action-items": action_items, "product-ideas": product_ideas, "product-jira-story": product_jira, "weekly-recap": weekly_recap, "claude-ask": claude_ask, "islands": islands, "ask-agent": ask_agent, "assistant": assistant, "search-everything": search_everything, "claude-steps": claude_steps, "research-proof": research_proof, "research-overview": research_overview, "privacy-controls": privacy_controls, "atlassian-in-ask": atlassian_in_ask, "research-digest": research_digest, "confluence-on-ideas": confluence_on_ideas, "products-context": products_context, "products-assign": products_assign, "products-rollup": products_rollup}
+SCENARIOS = {"sidebar-groups": sidebar_groups, "board-done": board_done, "calendar-views": calendar_views, "trash-lid": trash_lid, "trash-restore": trash_restore, "event-done": event_done, "meeting-widget": widget, "ask-bar": ask_bar, "transcript-view": transcript, "action-items": action_items, "product-ideas": product_ideas, "product-jira-story": product_jira, "weekly-recap": weekly_recap, "claude-ask": claude_ask, "islands": islands, "ask-agent": ask_agent, "assistant": assistant, "search-everything": search_everything, "claude-steps": claude_steps, "research-proof": research_proof, "research-overview": research_overview, "privacy-controls": privacy_controls, "atlassian-in-ask": atlassian_in_ask, "research-digest": research_digest, "confluence-on-ideas": confluence_on_ideas, "products-context": products_context, "products-assign": products_assign, "products-rollup": products_rollup, "research-weights": research_weights, "close-the-loop": close_the_loop, "email-source": email_source}
 
 if __name__ == "__main__":
     if "--images" in sys.argv:

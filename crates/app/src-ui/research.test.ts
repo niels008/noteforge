@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PoIdea } from "./bindings/PoIdea";
-import { cleanValue, digest, evidencePack, retag, saidText, strength, strengthText, tagValue } from "./research";
+import { closeLoop, cleanValue, digest, thanksMessage, weighted, weightOf, evidencePack, retag, saidText, strength, strengthText, tagValue } from "./research";
 
 const NOW = Date.UTC(2026, 11, 19);
 const D = 86_400_000;
@@ -96,5 +96,38 @@ describe("weekly digest", () => {
     expect(text).toContain("- **Bulk export**");
     expect(text).not.toContain("Old thing");
     expect(digest([idea([a], { title: "Mail anna@example.com" })], NOW, true)).not.toContain("anna@example.com");
+  });
+});
+
+describe("customer weights", () => {
+  const w = { segments: { enterprise: 3 }, customers: { "small co": 2 } };
+  it("a customer's own weight wins over its segment's, 1 when nothing is set", () => {
+    expect(weightOf("Acme", "Enterprise", w)).toBe(3);
+    expect(weightOf("Small Co", "Enterprise", w)).toBe(2);
+    expect(weightOf("Other", "", w)).toBe(1);
+  });
+  it("counts each customer once with its weight and a call without a customer as 1", () => {
+    const i = idea([src("a", "Acme", 1, "Enterprise"), src("b", "acme", 2, "Enterprise"), src("c", "Small Co", 3), src("d", "", 4)]);
+    expect(weighted(i, w)).toBe(3 + 2 + 1);
+    expect(weighted(i, { segments: {}, customers: {} })).toBe(3);
+  });
+});
+
+describe("close the loop", () => {
+  const done = idea([src("a", "Acme", 1), src("b", "Globex", 2), src("c", "", 3)], { status: "done" });
+  it("lists customers who asked for a done idea and were not told", () => {
+    const l = closeLoop([done, idea([src("x", "Acme", 1)])], {});
+    expect(l).toHaveLength(1);
+    expect(l[0]!.waiting).toEqual(["Acme", "Globex"]);
+  });
+  it("leaves out customers who were told, and ideas where everyone was told", () => {
+    expect(closeLoop([done], { "excel export": ["acme"] })[0]!.waiting).toEqual(["Globex"]);
+    expect(closeLoop([done], { "excel export": ["acme", "globex"] })).toEqual([]);
+  });
+  it("writes the message in Dutch and without the quote", () => {
+    const m = thanksMessage("Acme", "Excel export");
+    expect(m).toContain("Beste Acme");
+    expect(m).toContain("Excel export");
+    expect(m).not.toContain("quote");
   });
 });

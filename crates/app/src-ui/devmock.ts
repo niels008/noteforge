@@ -64,6 +64,8 @@ const ask = { job: 0, phase: "idle", question: "", started: 0, answer: "", sourc
 const briefSettings = { enabled: false, time: "08:30", weekdays_only: true, last_sent: null as string | null, recap_enabled: false, recap_time: "16:00", last_recap: null as string | null };
 const po = { phase: "idle", started: 0, job: 0, done: false };
 const poMarks: Record<string, string> = {};
+const poWeights: { segments: Record<string, number>; customers: Record<string, number> } = { segments: {}, customers: {} };
+const poTold: Record<string, string[]> = {};
 const macCals = [{ id: "c1", title: "niels@work", account: "Google (work)" }, { id: "c2", title: "Birthdays", account: "iCloud" }];
 const gcal = { macOn: false, macSel: ["c1", "c2"], configured: false, ical: false, connected: false, connecting: false, prompt_event: true, prompt_mic: true };
 const gcalState = (): Result<"gcal_status"> => ({ ...gcal, synced_ms: gcal.connected ? Date.now() : 0, events: gcal.connected ? 1 : 0, error: null, mic_supported: true, mac_supported: true, mac_on: gcal.macOn, mac_access: gcal.macOn ? "granted" : "undetermined", mac_calendars: gcal.macOn ? macCals.map((c) => ({ ...c, selected: gcal.macSel.includes(c.id) })) : [] });
@@ -240,6 +242,11 @@ const handlers: Handlers = {
   po_set_product: ({ name, about }) => { poProduct.name = name.trim(); poProduct.about = about.trim(); return (handlers.po_status as () => Result<"po_status">)(); },
   confluence_set_ideas: ({ enabled }) => { confluence.ideas = enabled; return confluenceState(); },
   po_set_status: ({ title, status }) => { poMarks[title.toLowerCase()] = status; },
+  po_weights: () => ({ segments: { ...poWeights.segments }, customers: { ...poWeights.customers } }),
+  po_set_weights: ({ segments, customers }) => { poWeights.segments = Object.fromEntries(Object.entries(segments).filter(([, v]) => v > 1)); poWeights.customers = Object.fromEntries(Object.entries(customers).filter(([, v]) => v > 1)); return { segments: { ...poWeights.segments }, customers: { ...poWeights.customers } }; },
+  po_told: () => ({ ...poTold }),
+  po_set_told: ({ title, customers }) => { const k = title.trim().toLowerCase(); if (customers.length) poTold[k] = customers.map((x) => x.trim().toLowerCase()); else delete poTold[k]; return { ...poTold }; },
+  import_email: ({ customer }) => { if (!customer.trim()) throw "say which customer this email is from"; return "n-email-1"; },
   po_status: () => {
     if (po.phase === "running" && Date.now() - po.started > 1500) { po.phase = "idle"; po.done = true; }
     const DAY = 86_400_000;

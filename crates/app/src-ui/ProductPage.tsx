@@ -23,7 +23,8 @@ import { addSampleMeetings } from "./samples";
 import { openAskAbout } from "./AskAbout";
 import { maskPersonal } from "./mask";
 import { groupThemes } from "./themes";
-import { digest, evidencePack, strength, strengthText } from "./research";
+import { NO_WEIGHTS, digest, evidencePack, hasWeights, strength, strengthText, weighted, type Weights } from "./research";
+import { AddEmailButton, CloseLoop, WeightsButton } from "./ProductExtras";
 import { Switch } from "./components/ui/switch";
 import { ToggleGroup } from "./components/ui/toggle-group";
 import { ResearchOverview } from "./ResearchOverview";
@@ -195,8 +196,8 @@ const RECIPES = [
 const shown = (ideas: PoIdea[], hide: boolean): PoIdea[] => (hide ? ideas.filter((i) => i.status !== "rejected" && i.status !== "done") : ideas);
 
 const voices = (i: PoIdea): number => { const s = strength(i, Date.now()); return s.customers + s.untagged; };
-const sorted = (ideas: PoIdea[], by: "meetings" | "new" | "az"): PoIdea[] =>
-  [...ideas].sort((a, b) => by === "az" ? a.title.localeCompare(b.title) : by === "new" ? Number(b.is_new) - Number(a.is_new) || voices(b) - voices(a) : voices(b) - voices(a) || strength(b, Date.now()).lastMs - strength(a, Date.now()).lastMs);
+const sorted = (ideas: PoIdea[], by: "meetings" | "new" | "az", w: Weights = NO_WEIGHTS): PoIdea[] =>
+  [...ideas].sort((a, b) => by === "az" ? a.title.localeCompare(b.title) : by === "new" ? Number(b.is_new) - Number(a.is_new) || voices(b) - voices(a) : (hasWeights(w) ? weighted(b, w) - weighted(a, w) : 0) || voices(b) - voices(a) || strength(b, Date.now()).lastMs - strength(a, Date.now()).lastMs);
 const inSegment = (ideas: PoIdea[], segment: string): PoIdea[] => (segment ? ideas.filter((i) => i.sources.some((s) => s.segment === segment)) : ideas);
 
 export function ProductPage() {
@@ -241,6 +242,9 @@ export function ProductPage() {
   const setupDone = productsKnown() && !setup.current;
   // "All products": the saved ideas of every product side by side (a product is chosen to find new ones).
   const rollupMode = setupDone && S.products.products.length > 0 && !S.products.active;
+  const [weights, setWeights] = useState<Weights>(NO_WEIGHTS);
+  const [told, setTold] = useState<Record<string, string[]>>({});
+  useEffect(() => { void call("po_weights").then(setWeights).catch(() => {}); void call("po_told").then(setTold).catch(() => {}); }, []);
   const [rollup, setRollup] = useState<PoRollupItem[]>([]);
   useEffect(() => { if (rollupMode) void call("po_rollup").then(setRollup).catch(() => {}); }, [rollupMode, S.products.products.length]);
   return (
@@ -250,6 +254,7 @@ export function ProductPage() {
           <option value="7">Last 7 days</option><option value="14">Last 14 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option>
         </Select>
         <Button variant="secondary" disabled={running} title="Adds three made-up meeting notes tagged “sample” so you can try this page" onClick={() => void addSampleMeetings().then(async (n) => { await reload(); toast(`${n} sample meetings added (tag: sample)`); }).catch((e) => toast(String(e), true))}>Add sample meetings</Button>
+        {setupDone && !rollupMode && <AddEmailButton ideas={st?.ideas ?? []} />}
         {running ? <Button onClick={() => void call("po_cancel")}>Stop</Button> : <Button variant="default" disabled={ready === false || rollupMode} title={rollupMode ? "Choose a product in the top bar to find new ideas for it" : undefined} onClick={() => void start()}><Icon name="lightbulb" /> Find ideas</Button>}
       </PageHeader>
       {setupDone && <AskChat home examples={RECIPES} placeholder="What are customers asking for?" />}
@@ -278,11 +283,12 @@ export function ProductPage() {
             {st.ideas.length === 0 ? "No feature ideas found." : `${st.ideas.length} idea${st.ideas.length === 1 ? "" : "s"}`} from {st.notes_read.length} meeting note{st.notes_read.length === 1 ? "" : "s"}{st.jira_issues > 0 ? `, compared with ${st.jira_issues} Jira issues` : ""}.{st.saved_ms ? ` Saved run from ${new Date(st.saved_ms).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}; ideas marked New were not in the run before it.` : ""}
           </div>
         )}
+        {st && st.ideas.length > 0 && <CloseLoop ideas={st.ideas} told={told} onTold={setTold} />}
         {st && st.ideas.length > 0 && (
           <div className="flex flex-wrap items-center gap-4 text-sm">
             <ToggleGroup<"cards" | "overview"> label="How to show the ideas" value={view} onValueChange={changeView} items={[{ value: "cards", label: "Cards", text: "Cards", content: <Icon name="list" /> }, { value: "overview", label: "Who asked for what", text: "Overview", content: <Icon name="columns-3" /> }]} />
             <Select aria-label="Sort ideas" className="w-44" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
-              <option value="meetings">Strongest proof first</option><option value="new">New first</option><option value="az">A to Z</option>
+              <option value="meetings">{hasWeights(weights) ? "Strongest, weighted first" : "Strongest proof first"}</option><option value="new">New first</option><option value="az">A to Z</option>
             </Select>
             {[...new Set(st.ideas.flatMap((i) => i.sources.map((s) => s.segment)).filter(Boolean))].length > 0 && (
               <Select aria-label="Segment" className="w-44" value={segment} onChange={(e) => setSegment(e.target.value)}>
@@ -293,13 +299,14 @@ export function ProductPage() {
             <label className="flex items-center gap-2"><Switch checked={hideDecided} onCheckedChange={(b) => flip("nf.po.hide", b, setHideDecided)} aria-label="Hide rejected and done ideas" />Hide rejected and done</label>
             {view === "cards" && <label className="flex items-center gap-2"><Switch checked={group} onCheckedChange={(b) => flip("nf.po.group", b, setGroup)} aria-label="Group by theme" />Group by theme</label>}
             <label className="flex items-center gap-2" title="Removes e-mail addresses, IBANs, phone numbers and 9-digit numbers from copied ideas"><Switch checked={mask} onCheckedChange={(b) => flip("nf.po.mask", b, setMask)} aria-label="Mask personal details when copying" />Mask personal details when copying</label>
+            <WeightsButton ideas={st.ideas} weights={weights} onChange={setWeights} />
             <Button variant="outline" size="sm" onClick={() => { void navigator.clipboard.writeText(digest(st.ideas, Date.now(), mask)).then(() => toast(mask ? "Digest copied, personal details masked" : "Digest copied"), () => toast("Could not copy", true)); }}>Copy digest</Button>
           </div>
         )}
         {st && view === "overview" && st.ideas.length > 0 && (
-          <ResearchOverview ideas={sorted(inSegment(shown(st.ideas, hideDecided), segment), sort)} onOpen={(i) => { changeView("cards"); window.setTimeout(() => document.getElementById(ideaAnchor(i))?.scrollIntoView({ block: "start" }), 80); }} />
+          <ResearchOverview ideas={sorted(inSegment(shown(st.ideas, hideDecided), segment), sort, weights)} onOpen={(i) => { changeView("cards"); window.setTimeout(() => document.getElementById(ideaAnchor(i))?.scrollIntoView({ block: "start" }), 80); }} />
         )}
-        {st && view === "cards" && (group ? groupThemes(sorted(inSegment(shown(st.ideas, hideDecided), segment), sort)) : [{ theme: "", items: sorted(inSegment(shown(st.ideas, hideDecided), segment), sort) }]).map((g) => (
+        {st && view === "cards" && (group ? groupThemes(sorted(inSegment(shown(st.ideas, hideDecided), segment), sort, weights)) : [{ theme: "", items: sorted(inSegment(shown(st.ideas, hideDecided), segment), sort, weights) }]).map((g) => (
           <div key={g.theme} className="flex flex-col gap-3">
             {g.theme && <h3 className="mt-2 text-sm font-semibold text-muted-foreground">{g.theme} <span className="font-normal">({g.items.length})</span></h3>}
             {g.items.map((i) => <Idea key={i.title} i={i} mask={mask} project={createIn} onStatus={setSt} />)}

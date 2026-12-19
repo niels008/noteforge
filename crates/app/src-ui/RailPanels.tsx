@@ -121,7 +121,7 @@ function TaskForm({ t }: { t: TaskView }) {
     const v = sub.trim();
     if (!v) return;
     setSub("");
-    await call("create_task", { input: { title: v, notes: "", status: "todo", priority: 0, due: null, time: null, parent: t.id, book: null, tags: [] } });
+    await call("create_task", { input: { title: v, notes: "", status: "todo", priority: 0, due: null, time: null, parent: t.id, book: t.book ?? null, tags: [...t.tags] } }); // a subtask stays in its parent's product
     await reload("detail");
   }
 

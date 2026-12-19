@@ -147,7 +147,7 @@ fn parse_pages(site: &str, v: &serde_json::Value) -> Vec<Page> {
 }
 
 /// Confluence page bodies are HTML-like; this keeps the readable text: tags removed, entities decoded, blank runs squeezed.
-fn html_to_text(html: &str) -> String {
+pub(crate) fn html_to_text(html: &str) -> String {
     let mut out = String::with_capacity(html.len() / 2);
     let mut in_tag = false;
     let mut tag = String::new();

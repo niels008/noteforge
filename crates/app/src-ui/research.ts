@@ -139,3 +139,52 @@ export function digest(ideas: readonly PoIdea[], now: number, mask = false): str
   const text = lines.join("\n");
   return mask ? maskPersonal(text) : text;
 }
+
+// ---- customer weights ---------------------------------------------------------------------------------
+
+/** How much a customer or a segment counts, 1 to 5 (1 when not set). Keys are lower case, like the ones the app stores. */
+export interface Weights { segments: Record<string, number>; customers: Record<string, number> }
+export const NO_WEIGHTS: Weights = { segments: {}, customers: {} };
+export const WEIGHT_LABELS: Record<number, string> = { 1: "Normal", 2: "Important", 3: "Strategic", 5: "Key account" };
+
+/** The way names are compared and stored: trimmed, one space between words, lower case, at most 60 characters. */
+export const norm = (s: string): string => s.trim().replace(/\s+/g, " ").toLowerCase().slice(0, 60);
+export const hasWeights = (w: Weights): boolean => Object.keys(w.segments).length + Object.keys(w.customers).length > 0;
+
+/** A customer's own weight wins over its segment's; 1 when neither is set. */
+export const weightOf = (customer: string, segment: string, w: Weights): number => w.customers[norm(customer)] ?? w.segments[norm(segment)] ?? 1;
+
+/** The idea's weight: each named customer counts once with its weight, each call without a customer counts 1. */
+export function weighted(idea: PoIdea, w: Weights): number {
+  const byCustomer = new Map<string, number>();
+  let untagged = 0;
+  for (const s of new Map(idea.sources.map((x) => [x.id, x])).values()) {
+    if (!s.customer.trim()) { untagged += 1; continue; }
+    const k = norm(s.customer);
+    byCustomer.set(k, Math.max(byCustomer.get(k) ?? 0, weightOf(s.customer, s.segment, w)));
+  }
+  return [...byCustomer.values()].reduce((a, b) => a + b, untagged);
+}
+
+// ---- close the loop -----------------------------------------------------------------------------------
+
+export interface Loop { idea: PoIdea; /** Customers who asked and were not told yet (display names). */ waiting: string[]; told: string[] }
+
+/** Done ideas with customers who asked for them and have not been told yet. `told` is what the app remembers (idea title -> customers, lower case). */
+export function closeLoop(ideas: readonly PoIdea[], told: Readonly<Record<string, string[]>>): Loop[] {
+  const out: Loop[] = [];
+  for (const idea of ideas) {
+    if (idea.status !== "done") continue;
+    const names = new Map<string, string>();
+    for (const s of idea.sources) if (s.customer.trim() && !names.has(norm(s.customer))) names.set(norm(s.customer), s.customer.trim());
+    const was = new Set(told[norm(idea.title)] ?? []);
+    const waiting = [...names].filter(([k]) => !was.has(k)).map(([, v]) => v);
+    if (waiting.length) out.push({ idea, waiting, told: [...names].filter(([k]) => was.has(k)).map(([, v]) => v) });
+  }
+  return out;
+}
+
+/** A short message for the customer (Dutch, because it goes to customers). It names the idea and nothing else about the call. */
+export function thanksMessage(customer: string, idea: string): string {
+  return `Beste ${customer},\n\nU heeft ons gevraagd om “${idea}”. Dat hebben we opgepakt en het is nu beschikbaar. Laat het ons weten als het niet werkt zoals u verwacht, of als er nog iets ontbreekt.\n\nMet vriendelijke groet,`;
+}

@@ -6,6 +6,13 @@ When a feature is added, add a scenario to `scripts/whats-new/record.py`, record
 
 ## 2026-12-19
 
+### Customer weights, telling customers, and emails as a source
+**Customer weights** (Product page) lets you say how much a customer or a segment counts: Normal, Important, Strategic or Key account. The sort "Strongest, weighted first" then ranks an idea asked for by a key account above one asked for by several small customers; a customer's own weight wins over its segment's. When you mark an idea **Done**, a card **Tell customers it is done** lists the customers who asked for it: copy a short Dutch message, add a task (filed in the selected product), or mark them as told. **Add an email** lets you pick one email (a .eml file or pasted text) as a source: nothing is read from a mailbox, names, addresses, quoted replies, long numbers and bank-like codes are removed, only the sender's domain is kept, and you say which customer it is from. Subtasks, recaps, and events and notes made from the palette or calendar are now filed in the selected product too.
+
+![Customer weights](research-weights.gif)
+![Telling customers](close-the-loop.gif)
+![Email as a source](email-source.gif)
+
 ### Across your products, and faster switching
 With **All products** selected, Product shows the last saved ideas of every product in one table with a Product column; pick an idea to jump to its product. Switching is quicker: the menu lists the products you used last first, the command palette has *Switch to product…*, *Show all products*, *Show notes without a product* and *New product…*, and **Shift+Cmd+P** (Ctrl+Shift+P) opens the menu. A new note made while a product is selected says "Filed in <product>" with an Undo, and **Create story** goes to the product's own Jira project when you listed one for it (and creating is switched on).
 

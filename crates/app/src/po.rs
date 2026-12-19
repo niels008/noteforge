@@ -419,6 +419,11 @@ impl PoState {
         self.path.lock().unwrap().clone()
     }
 
+    /// The app data folder (the extra research files live next to the saved runs).
+    pub fn dir(&self) -> &std::path::Path {
+        &self.dir
+    }
+
     pub fn is_running(&self) -> bool {
         self.job.lock().unwrap().running
     }

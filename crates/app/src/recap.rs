@@ -58,7 +58,12 @@ pub fn run_recap(app: &tauri::AppHandle, now: NaiveDateTime) -> Result<String, S
     let mut meetings: Vec<(String, String)> = {
         let notes = app.state::<Arc<Mutex<Notes>>>();
         let g = notes.lock().map_err(|_| "internal state is unavailable".to_string())?;
+        // With a product selected the recap is about that product's meetings only.
+        let scope = app.state::<Arc<crate::products::ProductsState>>().active_members(&g);
         let mut docs: Vec<_> = g.search_docs().into_iter().filter(|d| d.0.starts_with("Meetings/") && d.3 >= cutoff).collect();
+        if let Some((n, _)) = scope {
+            docs.retain(|d| n.contains(&d.0));
+        }
         docs.sort_by(|a, b| b.3.cmp(&a.3));
         docs.truncate(MAX_NOTES);
         docs.into_iter().map(|d| (d.1, d.2)).collect()
@@ -82,9 +87,16 @@ pub fn run_recap(app: &tauri::AppHandle, now: NaiveDateTime) -> Result<String, S
     let week = week_id(now);
     let sources: String = meetings.iter().map(|(t, _)| format!("- {t}\n")).collect();
     let body = format!("> Weekly recap {week}, written on this computer from {} meeting note{}\n\n{answer}\n\n## Based on\n{sources}", meetings.len(), if meetings.len() == 1 { "" } else { "s" });
+    let product = app.state::<Arc<crate::products::ProductsState>>().active();
+    let mut tags = vec!["recap".to_string()];
+    let mut title = format!("Weekly recap {week}");
+    if let Some(p) = &product {
+        title = format!("Weekly recap {week} ({})", p.name);
+        tags.extend(p.tag.clone());
+    }
     let notes = app.state::<Arc<Mutex<Notes>>>();
     let mut g = notes.lock().map_err(|_| "internal state is unavailable".to_string())?;
-    Ok(g.create_note_in("Recaps", &format!("Weekly recap {week}"), &body, &["recap".to_string()])?.id)
+    Ok(g.create_note_in("Recaps", &title, &body, &tags)?.id)
 }
 
 #[cfg(test)]
