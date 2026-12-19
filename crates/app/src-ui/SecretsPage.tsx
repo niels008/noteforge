@@ -93,7 +93,7 @@ export function SecretsPage() {
             <Button onClick={() => void toggle(item)}>{revealed?.id === item.id ? "Hide" : "Show"}</Button>
             <Button onClick={async () => { try { await copySecret((await call("secret_get", { id: item.id })).secret); } catch { /* shown by call() */ } }}>Copy</Button>
             <Button onClick={() => void edit(item.id)}>Edit</Button>
-            <Button variant="destructive" onClick={() => void remove(item)}>Delete</Button>
+            <Button className="text-destructive" onClick={() => void remove(item)}>Delete</Button>
             </div>
           </Card>
         ))}

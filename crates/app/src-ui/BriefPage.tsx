@@ -42,10 +42,10 @@ function TaskRows({ rows }: { rows: BriefTask[] }) {
 function Section({ title, count, tone, children }: { title: string; count: number; tone?: "alert"; children: React.ReactNode }) {
   if (count === 0) return null;
   return (
-    <Card className="flex flex-col gap-1 p-3">
+    <section className="flex flex-col gap-1 border-t border-border py-4 first:border-t-0 first:pt-1">
       <h2 className={`px-2 text-sm font-semibold ${tone === "alert" ? "text-destructive" : ""}`}>{title} <span className="font-normal text-muted-foreground">({count})</span></h2>
       {children}
-    </Card>
+    </section>
   );
 }
 
@@ -121,6 +121,7 @@ export function BriefPage() {
           <span className="grow">Looked in: your tasks, {st.jira_connected ? "Jira" : <LinkButton onClick={() => go({ page: "settings" })}>Jira (not connected)</LinkButton>}, {st.calendar_connected ? "your calendar" : <LinkButton onClick={() => go({ page: "settings" })}>calendar (not connected)</LinkButton>}, and meeting notes from the last 14 days.</span>
         </Card>
         {total === 0 && b.events_today.length === 0 && <Card className="p-4 text-sm">Nothing is overdue or due today, and no meeting notes have loose to-dos. 🎉</Card>}
+        <Card className="flex flex-col px-3 py-2">
         <Section title="Overdue" count={b.overdue.length} tone="alert"><TaskRows rows={b.overdue} /></Section>
         <Section title="Due today" count={b.today.length}><TaskRows rows={b.today} /></Section>
         <Section title="Events today" count={b.events_today.length}>
@@ -133,9 +134,10 @@ export function BriefPage() {
         <Section title="From recent meetings (not tasks yet)" count={b.from_notes.length}><NoteItems items={b.from_notes} onMade={() => void load()} /></Section>
         <Section title="Next 7 days" count={b.soon.length}><TaskRows rows={b.soon} /></Section>
         <Section title="No date" count={b.undated.length}><TaskRows rows={b.undated} /></Section>
+        </Card>
 
         <Card className="flex flex-col gap-3 p-4 text-sm">
-          <h2 className="font-semibold">Daily reminder</h2>
+          <h2 className="text-sm font-semibold">Daily reminder</h2>
           <div className="flex items-center gap-3">
             <Switch aria-label="Send a daily reminder" checked={st.settings.enabled} onCheckedChange={(on) => void save({ enabled: on })} />
             <span>Show a notification once a day with the counts (no task titles, so nothing private shows on a locked screen). It comes while Noteforge is running; if the computer was asleep, when it wakes.</span>
@@ -148,7 +150,7 @@ export function BriefPage() {
         </Card>
 
         <Card className="flex flex-col gap-3 p-4 text-sm">
-          <h2 className="font-semibold">Weekly recap</h2>
+          <h2 className="text-sm font-semibold">Weekly recap</h2>
           <div className="flex items-center gap-3">
             <Switch aria-label="Write a weekly recap" checked={st.settings.recap_enabled} onCheckedChange={(on) => void saveRecap(on, st.settings.recap_time)} />
             <span>On Fridays the language model on this computer reads the meeting notes of the last 7 days and writes a recap as a note in the Recaps folder. Nothing leaves this computer. It needs the summary model and Noteforge running; if a meeting is being recorded it waits.</span>
