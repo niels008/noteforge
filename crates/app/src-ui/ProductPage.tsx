@@ -5,7 +5,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { PoIdea } from "./bindings/PoIdea";
 import type { PoStatus } from "./bindings/PoStatus";
-import type { PoProduct } from "./bindings/PoProduct";
 import { go, openItem } from "./nav";
 import { openNoteAtQuote } from "./notes";
 import { addLink } from "./tasklinks";
@@ -13,7 +12,6 @@ import { createTaskFromText } from "./tasks";
 import { ask, call, toast } from "./ui";
 import { Badge } from "./components/ui/badge";
 import { Button, Chip } from "./components/ui/button";
-import { Input } from "./components/ui/input";
 import { Card } from "./components/ui/card";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./components/ui/dropdown-menu";
 import { Icon } from "./components/ui/icon";
@@ -29,7 +27,9 @@ import { digest, evidencePack, strength, strengthText } from "./research";
 import { Switch } from "./components/ui/switch";
 import { ToggleGroup } from "./components/ui/toggle-group";
 import { ResearchOverview } from "./ResearchOverview";
-import { S, reload } from "./store";
+import { S, activeProduct, productsKnown, reload, subscribe } from "./store";
+import { Monogram } from "./ProductSwitcher";
+import { ProductsSetup } from "./ProductsSetup";
 
 /** The idea as text for a Jira story or an email; copied to the clipboard on request. */
 export function ideaText(i: PoIdea, mask = false): string {
@@ -42,36 +42,14 @@ export function ideaText(i: PoIdea, mask = false): string {
 
 export const ideaAnchor = (i: PoIdea): string => "idea-" + i.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 60);
 
-/** Which product the ideas are for. Asked once; the finder then looks for ideas for this product only. */
-function ProductCard({ product, onSaved }: { product: PoProduct; onSaved: (s: PoStatus) => void }) {
-  const [editing, setEditing] = useState(false);
-  const [name, setName] = useState(product.name);
-  const [about, setAbout] = useState(product.about);
-  const [busy, setBusy] = useState(false);
-  const empty = !product.name;
-  const save = async () => {
-    setBusy(true);
-    try { onSaved(await call("po_set_product", { name, about })); setEditing(false); } catch (e) { toast(String(e), true); } finally { setBusy(false); }
-  };
-  if (!empty && !editing) {
-    return (
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="text-muted-foreground">Ideas for</span><b>{product.name}</b>
-        {product.about && <span className="text-muted-foreground">{product.about}</span>}
-        <Button variant="ghost" size="sm" onClick={() => { setName(product.name); setAbout(product.about); setEditing(true); }}>Edit</Button>
-      </div>
-    );
-  }
+/** Which product the ideas are for: the one chosen in the top bar. */
+function ProductLine() {
+  const prod = activeProduct();
   return (
-    <Card className="flex flex-col gap-2 p-4 text-sm">
-      <div><b>Which product do you work on?</b> <span className="text-muted-foreground">Ideas are then found for this product only, not for everything that was discussed. It stays on this computer.</span></div>
-      <Input aria-label="Product name" placeholder="Product name, for example Payslip portal" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
-      <Input aria-label="What the product is for" placeholder="Who uses it and what for (optional)" maxLength={400} value={about} onChange={(e) => setAbout(e.target.value)} />
-      <div className="flex gap-2">
-        <Button variant="default" disabled={busy || (!name.trim() && !empty)} onClick={() => void save()}>Save</Button>
-        {!empty && <Button onClick={() => setEditing(false)}>Cancel</Button>}
-      </div>
-    </Card>
+    <div className="flex flex-wrap items-center gap-2 text-sm">
+      {prod ? <><span className="text-muted-foreground">Ideas for</span><Monogram product={prod} size={18} /><b>{prod.name}</b>{prod.about && <span className="text-muted-foreground">{prod.about}</span>}</>
+        : <span className="text-muted-foreground">Ideas from everything. Choose a product in the top bar to focus on one.</span>}
+    </div>
   );
 }
 
@@ -233,6 +211,12 @@ export function ProductPage() {
     } catch (e) { toast(String(e), true); }
   }
   const running = st?.phase === "running";
+  const [, bump] = useState(0);
+  useEffect(() => { const off = subscribe(() => bump((n) => n + 1)); return () => { off(); }; }, []);
+  // The setup stays on screen until you finish it, even though the first product already exists by then.
+  const setup = useRef(false);
+  if (productsKnown() && S.products.products.length === 0) setup.current = true;
+  const setupDone = productsKnown() && !setup.current;
   return (
     <>
       <PageHeader title="Product" sub="Feature ideas from your calls and customer notes, with the proof behind each one. Read on this computer; nothing is sent anywhere.">
@@ -242,10 +226,11 @@ export function ProductPage() {
         <Button variant="secondary" disabled={running} title="Adds three made-up meeting notes tagged “sample” so you can try this page" onClick={() => void addSampleMeetings().then(async (n) => { await reload(); toast(`${n} sample meetings added (tag: sample)`); }).catch((e) => toast(String(e), true))}>Add sample meetings</Button>
         {running ? <Button onClick={() => void call("po_cancel")}>Stop</Button> : <Button variant="default" disabled={ready === false} onClick={() => void start()}><Icon name="lightbulb" /> Find ideas</Button>}
       </PageHeader>
-      <AskChat home examples={RECIPES} placeholder="What are customers asking for?" />
-      <div className={"mx-auto mt-10 flex flex-col gap-3 " + (view === "overview" ? "max-w-5xl" : "max-w-3xl")}>
+      {setupDone && <AskChat home examples={RECIPES} placeholder="What are customers asking for?" />}
+      {productsKnown() && setup.current && <ProductsSetup onDone={() => { setup.current = false; bump((n) => n + 1); void start(); }} />}
+      {setupDone && <div className={"mx-auto mt-10 flex flex-col gap-3 " + (view === "overview" ? "max-w-5xl" : "max-w-3xl")}>
         <h2 className="text-lg font-semibold">Feature ideas</h2>
-        {st && <ProductCard key={st.product.name + st.product.about} product={st.product} onSaved={setSt} />}
+        {st && S.products.products.length > 0 && <ProductLine />}
         {ready === false && (
           <Card className="flex flex-wrap items-center gap-3 p-4 text-sm">
             <Icon name="download" /><span className="grow">This needs the summary model that writes your meeting notes. Download it once, then it works offline.</span>
@@ -293,7 +278,7 @@ export function ProductPage() {
             {g.items.map((i) => <Idea key={i.title} i={i} mask={mask} project={createIn} onStatus={setSt} />)}
           </div>
         ))}
-      </div>
+      </div>}
     </>
   );
 }

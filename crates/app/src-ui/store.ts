@@ -2,6 +2,8 @@
 // `reload()` after a change; subscribers (the shell) then re-render.
 
 import type { BookView, EventView, NoteSummary, Sidebar, TagView, TaskView } from "./api";
+import type { Product } from "./bindings/Product";
+import type { ProductsStatus } from "./bindings/ProductsStatus";
 import { ymd } from "./dates";
 import { call } from "./ui";
 
@@ -16,6 +18,7 @@ interface AppState {
   favorites: NoteSummary[]; // pinned notes
   tagById: Map<string, TagView>;
   bookById: Map<string, BookView>;
+  products: ProductsStatus;
 }
 
 export const S: AppState = {
@@ -29,7 +32,21 @@ export const S: AppState = {
   favorites: [],
   tagById: new Map(),
   bookById: new Map(),
+  products: { products: [], active: null },
 };
+
+let productsLoaded = false;
+/** Whether the list of products has been read yet (before that, an empty list means nothing). */
+export const productsKnown = (): boolean => productsLoaded;
+
+/** The product that is the context now, or null when all products are shown. */
+export const activeProduct = (): Product | null => S.products.products.find((p) => p.id === S.products.active) ?? null;
+
+/** Where something created now should go: the active product's notebook and tag (both null with all products). */
+export const productFiling = (): { book: string | null; tag: string | null } => { const p = activeProduct(); return { book: p?.book ?? null, tag: p?.tag ?? null }; };
+
+/** Jira issue `PAY-12` belongs to a product that lists project `PAY`; a product without projects keeps every issue. */
+export const inProject = (taskId: string, p: Product): boolean => p.jira_projects.length === 0 || p.jira_projects.some((k) => taskId.replace(/^j:/, "").startsWith(k + "-"));
 
 type Listener = (from: string) => void;
 const listeners = new Set<Listener>();
@@ -38,10 +55,22 @@ export const subscribe = (fn: Listener) => { listeners.add(fn); return () => lis
 // `from` names who made the change, so a panel that is mid-edit can skip re-rendering itself.
 export async function reload(from = ""): Promise<void> {
   S.today = ymd(new Date());
-  const [side, tasks, events, notes, trashed] = await Promise.all([
+  const [side, allTasks, events, allNotes, trashed, products] = await Promise.all([
     call("sidebar"), call("list_tasks"), call("list_events"),
     call("list_notes", { filter: { kind: "all" }, query: "" }), call("list_notes", { filter: { kind: "trash" }, query: "" }),
+    call("products_status"),
   ]);
+  S.products = products;
+  productsLoaded = true;
+  // With a product as the context, only its notes and tasks are shown (everything else is one click away under "All products").
+  let notes = allNotes, tasks = allTasks;
+  const product = activeProduct();
+  if (product) {
+    const m = await call("products_members", { id: product.id });
+    const noteIds = new Set(m.notes), taskIds = new Set(m.tasks);
+    notes = allNotes.filter((n) => noteIds.has(n.id));
+    tasks = allTasks.filter((t) => (t.id.startsWith("j:") ? inProject(t.id, product) : taskIds.has(t.id)));
+  }
   S.side = side;
   S.tasks = tasks;
   S.events = events;

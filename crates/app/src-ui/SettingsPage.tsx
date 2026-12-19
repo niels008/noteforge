@@ -16,6 +16,7 @@ import { CodeBlock } from "./components/ui/code-block";
 import { Icon } from "./components/ui/icon";
 import { GoogleCard } from "./GoogleSettings";
 import { JiraCard } from "./JiraSettings";
+import { ProductsSettings } from "./ProductsSetup";
 import { ClaudeCard } from "./ClaudeSettings";
 import { SyncCard } from "./SyncSettings";
 import { SECTION_TITLES, SHORTCUTS, setSettingsQuery, setSettingsSection, settingsUi, showSection, subscribeSettingsUi, takePendingSection, visibleSections } from "./settingsIndex";
@@ -32,6 +33,7 @@ const ABOUT: Record<string, string> = {
   vault: "Where your notes live on this computer.",
   shortcuts: "Keys that save you a trip to the mouse.",
   google: "Show your calendar events next to your tasks.",
+  products: "The products you work on. Choose one in the top bar to focus the window on it; here you say what each is for and which Jira projects and Confluence spaces belong to it.",
   jira: "One sign-in for your Atlassian site. Jira issues assigned to you show up as tasks; Ask can also use them and pages from the Confluence spaces you choose.",
   sync: "Keep your notes in step on more than one computer.",
   claude: "Let Claude answer in Ask and the assistant, instead of the model on this computer.",
@@ -84,6 +86,7 @@ export function SettingsPage({ theme, setTheme }: { theme: () => string; setThem
         </Section>
         <Section active={active} shown={shown} id="vault"><VaultCard /></Section>
         <Section active={active} shown={shown} id="google"><GoogleCard /></Section>
+        <Section active={active} shown={shown} id="products"><ProductsSettings /></Section>
         <Section active={active} shown={shown} id="jira"><JiraCard /></Section>
         <Section active={active} shown={shown} id="claude"><ClaudeCard /></Section>
         <Section active={active} shown={shown} id="permissions"><PermissionsCard /></Section>

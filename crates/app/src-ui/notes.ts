@@ -14,7 +14,7 @@ import { icon } from "./icons";
 import { wordCount } from "./editing";
 import { render as renderMarkdown } from "./markdown";
 import { closeItem, go, openItem, renameItem } from "./nav";
-import { S, reload } from "./store";
+import { S, productFiling, reload } from "./store";
 import { ask, call, h, toast } from "./ui";
 import { openTaskPicker } from "./TasksFromNote";
 
@@ -26,7 +26,7 @@ export const setNotesTab = (t: NotesTab) => { notesTab = t; };
 export const getNotesTab = (): NotesTab => notesTab;
 
 export async function createNote() {
-  const note = await call("create_note", { book: null, tag: null, status: null });
+  const note = await call("create_note", { ...productFiling(), status: null }); // filed in the active product, if any
   await reload();
   openItem("note", note.id);
 }
@@ -184,7 +184,7 @@ async function followLink(target: string | undefined): Promise<void> {
   await flush();
   let id = await call("resolve_link", { target });
   if (!id) { // an unresolved link creates the note, as in Obsidian
-    const n = await call("create_note", { book: null, tag: null, status: null });
+    const n = await call("create_note", { ...productFiling(), status: null });
     id = await call("update_note", { id: n.id, title: target, body: "", pinned: false });
     await reload();
   }

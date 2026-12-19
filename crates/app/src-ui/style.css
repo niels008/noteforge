@@ -939,3 +939,13 @@ body.sidebar-hidden #sidebar { display: none; }
 
 /* Settings replace the Library list in the sidebar */
 #side-panel.settings-mode .tool-head, #side-panel.settings-mode .side-foot { display: none; }
+
+/* Product context chip in the top bar */
+#tb-product { display: inline-flex; }
+.product-sep { color: var(--frame-text-muted, var(--frame-text)); opacity: .5; margin: 0 2px; }
+.product-chip { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px 0 6px; border: 0; border-radius: 8px; background: transparent; color: var(--frame-text); font-weight: 600; white-space: nowrap; }
+.product-chip:hover, .product-chip[aria-expanded="true"] { background: var(--frame-hover); }
+.product-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.product-name { max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+.product-caret { font-size: 10px; opacity: .7; }
+.product-all { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; border: 1.5px solid currentColor; font-size: 11px; opacity: .8; }

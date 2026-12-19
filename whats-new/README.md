@@ -6,6 +6,11 @@ When a feature is added, add a scenario to `scripts/whats-new/record.py`, record
 
 ## 2026-12-19
 
+### Products: one context for the whole window
+Open Product for the first time and Noteforge asks which product you work on (and whether there are more). Each product gets a notebook under **Products** and a `product/` tag. The **product chip in the top bar** switches the context for the whole window: notes, tasks, search, Ask and Product show only that product, and **All products** shows everything again. **New product…** in the same menu adds one in a few seconds. Notes you create while a product is selected are filed in it. Each product has its own saved ideas and decisions, and you can say which Jira projects and Confluence spaces belong to it in Settings > Products.
+
+![Products](products-context.gif)
+
 ### Product ideas use more sources, for your product
 On the Product page, tell Noteforge **which product you work on** (a name and one line about who uses it). Find ideas then looks for ideas for that product only. If you chose Confluence spaces in Settings > Atlassian, Find ideas also reads pages changed in the chosen period (up to 8; the model on this computer reads them, nothing is sent anywhere) and the quotes link back to the page. Each idea also shows **Already in Confluence** with the pages that seem to cover it, next to the existing "Maybe already PAY-12" for Jira. A switch in Settings > Atlassian turns the Confluence reading off.
 
