@@ -6,6 +6,11 @@ When a feature is added, add a scenario to `scripts/whats-new/record.py`, record
 
 ## 2026-12-19
 
+### Choose your font
+Settings > Appearance has a **Font** setting. It applies to the whole app at once: the system font (default), Inter if installed, a friendly humanist font, a serif, a monospace, or the name of any font installed on this computer. Nothing is downloaded, and if a font is not found the system font is used.
+
+![Choose your font](font-choice.gif)
+
 ### Proof behind every feature idea
 Product now shows how strong the evidence for an idea is: how many different customers asked (not just how many calls), which segments, when it was last mentioned and whether it is rising, with a **Strong / Some / Thin proof** badge. **Show what people said** lists every quote with who said it, in which call and when, and links to the moment in the transcript. Give a note a **Customer** and **Segment** (two small boxes under its title, kept as `customer/…` and `segment/…` tags) and notes about customers are read too, not only recorded meetings. **Copy evidence** or **Save as note** turns an idea into a Markdown evidence pack for a roadmap review, a Confluence page or a story.
 

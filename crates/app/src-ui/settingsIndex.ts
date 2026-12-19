@@ -16,6 +16,7 @@ export const SETTINGS: SettingEntry[] = [
   { section: "appearance", label: "Light theme", desc: "Clean and neutral, white cards", words: "white bright day" },
   { section: "appearance", label: "Dark theme", desc: "The same look, in the dark", words: "night black" },
   { section: "appearance", label: "Interface size", desc: "Make everything smaller or larger", words: "zoom text bigger smaller scale font" },
+  { section: "appearance", label: "Font", desc: "Change the font the app is drawn in", words: "typeface text serif mono monospace inter system custom" },
   { section: "appearance", label: "Reduce animations", desc: "Turn off small movements in menus and pages", words: "motion movement accessibility" },
   { section: "vault", label: "Your vault", desc: "The folder where your notes live as Markdown files", words: "notes folder obsidian markdown path location files" },
   { section: "vault", label: "Reload from disk", desc: "Pick up notes changed outside Noteforge", words: "rescan refresh vault" },
