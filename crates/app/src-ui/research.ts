@@ -80,3 +80,28 @@ export function evidencePack(i: PoIdea, now: number, mask = false): string {
   const text = lines.filter((l, k) => l !== "" || lines[k - 1] !== "").join("\n");
   return mask ? maskPersonal(text) : text;
 }
+
+export interface OverviewRow { idea: PoIdea; asked: boolean[]; /** Calls with no customer tag, or from customers not shown as a column. */ others: number; strength: Strength }
+export interface Overview { customers: string[]; hiddenCustomers: number; rows: OverviewRow[] }
+
+/** Who asked for what: one row per idea, one column per customer (the ones that raised the most ideas first). */
+export function overview(ideas: readonly PoIdea[], now: number, maxColumns = 6): Overview {
+  const perCustomer = new Map<string, { name: string; ideas: number }>();
+  for (const i of ideas) {
+    for (const key of new Set(i.sources.map((s) => s.customer.trim().toLowerCase()).filter(Boolean))) {
+      const name = i.sources.find((s) => s.customer.trim().toLowerCase() === key)!.customer.trim();
+      const e = perCustomer.get(key) ?? { name, ideas: 0 };
+      e.ideas += 1; perCustomer.set(key, e);
+    }
+  }
+  const ranked = [...perCustomer.entries()].sort((a, b) => b[1].ideas - a[1].ideas || a[1].name.localeCompare(b[1].name));
+  const shown = ranked.slice(0, maxColumns);
+  const keys = shown.map(([k]) => k);
+  const rows = ideas.map((idea) => {
+    const named = new Set(idea.sources.map((s) => s.customer.trim().toLowerCase()).filter(Boolean));
+    const asked = keys.map((k) => named.has(k));
+    const others = idea.sources.filter((s) => { const k = s.customer.trim().toLowerCase(); return !k || !keys.includes(k); }).length;
+    return { idea, asked, others, strength: strength(idea, now) };
+  });
+  return { customers: shown.map(([, v]) => v.name), hiddenCustomers: ranked.length - shown.length, rows };
+}

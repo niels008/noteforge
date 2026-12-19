@@ -25,6 +25,8 @@ import { maskPersonal } from "./mask";
 import { groupThemes } from "./themes";
 import { evidencePack, strength, strengthText } from "./research";
 import { Switch } from "./components/ui/switch";
+import { ToggleGroup } from "./components/ui/toggle-group";
+import { ResearchOverview } from "./ResearchOverview";
 import { S, reload } from "./store";
 
 /** The idea as text for a Jira story or an email; copied to the clipboard on request. */
@@ -34,6 +36,8 @@ export function ideaText(i: PoIdea, mask = false): string {
   const text = lines.filter(Boolean).join("\n");
   return mask ? maskPersonal(text) : text;
 }
+
+export const ideaAnchor = (i: PoIdea): string => "idea-" + i.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 60);
 
 function Idea({ i, mask, project, onStatus }: { i: PoIdea; mask: boolean; project: string; onStatus: (s: PoStatus) => void }) {
   const [made, setMade] = useState(false);
@@ -75,7 +79,7 @@ function Idea({ i, mask, project, onStatus }: { i: PoIdea; mask: boolean; projec
   const canCreate = !!project && !i.similar_key && i.status === "";
   function draftStory() { const s = i.sources[0]; if (s) openAskAbout(s.id, s.title, `Write a user story with acceptance criteria for this feature idea: "${i.title}". Why it matters: ${i.why} Evidence from this meeting: "${i.quote}"`); }
   return (
-    <Card className="flex flex-col gap-4 p-5 text-sm">
+    <Card id={ideaAnchor(i)} className="flex scroll-mt-4 flex-col gap-4 p-5 text-sm">
       <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="grow font-semibold">{i.title}</h2>
@@ -159,6 +163,8 @@ export function ProductPage() {
   const timer = useRef<number | undefined>(undefined);
   const [sort, setSort] = useState<"meetings" | "new" | "az">("meetings");
   const [hideDecided, setHideDecided] = useState(localStorage.getItem("nf.po.hide") !== "0"); // rejected and done ideas are hidden by default
+  const [view, setView] = useState<"cards" | "overview">(localStorage.getItem("nf.po.view") === "overview" ? "overview" : "cards");
+  const changeView = (v: "cards" | "overview") => { setView(v); localStorage.setItem("nf.po.view", v); };
   const [segment, setSegment] = useState(""); // "" = all segments
   const [group, setGroup] = useState(localStorage.getItem("nf.po.group") === "1");
   const [mask, setMask] = useState(localStorage.getItem("nf.po.mask") !== "0"); // on by default
@@ -192,7 +198,7 @@ export function ProductPage() {
         {running ? <Button onClick={() => void call("po_cancel")}>Stop</Button> : <Button variant="default" disabled={ready === false} onClick={() => void start()}><Icon name="lightbulb" /> Find ideas</Button>}
       </PageHeader>
       <AskChat home examples={RECIPES} placeholder="What are customers asking for?" />
-      <div className="mx-auto mt-10 flex max-w-3xl flex-col gap-3">
+      <div className={"mx-auto mt-10 flex flex-col gap-3 " + (view === "overview" ? "max-w-5xl" : "max-w-3xl")}>
         <h2 className="text-lg font-semibold">Feature ideas</h2>
         {ready === false && (
           <Card className="flex flex-wrap items-center gap-3 p-4 text-sm">
@@ -216,6 +222,7 @@ export function ProductPage() {
         )}
         {st && st.ideas.length > 0 && (
           <div className="flex flex-wrap items-center gap-4 text-sm">
+            <ToggleGroup<"cards" | "overview"> label="How to show the ideas" value={view} onValueChange={changeView} items={[{ value: "cards", label: "Cards", text: "Cards", content: <Icon name="list" /> }, { value: "overview", label: "Who asked for what", text: "Overview", content: <Icon name="columns-3" /> }]} />
             <Select aria-label="Sort ideas" className="w-44" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
               <option value="meetings">Strongest proof first</option><option value="new">New first</option><option value="az">A to Z</option>
             </Select>
@@ -226,11 +233,14 @@ export function ProductPage() {
               </Select>
             )}
             <label className="flex items-center gap-2"><Switch checked={hideDecided} onCheckedChange={(b) => flip("nf.po.hide", b, setHideDecided)} aria-label="Hide rejected and done ideas" />Hide rejected and done</label>
-            <label className="flex items-center gap-2"><Switch checked={group} onCheckedChange={(b) => flip("nf.po.group", b, setGroup)} aria-label="Group by theme" />Group by theme</label>
+            {view === "cards" && <label className="flex items-center gap-2"><Switch checked={group} onCheckedChange={(b) => flip("nf.po.group", b, setGroup)} aria-label="Group by theme" />Group by theme</label>}
             <label className="flex items-center gap-2" title="Removes e-mail addresses, IBANs, phone numbers and 9-digit numbers from copied ideas"><Switch checked={mask} onCheckedChange={(b) => flip("nf.po.mask", b, setMask)} aria-label="Mask personal details when copying" />Mask personal details when copying</label>
           </div>
         )}
-        {st && (group ? groupThemes(sorted(inSegment(shown(st.ideas, hideDecided), segment), sort)) : [{ theme: "", items: sorted(inSegment(shown(st.ideas, hideDecided), segment), sort) }]).map((g) => (
+        {st && view === "overview" && st.ideas.length > 0 && (
+          <ResearchOverview ideas={sorted(inSegment(shown(st.ideas, hideDecided), segment), sort)} onOpen={(i) => { changeView("cards"); window.setTimeout(() => document.getElementById(ideaAnchor(i))?.scrollIntoView({ block: "start" }), 80); }} />
+        )}
+        {st && view === "cards" && (group ? groupThemes(sorted(inSegment(shown(st.ideas, hideDecided), segment), sort)) : [{ theme: "", items: sorted(inSegment(shown(st.ideas, hideDecided), segment), sort) }]).map((g) => (
           <div key={g.theme} className="flex flex-col gap-3">
             {g.theme && <h3 className="mt-2 text-sm font-semibold text-muted-foreground">{g.theme} <span className="font-normal">({g.items.length})</span></h3>}
             {g.items.map((i) => <Idea key={i.title} i={i} mask={mask} project={createIn} onStatus={setSt} />)}

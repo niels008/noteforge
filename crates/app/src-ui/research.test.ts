@@ -50,3 +50,23 @@ describe("evidence pack", () => {
     expect(evidencePack(i, NOW, true)).not.toContain("anna@example.com");
   });
 });
+
+describe("overview", () => {
+  const src = (id: string, customer: string) => ({ id, title: id, customer, segment: "", date_ms: 0 });
+  const idea = (title: string, sources: ReturnType<typeof src>[]) => ({ title, why: "", quote: "", quote_found: false, sources, evidence: [], similar_key: null, similar_title: null, is_new: false, runs: 1, status: "" }) as unknown as import("./bindings/PoIdea").PoIdea;
+  it("makes a column per customer, busiest first, and marks who asked", async () => {
+    const { overview } = await import("./research");
+    const o = overview([idea("A", [src("1", "Harbor"), src("2", "Delta")]), idea("B", [src("3", "harbor")]), idea("C", [src("4", "")])], 0);
+    expect(o.customers).toEqual(["Harbor", "Delta"]);
+    expect(o.rows.map((r) => r.asked)).toEqual([[true, true], [true, false], [false, false]]);
+    expect(o.rows[2]!.others).toBe(1); // a call without a customer is not lost
+  });
+  it("keeps the number of columns small and says how many customers are left out", async () => {
+    const { overview } = await import("./research");
+    const many = idea("A", ["a", "b", "c", "d"].map((c, k) => src(String(k), c)));
+    const o = overview([many], 0, 2);
+    expect(o.customers).toHaveLength(2);
+    expect(o.hiddenCustomers).toBe(2);
+    expect(o.rows[0]!.others).toBe(2);
+  });
+});

@@ -6,6 +6,11 @@ When a feature is added, add a scenario to `scripts/whats-new/record.py`, record
 
 ## 2026-12-19
 
+### Who asked for what
+Product has an **Overview** next to Cards: one row per idea, one column per customer, with a dot where that customer raised it, plus how strong the proof is and whether it is rising. You see where the proof is strong at a glance, and selecting an idea takes you to its quotes. Calls without a customer, or from customers that do not fit as a column, are counted under Others.
+
+![Who asked for what](research-overview.gif)
+
 ### Proof behind every feature idea
 Product now shows how strong the evidence for an idea is: how many different customers asked (not just how many calls), which segments, when it was last mentioned and whether it is rising, with a **Strong / Some / Thin proof** badge. **Show what people said** lists every quote with who said it, in which call and when, and links to the moment in the transcript. Give a note a **Customer** and **Segment** (two small boxes under its title, kept as `customer/…` and `segment/…` tags) and notes about customers are read too, not only recorded meetings. **Copy evidence** or **Save as note** turns an idea into a Markdown evidence pack for a roadmap review, a Confluence page or a story.
 
