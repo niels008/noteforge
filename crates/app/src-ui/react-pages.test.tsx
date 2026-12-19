@@ -12,8 +12,10 @@ describe("react pages", () => {
     expect(html).toContain("Light");
     expect(html).toContain("Dark");
     expect(html).toContain("Interface size");
-    expect(html).toContain("Search or create anything");
     expect(html).toContain('aria-pressed="true"');
+    // one section is open at a time; every section is reachable from the list on the left
+    for (const name of ["Appearance", "Your vault", "Shortcuts", "Google Calendar", "Jira", "Ask with Claude", "Permissions"]) expect(html).toContain(name);
+    expect(html).toContain('aria-current="page"');
   });
 
   it("renders Secrets with its header and the privacy note, and no secret value", async () => {
