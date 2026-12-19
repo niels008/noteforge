@@ -32,6 +32,7 @@ export function ResearchOverview({ ideas, onOpen }: { ideas: PoIdea[]; onOpen: (
               <tr key={r.idea.title} className="border-b border-border last:border-b-0 hover:bg-muted/40">
                 <th scope="row" className="px-4 py-3 text-left font-medium">
                   <button type="button" className="cursor-pointer border-0 bg-transparent p-0 text-left text-sm font-medium text-foreground underline-offset-2 hover:underline" onClick={() => onOpen(r.idea)}>{r.idea.title}</button>
+                  {r.idea.docs.length > 0 && <span className="ml-2 text-xs font-normal text-muted-foreground" title={r.idea.docs.map((d) => d.title).join(", ")}>In Confluence</span>}
                 </th>
                 {r.asked.map((yes, k) => (
                   <td key={k} className="px-2 py-3 text-center">

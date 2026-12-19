@@ -4,4 +4,8 @@ export type ConfluenceStatus = {
 /**
  * Whether an Atlassian sign-in exists (it is the one from Settings > Atlassian).
  */
-connected: boolean, spaces: Array<string>, share_claude: boolean, };
+connected: boolean, spaces: Array<string>, share_claude: boolean, 
+/**
+ * Product also reads recently changed pages of the chosen spaces to find ideas.
+ */
+ideas: boolean, };

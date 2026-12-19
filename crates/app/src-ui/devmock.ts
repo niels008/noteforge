@@ -46,7 +46,8 @@ const events: EventView[] = [
   { id: "e5", title: "Dentist", notes: "", date: day(3), start: "09:00", end: "09:45", book: null, tags: [], done: false, readonly: false },
 ];
 const jira = { connected: false, site: "", email: "", jql: "assignee = currentUser() AND resolution = Unresolved", create_project: "" };
-const confluence = { spaces: [] as string[], share_claude: false };
+const confluence = { spaces: [] as string[], share_claude: false, ideas: true };
+const poProduct = { name: "", about: "" };
 const confluenceState = (): Result<"confluence_status"> => ({ connected: jira.connected, ...confluence });
 const jiraState = (): Result<"jira_status"> => ({ ...jira, issues: jira.connected ? 2 : 0, synced_ms: Date.now(), error: null });
 const JTASKS: TaskView[] = [
@@ -216,21 +217,23 @@ const handlers: Handlers = {
   brief_test: () => {},
   po_start: () => { po.phase = "running"; po.started = Date.now(); po.job++; },
   po_cancel: () => { po.phase = "idle"; },
+  po_set_product: ({ name, about }) => { poProduct.name = name.trim(); poProduct.about = about.trim(); return (handlers.po_status as () => Result<"po_status">)(); },
+  confluence_set_ideas: ({ enabled }) => { confluence.ideas = enabled; return confluenceState(); },
   po_set_status: ({ title, status }) => { poMarks[title.toLowerCase()] = status; },
   po_status: () => {
     if (po.phase === "running" && Date.now() - po.started > 1500) { po.phase = "idle"; po.done = true; }
     const DAY = 86_400_000;
-    const src = (k: number, customer: string, segment: string, ageDays: number) => ({ id: notes[k % notes.length]?.id ?? "x", title: ["Customer call, Harbor Logistics", "Sales feedback, Delta Retail", "Support sync, Northwind Care"][k] ?? "Call", customer, segment, date_ms: Date.now() - ageDays * DAY });
+    const src = (k: number, customer: string, segment: string, ageDays: number) => ({ id: notes[k % notes.length]?.id ?? "x", title: ["Customer call, Harbor Logistics", "Sales feedback, Delta Retail", "Support sync, Northwind Care"][k] ?? "Call", customer, segment, date_ms: Date.now() - ageDays * DAY, url: "" });
     const [s1, s2, s3] = [src(0, "Harbor Logistics", "Logistics", 3), src(1, "Delta Retail", "Retail", 9), src(2, "Northwind Care", "Healthcare", 20)];
     const ev = (s: typeof s1, quote: string, found = true, kind = "") => ({ source: s, quote, quote_found: found, kind });
-    const base = { similar_key: null as string | null, similar_title: null as string | null, is_new: false, status: "", runs: 1 };
+    const base = { docs: [] as { title: string; url: string }[], similar_key: null as string | null, similar_title: null as string | null, is_new: false, status: "", runs: 1 };
     const ideas = [
-      { ...base, title: "Bulk PDF export of payslips", why: "HR admins want to download all payslips of a month at once.", quote: "customers keep asking whether they can export the payslips as a PDF in bulk", quote_found: true, sources: [s1, s2, s3], similar_key: jira.connected ? "PAY-12" : null, similar_title: jira.connected ? "Export payslips to PDF" : null, runs: 3,
+      { ...base, title: "Bulk PDF export of payslips", docs: confluence.spaces.length ? [{ title: "Payslip export: design notes", url: "https://acme.atlassian.net/wiki/spaces/PAY/pages/101/Payslip+export" }] : [], why: "HR admins want to download all payslips of a month at once.", quote: "customers keep asking whether they can export the payslips as a PDF in bulk", quote_found: true, sources: [s1, s2, s3], similar_key: jira.connected ? "PAY-12" : null, similar_title: jira.connected ? "Export payslips to PDF" : null, runs: 3,
         evidence: [ev(s1, "we have to download every payslip one by one, a bulk PDF export would save us hours", true, "request"), ev(s2, "customers keep asking whether they can export the payslips as a PDF in bulk", true, "request"), ev(s3, "our HR team wants one PDF per month for the audit", true, "pain")] },
       { ...base, title: "Single sign-on with Microsoft", why: "IT wants one login.", quote: "we need SSO", quote_found: false, sources: [s2, s1], is_new: true, evidence: [ev(s2, "we could not go live without single sign-on with their own identity provider", true, "pain"), ev(s1, "we need SSO", false, "request")] },
       { ...base, title: "Audit trail view for rota changes", why: "People ask who changed a rota entry.", quote: "there is no audit trail in the UI, only in the logs", quote_found: true, sources: [s3], evidence: [ev(s3, "there is no audit trail in the UI, only in the logs")] },
     ];
-    return { phase: po.phase, progress: po.phase === "running" ? "Reading 1 of 2: Payroll migration" : "", ideas: po.done ? ideas.map((x) => ({ ...x, status: poMarks[x.title.toLowerCase()] ?? "" })) : [], notes_read: po.done ? [s1, s2, s3] : [], jira_issues: jira.connected ? 2 : 0, error: null, job: po.job, done: po.done, saved_ms: po.done ? Date.now() - 3600_000 : null };
+    return { phase: po.phase, progress: po.phase === "running" ? "Reading 1 of 2: Payroll migration" : "", ideas: po.done ? ideas.map((x) => ({ ...x, status: poMarks[x.title.toLowerCase()] ?? "" })) : [], notes_read: po.done ? [s1, s2, s3] : [], jira_issues: jira.connected ? 2 : 0, error: null, job: po.job, product: { ...poProduct }, done: po.done, saved_ms: po.done ? Date.now() - 3600_000 : null };
   },
   claude_status: () => claudeState(),
   claude_save_key: ({ key }) => { if (!key.startsWith("sk-ant-")) throw "that does not look like an Anthropic API key (it starts with sk-ant-)"; claude.key_set = true; return claudeState(); },
@@ -245,6 +248,7 @@ const handlers: Handlers = {
   confluence_set_spaces: ({ spaces }) => { confluence.spaces = spaces; return confluenceState(); },
   confluence_set_share_claude: ({ enabled }) => { confluence.share_claude = enabled; return confluenceState(); },
   confluence_open: () => null,
+  confluence_open_page: () => null,
   jira_status: () => jiraState(),
   jira_issue: ({ url }) => {
     if (!jira.connected) throw "connect Jira in Settings to see this issue";

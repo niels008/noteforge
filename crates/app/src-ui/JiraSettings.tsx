@@ -110,6 +110,11 @@ function ConfluenceBlock() {
           <Switch aria-label="Include Confluence pages when Claude answers" checked={st.share_claude} disabled={busy} onCheckedChange={(on) => void save(() => call("confluence_set_share_claude", { enabled: on }))} />
         </SettingRow>
       )}
+      {chosen.length > 0 && (
+        <SettingRow icon="lightbulb" title="Find Product ideas in these spaces too" text={st.ideas ? "On: Find ideas also reads pages changed in the chosen period (up to 8, read by the model on this computer only)." : "Off: Product ideas come from your meeting notes only."}>
+          <Switch aria-label="Use Confluence pages to find Product ideas" checked={st.ideas} disabled={busy} onCheckedChange={(on) => void save(() => call("confluence_set_ideas", { enabled: on }))} />
+        </SettingRow>
+      )}
       {error && <Alert variant="destructive">{error}</Alert>}
     </div>
   );

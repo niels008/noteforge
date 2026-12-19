@@ -12,4 +12,8 @@ segment: string,
 /**
  * When the note was last changed, in milliseconds since 1970 (for a meeting: when it was written).
  */
-date_ms: number, };
+date_ms: number, 
+/**
+ * Where to open it when it is not a note (a Confluence page); empty for notes.
+ */
+url: string, };

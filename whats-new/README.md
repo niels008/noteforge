@@ -6,6 +6,11 @@ When a feature is added, add a scenario to `scripts/whats-new/record.py`, record
 
 ## 2026-12-19
 
+### Product ideas use more sources, for your product
+On the Product page, tell Noteforge **which product you work on** (a name and one line about who uses it). Find ideas then looks for ideas for that product only. If you chose Confluence spaces in Settings > Atlassian, Find ideas also reads pages changed in the chosen period (up to 8; the model on this computer reads them, nothing is sent anywhere) and the quotes link back to the page. Each idea also shows **Already in Confluence** with the pages that seem to cover it, next to the existing "Maybe already PAY-12" for Jira. A switch in Settings > Atlassian turns the Confluence reading off.
+
+![Product, Confluence and your product](confluence-on-ideas.gif)
+
 ### Pain or request, and a weekly digest
 Each quote under a Product idea is now labelled **Pain** (a problem someone described) or **Request** (a specific ask), so you can tell "customers hurt here" from "customers asked for this". The Overview has a new "Said as" column, and **Copy digest** (above the ideas) gives a short Markdown summary for your weekly update: new ideas, ideas getting more attention, the strongest proof and what still needs a decision. Personal details are masked while the mask switch is on. Ideas from older runs have no label until you run Find ideas again.
 

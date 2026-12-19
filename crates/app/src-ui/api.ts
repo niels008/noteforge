@@ -137,6 +137,8 @@ export interface Commands {
   po_start: Cmd<{ days: number }, void>;
   po_status: Cmd<{}, PoStatus>;
   po_cancel: Cmd<{}, void>;
+  po_set_product: Cmd<{ name: string; about: string }, PoStatus>;
+  confluence_set_ideas: Cmd<{ enabled: boolean }, ConfluenceStatus>;
   po_set_status: Cmd<{ title: string; status: string }, void>;
   note_tasks: Cmd<{ id: string }, string[]>;
   note_tasks_ai: Cmd<{ id: string }, string[]>;
@@ -153,6 +155,7 @@ export interface Commands {
   confluence_set_spaces: Cmd<{ spaces: string[] }, ConfluenceStatus>;
   confluence_set_share_claude: Cmd<{ enabled: boolean }, ConfluenceStatus>;
   confluence_open: Cmd<{ id: string }, null>;
+  confluence_open_page: Cmd<{ url: string }, null>;
   jira_status: Cmd<{}, JiraStatus>;
   jira_connect: Cmd<{ site: string; email: string; token: string }, JiraStatus>;
   jira_disconnect: Cmd<{}, JiraStatus>;

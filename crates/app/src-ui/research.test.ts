@@ -4,9 +4,9 @@ import { cleanValue, digest, evidencePack, retag, saidText, strength, strengthTe
 
 const NOW = Date.UTC(2026, 11, 19);
 const D = 86_400_000;
-const src = (id: string, customer: string, ageDays: number, segment = "") => ({ id, title: `Call ${id}`, customer, segment, date_ms: NOW - ageDays * D });
+const src = (id: string, customer: string, ageDays: number, segment = "") => ({ id, title: `Call ${id}`, customer, segment, date_ms: NOW - ageDays * D, url: "" });
 const idea = (sources: ReturnType<typeof src>[], extra: Partial<PoIdea> = {}): PoIdea => ({
-  title: "Excel export", why: "Admins copy by hand", quote: "we need Excel export", quote_found: true, sources, similar_key: null, similar_title: null, is_new: false, status: "", runs: 1,
+  title: "Excel export", why: "Admins copy by hand", quote: "we need Excel export", quote_found: true, sources, docs: [], similar_key: null, similar_title: null, is_new: false, status: "", runs: 1,
   evidence: sources.map((s) => ({ source: s, quote: `quote from ${s.id}`, quote_found: true, kind: "" })), ...extra,
 });
 
@@ -52,7 +52,7 @@ describe("evidence pack", () => {
 });
 
 describe("overview", () => {
-  const src = (id: string, customer: string) => ({ id, title: id, customer, segment: "", date_ms: 0 });
+  const src = (id: string, customer: string) => ({ id, title: id, customer, segment: "", date_ms: 0, url: "" });
   const idea = (title: string, sources: ReturnType<typeof src>[]) => ({ title, why: "", quote: "", quote_found: false, sources, evidence: [], similar_key: null, similar_title: null, is_new: false, runs: 1, status: "" }) as unknown as import("./bindings/PoIdea").PoIdea;
   it("makes a column per customer, busiest first, and marks who asked", async () => {
     const { overview } = await import("./research");

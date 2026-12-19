@@ -25,6 +25,7 @@ const MAX_CHUNKS_PER_NOTE: usize = 3;
 const MAX_CHUNK_CHARS: usize = 24_000;
 const MAX_IDEAS_PER_CHUNK: usize = 8;
 
+const MAX_CONFLUENCE_PAGES: usize = 8;
 const SYSTEM: &str = "You help a product owner. From a meeting transcript or notes, find product feature ideas: things users, customers or colleagues ask for, complain about, or wish they could do, and problems that a new capability would solve. Output ONLY lines in this exact format, one per idea:\nIDEA: <short feature name> | <who needs it and why, in one sentence> | <a short exact quote from the text> | <pain or request>\nUse pain when the person describes a problem or frustration without asking for anything specific, and request when they ask for or propose a specific capability.\nDo not list tasks for people, bugs that are already being fixed, or topics that were only discussed. Write in the language of the text, but copy the quote exactly as written. If there are no ideas, output nothing.";
 
 #[derive(Clone, Serialize, Deserialize, PartialEq, Debug, TS)]
@@ -42,6 +43,9 @@ pub struct PoSource {
     #[serde(default)]
     #[ts(type = "number")]
     pub date_ms: u64,
+    /// Where to open it when it is not a note (a Confluence page); empty for notes.
+    #[serde(default)]
+    pub url: String,
 }
 
 /// One piece of proof for an idea: what was said, and in which call or note.
@@ -55,6 +59,32 @@ pub struct PoEvidence {
     /// "pain" (a problem described), "request" (a specific ask) or empty when unknown.
     #[serde(default)]
     pub kind: String,
+}
+
+/// The product the person works on, so the finder looks for ideas for it only. Stored in `po-product.json`.
+#[derive(Clone, Serialize, Deserialize, PartialEq, Debug, Default, TS)]
+#[ts(export)]
+pub struct PoProduct {
+    pub name: String,
+    /// One or two sentences: who uses it and what it is for.
+    pub about: String,
+}
+
+/// The extra rules added to the model's instructions when a product is set. Empty when it is not.
+fn product_rules(p: &PoProduct) -> String {
+    if p.name.trim().is_empty() {
+        return String::new();
+    }
+    let about = if p.about.trim().is_empty() { String::new() } else { format!(" About it: {}", p.about.trim()) };
+    format!("\nThe person who reads your ideas is the product owner of \"{}\".{about} Only list ideas that fit this product. Ignore ideas about other products, internal company matters and general chat.", p.name.trim())
+}
+
+/// A Confluence page that already seems to cover an idea.
+#[derive(Clone, Serialize, Deserialize, PartialEq, Debug, TS)]
+#[ts(export)]
+pub struct PoDoc {
+    pub title: String,
+    pub url: String,
 }
 
 pub const CUSTOMER_PREFIX: &str = "customer/";
@@ -91,6 +121,9 @@ pub struct PoIdea {
     /// The proof: one quote per call or note where it came up.
     #[serde(default)]
     pub evidence: Vec<PoEvidence>,
+    /// Confluence pages (in the spaces chosen in Settings) that seem to cover this idea already. Empty when Confluence is not set up.
+    #[serde(default)]
+    pub docs: Vec<PoDoc>,
 }
 
 fn one() -> u32 {
@@ -196,7 +229,7 @@ fn merge(found: Vec<(Raw, PoSource)>) -> Vec<PoIdea> {
             None => out.push((
                 PoIdea {
                     evidence: if raw.quote.is_empty() { vec![] } else { vec![PoEvidence { source: src.clone(), quote: raw.quote.clone(), quote_found: raw.quote_found, kind: raw.kind.clone() }] },
-                    title: raw.title, why: raw.why, quote: raw.quote, quote_found: raw.quote_found, sources: vec![src], similar_key: None, similar_title: None, is_new: false, status: String::new(), runs: 1,
+                    title: raw.title, why: raw.why, quote: raw.quote, quote_found: raw.quote_found, sources: vec![src], similar_key: None, similar_title: None, is_new: false, status: String::new(), runs: 1, docs: vec![],
                 },
                 t,
             )),
@@ -333,6 +366,8 @@ pub struct PoStatus {
     /// When the shown run was saved (milliseconds since 1970), if it was.
     #[ts(type = "number | null")]
     pub saved_ms: Option<u64>,
+    /// The product the person works on (may be empty).
+    pub product: PoProduct,
 }
 
 #[derive(Default)]
@@ -355,6 +390,8 @@ pub struct PoState {
     cancel: AtomicBool,
     path: Option<PathBuf>,
     pub(crate) marks: Mutex<HashMap<String, String>>,
+    product: Mutex<PoProduct>,
+    product_path: Option<PathBuf>,
     history: Mutex<Vec<Vec<String>>>,
 }
 
@@ -368,7 +405,9 @@ impl PoState {
         if history.is_empty() && !saved.ideas.is_empty() {
             history.push(saved.ideas.iter().map(|i| i.title.clone()).collect()); // a file from before the history existed
         }
-        PoState { path: Some(path), marks: Mutex::new(saved.marks), history: Mutex::new(history), ..PoState::default() }
+        let product_path = dir.join("po-product.json");
+        let product = std::fs::read(&product_path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        PoState { path: Some(path), product: Mutex::new(product), product_path: Some(product_path), marks: Mutex::new(saved.marks), history: Mutex::new(history), ..PoState::default() }
     }
 
     /// Writes the shown run, your decisions and the history to disk. A failed save only means the page is empty after a restart.
@@ -399,7 +438,25 @@ impl PoState {
             job: j.n,
             done: j.done,
             saved_ms: j.saved_ms,
+            product: self.product.lock().unwrap().clone(),
         }
+    }
+
+    pub fn product(&self) -> PoProduct {
+        self.product.lock().unwrap().clone()
+    }
+
+    pub fn set_product(&self, name: &str, about: &str) -> Result<(), String> {
+        let (name, about) = (name.trim(), about.trim());
+        if name.chars().count() > 80 || about.chars().count() > 400 {
+            return Err("keep the name under 80 and the description under 400 characters".into());
+        }
+        let p = PoProduct { name: name.into(), about: about.into() };
+        if let Some(path) = &self.product_path {
+            std::fs::write(path, serde_json::to_vec_pretty(&p).map_err(|e| e.to_string())?).map_err(|_| "could not save the product".to_string())?;
+        }
+        *self.product.lock().unwrap() = p;
+        Ok(())
     }
 }
 
@@ -445,6 +502,12 @@ pub fn po_set_status(p: PoShared, title: String, status: String) -> Result<(), S
 }
 
 #[tauri::command]
+pub fn po_set_product(p: PoShared, name: String, about: String) -> Result<PoStatus, String> {
+    p.set_product(&name, &about)?;
+    Ok(p.status())
+}
+
+#[tauri::command]
 pub fn po_cancel(p: PoShared) {
     p.cancel.store(true, Ordering::SeqCst);
 }
@@ -484,6 +547,7 @@ pub fn po_start(app: tauri::AppHandle, p: PoShared, a: AskShared, days: u32) -> 
             (key, title)
         })
         .collect();
+    let product = p.product();
     let previous: Vec<String> = p.history.lock().unwrap().last().cloned().unwrap_or_default();
     let earlier: Vec<Vec<String>> = p.history.lock().unwrap().clone();
     let marks: HashMap<String, String> = p.marks.lock().unwrap().clone();
@@ -497,8 +561,29 @@ pub fn po_start(app: tauri::AppHandle, p: PoShared, a: AskShared, days: u32) -> 
     p.cancel.store(false, Ordering::SeqCst);
     let (app2, p2, a2) = (app.clone(), p.inner().clone(), a.inner().clone());
     tauri::async_runtime::spawn_blocking(move || {
+        let system = format!("{SYSTEM}{}", product_rules(&product));
         let meet = app2.state::<MeetState>();
         let qwen = meet_is_qwen(&app2);
+        // Recently changed pages of the Confluence spaces you chose are read like meeting notes (by the model on this computer only).
+        let mut meetings = meetings;
+        let mut urls: HashMap<String, String> = HashMap::new();
+        {
+            let conf = app2.state::<Arc<crate::confluence::Confluence>>();
+            if conf.use_for_ideas() {
+                if let Some(creds) = app2.state::<Arc<crate::jira::Jira>>().creds() {
+                    p2.job.lock().unwrap().progress = "Reading Confluence pages…".into();
+                    match conf.recent_pages(&creds, days, MAX_CONFLUENCE_PAGES, MAX_CHUNK_CHARS) {
+                        Ok(pages) => {
+                            for pg in pages {
+                                urls.insert(pg.id.clone(), pg.url);
+                                meetings.push((pg.id, pg.title, pg.text, pg.modified_ms));
+                            }
+                        }
+                        Err(e) => p2.job.lock().unwrap().error = Some(format!("Confluence was skipped: {e}")),
+                    }
+                }
+            }
+        }
         let total = meetings.len();
         let result = a2.with_llm(&meet, |llm| {
             let chunk_chars = ((llm.n_ctx as usize).saturating_sub(3000).max(2000) * 3).min(MAX_CHUNK_CHARS);
@@ -509,13 +594,13 @@ pub fn po_start(app: tauri::AppHandle, p: PoShared, a: AskShared, days: u32) -> 
                 }
                 p2.job.lock().unwrap().progress = format!("Reading {} of {}: {}", k + 1, total, title);
                 let (customer, segment) = meta.get(id).cloned().unwrap_or_default();
-                let src = PoSource { id: id.clone(), title: title.clone(), customer, segment, date_ms: *date_ms };
+                let src = PoSource { id: id.clone(), title: title.clone(), customer, segment, date_ms: *date_ms, url: urls.get(id).cloned().unwrap_or_default() };
                 for piece in chunks(body, chunk_chars, MAX_CHUNKS_PER_NOTE) {
                     if p2.cancel.load(Ordering::SeqCst) {
                         break;
                     }
                     let no_think = if qwen { "\n/no_think" } else { "" };
-                    let raw = llm.complete(SYSTEM, &format!("{piece}\n\nList the feature ideas.{no_think}"), 700, &mut |_| {})?;
+                    let raw = llm.complete(&system, &format!("{piece}\n\nList the feature ideas.{no_think}"), 700, &mut |_| {})?;
                     for r in parse_ideas(&summary::strip_think(&raw), &piece) {
                         found.push((r, src.clone()));
                     }
@@ -531,6 +616,19 @@ pub fn po_start(app: tauri::AppHandle, p: PoShared, a: AskShared, days: u32) -> 
             }
             Ok(())
         });
+        // What Confluence already says about each idea (read-only search from this computer; nothing goes to the model).
+        if result.is_ok() && !p2.cancel.load(Ordering::SeqCst) {
+            let titles: Vec<String> = p2.job.lock().unwrap().ideas.iter().map(|i| i.title.clone()).collect();
+            if let Some(creds) = app2.state::<Arc<crate::jira::Jira>>().creds() {
+                let conf = app2.state::<Arc<crate::confluence::Confluence>>();
+                if conf.has_spaces() {
+                    let found: Vec<Vec<PoDoc>> = titles.iter().map(|t| conf.search_all(&creds, t).unwrap_or_default().into_iter().take(3).map(|p| PoDoc { title: p.title, url: p.url }).collect()).collect();
+                    for (idea, docs) in p2.job.lock().unwrap().ideas.iter_mut().zip(found) {
+                        idea.docs = docs;
+                    }
+                }
+            }
+        }
         let mut j = p2.job.lock().unwrap();
         j.running = false;
         j.done = result.is_ok();
@@ -568,7 +666,7 @@ mod tests {
     #[test]
     fn every_call_that_raised_an_idea_keeps_its_own_quote_as_evidence() {
         let raw = |t: &str, q: &str, found: bool| Raw { title: t.into(), why: "why".into(), quote: q.into(), quote_found: found, kind: String::new() };
-        let s = |id: &str, c: &str| PoSource { id: id.into(), title: id.into(), customer: c.into(), segment: "Enterprise".into(), date_ms: 5 };
+        let s = |id: &str, c: &str| PoSource { id: id.into(), title: id.into(), customer: c.into(), segment: "Enterprise".into(), date_ms: 5, url: String::new() };
         let ideas = merge(vec![
             (raw("Export schedules to Excel", "we need Excel export", true), s("a", "Acme")),
             (raw("Excel export of schedules", "please add Excel export", true), s("b", "Bram")),
@@ -582,7 +680,7 @@ mod tests {
 
     #[test]
     fn ideas_missing_from_the_previous_run_are_new_and_a_run_is_saved_and_loaded() {
-        let idea = |t: &str| PoIdea { title: t.into(), why: String::new(), quote: String::new(), quote_found: false, sources: vec![], similar_key: None, similar_title: None, is_new: false, status: String::new(), runs: 1, evidence: vec![] };
+        let idea = |t: &str| PoIdea { title: t.into(), why: String::new(), quote: String::new(), quote_found: false, sources: vec![], similar_key: None, similar_title: None, is_new: false, status: String::new(), runs: 1, evidence: vec![], docs: vec![] };
         let mut ideas = vec![idea("Export schedules to Excel"), idea("Single sign-on with own identity provider")];
         mark_new(&mut ideas, &["Excel export of schedules".to_string(), "Export schedules to Excel".to_string()]);
         assert_eq!((ideas[0].is_new, ideas[1].is_new), (false, true));
@@ -594,7 +692,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let p = PoState::open(&dir);
         assert!(!p.status().done);
-        save_saved(p.path.as_ref().unwrap(), &Saved { saved_ms: 5, ideas, notes_read: vec![PoSource { id: "a".into(), title: "A".into(), customer: String::new(), segment: String::new(), date_ms: 0 }], ..Saved::default() });
+        save_saved(p.path.as_ref().unwrap(), &Saved { saved_ms: 5, ideas, notes_read: vec![PoSource { id: "a".into(), title: "A".into(), customer: String::new(), segment: String::new(), date_ms: 0, url: String::new() }], ..Saved::default() });
         let again = PoState::open(&dir).status();
         assert!(again.done && again.ideas.len() == 2 && again.saved_ms == Some(5) && again.notes_read.len() == 1);
         let _ = std::fs::remove_dir_all(&dir);
@@ -602,7 +700,7 @@ mod tests {
 
     #[test]
     fn decisions_are_remembered_for_similar_ideas_and_runs_are_counted() {
-        let idea = |t: &str| PoIdea { title: t.into(), why: String::new(), quote: String::new(), quote_found: false, sources: vec![], similar_key: None, similar_title: None, is_new: true, status: String::new(), runs: 1, evidence: vec![] };
+        let idea = |t: &str| PoIdea { title: t.into(), why: String::new(), quote: String::new(), quote_found: false, sources: vec![], similar_key: None, similar_title: None, is_new: true, status: String::new(), runs: 1, evidence: vec![], docs: vec![] };
         let mut ideas = vec![idea("Export schedules to Excel"), idea("Single sign-on")];
         let marks: HashMap<String, String> = [("excel export of schedules".to_string(), "rejected".to_string())].into_iter().collect();
         apply_marks(&mut ideas, &marks);
@@ -613,13 +711,28 @@ mod tests {
     }
 
     fn src(id: &str) -> PoSource {
-        PoSource { id: id.into(), title: id.into(), customer: String::new(), segment: String::new(), date_ms: 0 }
+        PoSource { id: id.into(), title: id.into(), customer: String::new(), segment: String::new(), date_ms: 0, url: String::new() }
     }
 
     #[test]
     fn an_idea_line_can_say_whether_it_is_a_pain_or_a_request() {
         let r = parse_ideas("IDEA: Bulk export | admins | we export by hand every month | Pain\nIDEA: Single sign-on | IT | we need single sign-on now | request\nIDEA: Dark mode | someone | I like dark things a lot | whatever\nIDEA: Audit trail | people | who changed this entry | ", "we export by hand every month. we need single sign-on now. I like dark things a lot. who changed this entry");
         assert_eq!(r.iter().map(|x| x.kind.as_str()).collect::<Vec<_>>(), vec!["pain", "request", "", ""]);
+    }
+
+    #[test]
+    fn the_product_is_remembered_and_shapes_the_instructions() {
+        assert_eq!(product_rules(&PoProduct::default()), "");
+        let r = product_rules(&PoProduct { name: "Payslip portal".into(), about: "HR admins publish payslips.".into() });
+        assert!(r.contains("\"Payslip portal\"") && r.contains("HR admins publish payslips.") && r.contains("Only list ideas that fit this product"));
+        let d = std::env::temp_dir().join(format!("nf-po-product-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let p = PoState::open(&d);
+        assert_eq!(p.product(), PoProduct::default());
+        p.set_product("  Payslip portal ", "For HR admins").unwrap();
+        assert_eq!(PoState::open(&d).product(), PoProduct { name: "Payslip portal".into(), about: "For HR admins".into() });
+        assert!(p.set_product(&"x".repeat(81), "").is_err());
+        let _ = std::fs::remove_dir_all(d);
     }
 
     #[test]

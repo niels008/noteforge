@@ -19,12 +19,25 @@ use crate::jira::{agent, auth_header, Creds, Jira};
 const MAX_SPACES: usize = 20;
 const MAX_RESULTS: usize = 8;
 
-#[derive(Serialize, Deserialize, Clone, Default)]
+#[derive(Serialize, Deserialize, Clone)]
 struct Prefs {
     spaces: Vec<String>,
     /// Whether Claude may be shown these pages when it answers. Off by default.
     #[serde(default)]
     share_claude: bool,
+    /// Whether Product may read recently changed pages of these spaces to find ideas (read on this computer by the local model only).
+    #[serde(default = "yes")]
+    ideas: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+impl Default for Prefs {
+    fn default() -> Self {
+        Prefs { spaces: Vec::new(), share_claude: false, ideas: true }
+    }
 }
 
 #[derive(Serialize, TS)]
@@ -41,6 +54,17 @@ pub struct ConfluenceStatus {
     pub connected: bool,
     pub spaces: Vec<String>,
     pub share_claude: bool,
+    /// Product also reads recently changed pages of the chosen spaces to find ideas.
+    pub ideas: bool,
+}
+
+/// A page read in full for the idea finder. Memory only.
+pub struct PageText {
+    pub id: String,
+    pub title: String,
+    pub url: String,
+    pub text: String,
+    pub modified_ms: u64,
 }
 
 /// A page found for a question. `id` is `c:<page id>`.
@@ -89,11 +113,11 @@ const STOP: [&str; 24] = [
 ];
 
 /// The Confluence search for these words in these spaces. Only checked words and keys go in.
-fn cql(words: &[String], spaces: &[String]) -> Option<String> {
+fn cql(words: &[String], spaces: &[String], all: bool) -> Option<String> {
     if words.is_empty() || spaces.is_empty() || !spaces.iter().all(|s| valid_space(s)) {
         return None;
     }
-    let w = words.iter().map(|w| format!("text ~ \"{w}\"")).collect::<Vec<_>>().join(" OR ");
+    let w = words.iter().map(|w| format!("text ~ \"{w}\"")).collect::<Vec<_>>().join(if all { " AND " } else { " OR " });
     let s = spaces.iter().map(|s| format!("\"{s}\"")).collect::<Vec<_>>().join(",");
     Some(format!("type = page AND space in ({s}) AND ({w})"))
 }
@@ -119,6 +143,51 @@ fn parse_pages(site: &str, v: &serde_json::Value) -> Vec<Page> {
             Some(Page { id: format!("c:{id}"), title: clean_excerpt(&title), excerpt: clean_excerpt(r.get("excerpt").and_then(|e| e.as_str()).unwrap_or("")), url: format!("{site}/wiki{rel}") })
         })
         .take(MAX_RESULTS)
+        .collect()
+}
+
+/// Confluence page bodies are HTML-like; this keeps the readable text: tags removed, entities decoded, blank runs squeezed.
+fn html_to_text(html: &str) -> String {
+    let mut out = String::with_capacity(html.len() / 2);
+    let mut in_tag = false;
+    let mut tag = String::new();
+    for ch in html.chars() {
+        match ch {
+            '<' => {
+                in_tag = true;
+                tag.clear();
+            }
+            '>' if in_tag => {
+                in_tag = false;
+                let name = tag.trim_start_matches('/').split(|c: char| !c.is_ascii_alphanumeric()).next().unwrap_or("").to_ascii_lowercase();
+                if matches!(name.as_str(), "p" | "br" | "li" | "tr" | "h1" | "h2" | "h3" | "h4" | "div") {
+                    out.push('\n');
+                } else if matches!(name.as_str(), "td" | "th") {
+                    out.push(' ');
+                }
+            }
+            c if in_tag => tag.push(c),
+            c => out.push(c),
+        }
+    }
+    let out = out.replace("&nbsp;", " ").replace("&amp;", "&").replace("&quot;", "\"").replace("&#39;", "'").replace("&lt;", "<").replace("&gt;", ">");
+    out.lines().map(|l| l.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n")
+}
+
+fn parse_page_texts(site: &str, v: &serde_json::Value, limit: usize, max_chars: usize) -> Vec<PageText> {
+    let Some(list) = v.get("results").and_then(|r| r.as_array()) else { return vec![] };
+    list.iter()
+        .filter_map(|r| {
+            let id = r.get("id")?.as_str().filter(|i| !i.is_empty() && i.len() <= 20 && i.chars().all(|c| c.is_ascii_digit()))?;
+            let rel = r.pointer("/_links/webui").and_then(|u| u.as_str()).filter(|u| u.starts_with('/') && !u.starts_with("//") && !u.contains(char::is_whitespace))?;
+            let text: String = html_to_text(r.pointer("/body/storage/value").and_then(|b| b.as_str()).unwrap_or("")).chars().take(max_chars).collect();
+            if text.chars().count() < 40 {
+                return None;
+            }
+            let modified_ms = r.pointer("/version/when").and_then(|w| w.as_str()).and_then(|w| chrono::DateTime::parse_from_rfc3339(w).ok()).map(|d| d.timestamp_millis().max(0) as u64).unwrap_or(0);
+            Some(PageText { id: format!("c:{id}"), title: clean_excerpt(r.get("title").and_then(|t| t.as_str()).unwrap_or("")), url: format!("{site}/wiki{rel}"), text, modified_ms })
+        })
+        .take(limit)
         .collect()
 }
 
@@ -152,11 +221,22 @@ impl Confluence {
 
     pub fn status(&self, connected: bool) -> ConfluenceStatus {
         let i = self.inner.lock().unwrap();
-        ConfluenceStatus { connected, spaces: i.prefs.spaces.clone(), share_claude: i.prefs.share_claude }
+        ConfluenceStatus { connected, spaces: i.prefs.spaces.clone(), share_claude: i.prefs.share_claude, ideas: i.prefs.ideas }
     }
 
     pub fn share_claude(&self) -> bool {
         self.inner.lock().unwrap().prefs.share_claude
+    }
+
+    pub fn use_for_ideas(&self) -> bool {
+        let i = self.inner.lock().unwrap();
+        i.prefs.ideas && !i.prefs.spaces.is_empty()
+    }
+
+    pub fn set_ideas(&self, on: bool) {
+        let mut i = self.inner.lock().unwrap();
+        i.prefs.ideas = on;
+        self.save(&i.prefs);
     }
 
     pub fn has_spaces(&self) -> bool {
@@ -209,8 +289,21 @@ impl Confluence {
 
     /// One search in the chosen spaces for a question. Nothing is kept except the addresses of the pages found.
     pub fn search(&self, c: &Creds, question: &str) -> Result<Vec<Page>, String> {
+        self.search_for(c, question, false)
+    }
+
+    /// Pages that contain all the important words of a short text (an idea's title): what is already written down about it.
+    pub fn search_all(&self, c: &Creds, title: &str) -> Result<Vec<Page>, String> {
+        self.search_for(c, title, true)
+    }
+
+    fn search_for(&self, c: &Creds, question: &str, all: bool) -> Result<Vec<Page>, String> {
         let spaces = self.inner.lock().unwrap().prefs.spaces.clone();
-        let Some(q) = cql(&search_words(question), &spaces) else { return Ok(vec![]) };
+        let mut words = search_words(question);
+        if all {
+            words.truncate(4);
+        }
+        let Some(q) = cql(&words, &spaces, all) else { return Ok(vec![]) };
         let v = get(c, &format!("/wiki/rest/api/search?limit={MAX_RESULTS}&cql={}", pct(&q)))?;
         let pages = parse_pages(&c.site, &v);
         let mut i = self.inner.lock().unwrap();
@@ -221,6 +314,20 @@ impl Confluence {
         let extra = i.urls.len().saturating_sub(100);
         i.urls.drain(..extra);
         Ok(pages)
+    }
+
+    /// The pages of the chosen spaces that changed in the last `days` days, newest first, as plain text (at most `limit`, each cut to `max_chars`).
+    /// They are read by the model on this computer and kept nowhere.
+    pub fn recent_pages(&self, c: &Creds, days: u32, limit: usize, max_chars: usize) -> Result<Vec<PageText>, String> {
+        let spaces = self.inner.lock().unwrap().prefs.spaces.clone();
+        if spaces.is_empty() || !spaces.iter().all(|s| valid_space(s)) {
+            return Ok(vec![]);
+        }
+        let since = (chrono::Utc::now() - chrono::Duration::days(i64::from(days))).format("%Y-%m-%d");
+        let s = spaces.iter().map(|s| format!("\"{s}\"")).collect::<Vec<_>>().join(",");
+        let q = format!("type = page AND space in ({s}) AND lastmodified >= \"{since}\" ORDER BY lastmodified DESC");
+        let v = get(c, &format!("/wiki/rest/api/content/search?limit={limit}&expand=body.storage,version&cql={}", pct(&q)))?;
+        Ok(parse_page_texts(&c.site, &v, limit, max_chars))
     }
 
     pub fn url_of(&self, id: &str) -> Option<String> {
@@ -261,10 +368,31 @@ pub fn confluence_set_share_claude(c: ConfluenceShared, j: crate::jira::JiraStat
 }
 
 #[tauri::command]
+pub fn confluence_set_ideas(c: ConfluenceShared, j: crate::jira::JiraState, enabled: bool) -> ConfluenceStatus {
+    c.set_ideas(enabled);
+    c.status(j.creds().is_some())
+}
+
+#[tauri::command]
 pub fn confluence_open(c: ConfluenceShared, id: String) -> Result<(), String> {
     let url = c.url_of(&id).ok_or("that page is not loaded")?;
     crate::gcal::open_in_browser(&url);
     Ok(())
+}
+
+/// Opens a page address saved with an idea, only when it is a Confluence page on the connected site.
+#[tauri::command]
+pub fn confluence_open_page(j: crate::jira::JiraState, url: String) -> Result<(), String> {
+    let site = j.creds().ok_or("connect Atlassian in Settings first")?.site;
+    if !page_url_ok(&site, &url) {
+        return Err("that is not a Confluence page on your site".into());
+    }
+    crate::gcal::open_in_browser(&url);
+    Ok(())
+}
+
+fn page_url_ok(site: &str, url: &str) -> bool {
+    url.strip_prefix(&format!("{site}/wiki/")).is_some_and(|rest| !rest.is_empty() && !rest.contains(char::is_whitespace) && !rest.contains('@') && !url.contains(".."))
 }
 
 #[cfg(test)]
@@ -279,12 +407,40 @@ mod tests {
     fn a_question_becomes_a_safe_search_in_the_chosen_spaces_only() {
         let w = search_words("What does the \"payroll\" export do? OR space = SECRET");
         assert_eq!(w, vec!["payroll", "export", "space", "secret"]);
-        let q = cql(&w, &["PAY".into(), "~me".into()]).unwrap();
+        let q = cql(&w, &["PAY".into(), "~me".into()], false).unwrap();
         assert_eq!(q, "type = page AND space in (\"PAY\",\"~me\") AND (text ~ \"payroll\" OR text ~ \"export\" OR text ~ \"space\" OR text ~ \"secret\")");
         assert!(!q.contains("SECRET\" OR"));
-        assert_eq!(cql(&w, &[]), None, "no spaces chosen: no search");
-        assert_eq!(cql(&[], &["PAY".into()]), None);
-        assert_eq!(cql(&w, &["PAY\") OR space = (\"X".into()]), None);
+        assert_eq!(cql(&w, &[], false), None, "no spaces chosen: no search");
+        assert_eq!(cql(&[], &["PAY".into()], false), None);
+        assert_eq!(cql(&w, &["PAY\") OR space = (\"X".into()], false), None);
+    }
+
+    #[test]
+    fn only_confluence_pages_on_the_connected_site_can_be_opened() {
+        let site = "https://acme.atlassian.net";
+        assert!(page_url_ok(site, "https://acme.atlassian.net/wiki/spaces/PAY/pages/1/Title"));
+        for bad in ["https://evil.example/wiki/spaces/A", "https://acme.atlassian.net.evil.com/wiki/x", "https://acme.atlassian.net/wiki/", "https://acme.atlassian.net/browse/PAY-1", "https://acme.atlassian.net/wiki/../x", "file:///etc/passwd"] {
+            assert!(!page_url_ok(site, bad), "{bad}");
+        }
+        let w = vec!["salary".to_string(), "insight".to_string()];
+        assert!(cql(&w, &["PAY".into()], true).unwrap().contains("text ~ \"salary\" AND text ~ \"insight\""));
+    }
+
+    #[test]
+    fn page_bodies_become_plain_text_and_short_or_odd_pages_are_skipped() {
+        let v = serde_json::json!({"results": [
+            {"id": "7", "title": "Customer interviews Q4", "_links": {"webui": "/spaces/RES/pages/7/Interviews"}, "version": {"when": "2026-12-10T09:30:00.000Z"},
+             "body": {"storage": {"value": "<h1>Findings</h1><p>Admins say &quot;exports take hours&quot;</p><ul><li>No bulk PDF</li><li>No audit trail</li></ul><table><tr><td>a</td><td>b</td></tr></table>"}}},
+            {"id": "8", "title": "Tiny", "_links": {"webui": "/spaces/RES/pages/8/T"}, "body": {"storage": {"value": "<p>hi</p>"}}},
+            {"id": "x/9", "title": "Bad id", "_links": {"webui": "/spaces/RES/pages/9/T"}, "body": {"storage": {"value": "<p>this text is long enough to be kept as a page body</p>"}}}
+        ]});
+        let p = parse_page_texts("https://acme.atlassian.net", &v, 8, 12_000);
+        assert_eq!(p.len(), 1);
+        assert_eq!(p[0].id, "c:7");
+        assert_eq!(p[0].url, "https://acme.atlassian.net/wiki/spaces/RES/pages/7/Interviews");
+        assert!(p[0].text.contains("Findings\nAdmins say \"exports take hours\"\nNo bulk PDF\nNo audit trail"), "{}", p[0].text);
+        assert!(!p[0].text.contains('<') && p[0].modified_ms > 0);
+        assert_eq!(parse_page_texts("https://a.atlassian.net", &v, 8, 60)[0].text.chars().count(), 60, "cut to the limit");
     }
 
     #[test]

@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { PoIdea } from "./bindings/PoIdea";
 import type { PoStatus } from "./bindings/PoStatus";
+import type { PoProduct } from "./bindings/PoProduct";
 import { go, openItem } from "./nav";
 import { openNoteAtQuote } from "./notes";
 import { addLink } from "./tasklinks";
@@ -12,6 +13,7 @@ import { createTaskFromText } from "./tasks";
 import { ask, call, toast } from "./ui";
 import { Badge } from "./components/ui/badge";
 import { Button, Chip } from "./components/ui/button";
+import { Input } from "./components/ui/input";
 import { Card } from "./components/ui/card";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./components/ui/dropdown-menu";
 import { Icon } from "./components/ui/icon";
@@ -33,11 +35,45 @@ import { S, reload } from "./store";
 export function ideaText(i: PoIdea, mask = false): string {
   const lines = [`Feature idea: ${i.title}`, i.why && `Why: ${i.why}`, `Proof: ${strengthText(strength(i, Date.now()), Date.now())}`, i.quote && `Evidence: "${i.quote}"${i.quote_found ? "" : " (not found word for word in the notes)"}`, `Raised in: ${i.sources.map((s) => s.title).join(", ")}`];
   if (i.similar_key) lines.push(`Possibly the same as ${i.similar_key}: ${i.similar_title}`);
+  if (i.docs.length) lines.push(`Already in Confluence: ${i.docs.map((d) => d.title).join(", ")}`);
   const text = lines.filter(Boolean).join("\n");
   return mask ? maskPersonal(text) : text;
 }
 
 export const ideaAnchor = (i: PoIdea): string => "idea-" + i.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 60);
+
+/** Which product the ideas are for. Asked once; the finder then looks for ideas for this product only. */
+function ProductCard({ product, onSaved }: { product: PoProduct; onSaved: (s: PoStatus) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState(product.name);
+  const [about, setAbout] = useState(product.about);
+  const [busy, setBusy] = useState(false);
+  const empty = !product.name;
+  const save = async () => {
+    setBusy(true);
+    try { onSaved(await call("po_set_product", { name, about })); setEditing(false); } catch (e) { toast(String(e), true); } finally { setBusy(false); }
+  };
+  if (!empty && !editing) {
+    return (
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="text-muted-foreground">Ideas for</span><b>{product.name}</b>
+        {product.about && <span className="text-muted-foreground">{product.about}</span>}
+        <Button variant="ghost" size="sm" onClick={() => { setName(product.name); setAbout(product.about); setEditing(true); }}>Edit</Button>
+      </div>
+    );
+  }
+  return (
+    <Card className="flex flex-col gap-2 p-4 text-sm">
+      <div><b>Which product do you work on?</b> <span className="text-muted-foreground">Ideas are then found for this product only, not for everything that was discussed. It stays on this computer.</span></div>
+      <Input aria-label="Product name" placeholder="Product name, for example Payslip portal" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
+      <Input aria-label="What the product is for" placeholder="Who uses it and what for (optional)" maxLength={400} value={about} onChange={(e) => setAbout(e.target.value)} />
+      <div className="flex gap-2">
+        <Button variant="default" disabled={busy || (!name.trim() && !empty)} onClick={() => void save()}>Save</Button>
+        {!empty && <Button onClick={() => setEditing(false)}>Cancel</Button>}
+      </div>
+    </Card>
+  );
+}
 
 function Idea({ i, mask, project, onStatus }: { i: PoIdea; mask: boolean; project: string; onStatus: (s: PoStatus) => void }) {
   const [made, setMade] = useState(false);
@@ -57,7 +93,10 @@ function Idea({ i, mask, project, onStatus }: { i: PoIdea; mask: boolean; projec
       toast("Saved in the Research folder");
     } catch (e) { toast(String(e), true); }
   }
-  const open = (id: string) => { go({ page: "notes" }); openItem("note", id); };
+  const open = (id: string, url = "") => {
+    if (id.startsWith("c:") && url) { void call("confluence_open_page", { url }).catch((e) => toast(String(e), true)); return; }
+    go({ page: "notes" }); openItem("note", id);
+  };
   async function makeTask() {
     const id = await createTaskFromText(`Idea: ${i.title}`, { notes: addLink(i.why, i.sources[0]?.title ?? "") });
     if (id) { setMade(true); toast("Task created"); }
@@ -90,6 +129,12 @@ function Idea({ i, mask, project, onStatus }: { i: PoIdea; mask: boolean; projec
       </div>
         {i.why && <div className="text-[15px] leading-relaxed">{i.why}</div>}
         <div className="text-xs text-muted-foreground" aria-label="How strong the proof is">{strengthText(sg, now)}</div>
+        {i.docs.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+            Already in Confluence:
+            {i.docs.map((d) => <Chip key={d.url} title={d.url} onClick={() => void call("confluence_open_page", { url: d.url }).catch((e) => toast(String(e), true))}>{d.title}</Chip>)}
+          </div>
+        )}
       </div>
       {evidence.length > 0 && (
         <div className="flex flex-col gap-3 border-t border-border pt-4">
@@ -102,9 +147,9 @@ function Idea({ i, mask, project, onStatus }: { i: PoIdea; mask: boolean; projec
               </blockquote>
               <figcaption className="flex flex-wrap items-center gap-x-2 gap-y-1.5 pl-9 text-xs text-muted-foreground">
                 {e.kind && <Badge variant={e.kind === "pain" ? "amber" : "green"}>{e.kind === "pain" ? "Pain" : "Request"}</Badge>}{e.source.customer && <Badge>{e.source.customer}</Badge>}{e.source.segment && <Badge>{e.source.segment}</Badge>}
-                <Chip onClick={() => open(e.source.id)}>{e.source.title}</Chip>
+                <Chip onClick={() => open(e.source.id, e.source.url)}>{e.source.title}</Chip>
                 {e.source.date_ms > 0 && <span>{new Date(e.source.date_ms).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</span>}
-                {e.quote_found && <button type="button" className="cursor-pointer border-0 bg-transparent p-0 text-xs text-foreground underline underline-offset-2" onClick={() => openNoteAtQuote(e.source.id, e.quote)}>Show in transcript</button>}
+                {e.quote_found && !e.source.id.startsWith("c:") && <button type="button" className="cursor-pointer border-0 bg-transparent p-0 text-xs text-foreground underline underline-offset-2" onClick={() => openNoteAtQuote(e.source.id, e.quote)}>Show in transcript</button>}
               </figcaption>
             </figure>
           ))}
@@ -115,7 +160,7 @@ function Idea({ i, mask, project, onStatus }: { i: PoIdea; mask: boolean; projec
         <Select aria-label="Decision" className="h-8 w-32" value={i.status} onChange={(e) => void call("po_set_status", { title: i.title, status: e.target.value }).then(() => call("po_status")).then(onStatus)}>
           <option value="">Open</option><option value="planned">Planned</option><option value="done">Done</option><option value="rejected">Rejected</option>
         </Select>
-        {evidence.length === 0 && i.sources.length > 0 && <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">From {i.sources.map((s) => <Chip key={s.id} onClick={() => open(s.id)}>{s.title}</Chip>)}</span>}
+        {evidence.length === 0 && i.sources.length > 0 && <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">From {i.sources.map((s) => <Chip key={s.id} onClick={() => open(s.id, s.url)}>{s.title}</Chip>)}</span>}
         <span className="grow" />
         {canCreate
           ? <Button size="sm" onClick={() => void createStory()}>Create story in {project}</Button>
@@ -200,6 +245,7 @@ export function ProductPage() {
       <AskChat home examples={RECIPES} placeholder="What are customers asking for?" />
       <div className={"mx-auto mt-10 flex flex-col gap-3 " + (view === "overview" ? "max-w-5xl" : "max-w-3xl")}>
         <h2 className="text-lg font-semibold">Feature ideas</h2>
+        {st && <ProductCard key={st.product.name + st.product.about} product={st.product} onSaved={setSt} />}
         {ready === false && (
           <Card className="flex flex-wrap items-center gap-3 p-4 text-sm">
             <Icon name="download" /><span className="grow">This needs the summary model that writes your meeting notes. Download it once, then it works offline.</span>
