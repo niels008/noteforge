@@ -14,6 +14,7 @@ import { Field } from "./components/ui/field";
 import { Icon } from "./components/ui/icon";
 import { Input } from "./components/ui/input";
 import { Select } from "./components/ui/select";
+import { ImportButton } from "./CustomersImport";
 import { contactText, filterRows, type ContactFilter } from "./customers";
 import { S, reload } from "./store";
 import { ask, call, toast } from "./ui";
@@ -101,6 +102,7 @@ export function CustomersSettings() {
       )}
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="default" onClick={() => setEdit("new")}><Icon name="plus" /> Add customer</Button>
+        <ImportButton onDone={setSt} />
         <Button variant="outline" onClick={() => setEdit("new-person")}><Icon name="user" /> Add individual</Button>
         {st.rows.length > 0 && (
           <Select aria-label="Show customers" className="w-56" value={filter} onChange={(e) => setFilter(e.target.value as ContactFilter)}>

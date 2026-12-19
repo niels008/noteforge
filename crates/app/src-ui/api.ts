@@ -20,6 +20,7 @@ import type { JiraCard } from "./bindings/JiraCard";
 import type { JiraStatus } from "./bindings/JiraStatus";
 import type { Customer } from "./bindings/Customer";
 import type { CustomersStatus } from "./bindings/CustomersStatus";
+import type { ImportPlan } from "./bindings/ImportPlan";
 import type { PoWeights } from "./bindings/PoWeights";
 import type { PoRollupItem } from "./bindings/PoRollupItem";
 import type { ProductMembers } from "./bindings/ProductMembers";
@@ -159,6 +160,8 @@ export interface Commands {
   customers_save: Cmd<{ original: string | null; customer: Customer }, CustomersStatus>;
   customers_delete: Cmd<{ name: string }, CustomersStatus>;
   customers_mark_contacted: Cmd<{ name: string }, CustomersStatus>;
+  customers_import_plan: Cmd<{ data: string; fileName: string; mapping: string[] | null }, ImportPlan>;
+  customers_import_apply: Cmd<{ data: string; fileName: string; mapping: string[] | null }, CustomersStatus>;
   customers_suggest: Cmd<{ id: string }, string[]>;
   customers_tag_note: Cmd<{ id: string; name: string }, void>;
   po_weights: Cmd<{}, PoWeights>;

@@ -425,6 +425,15 @@ def customer_list():
     click('button[aria-label="Show customers"]'); wait(.5); click_text("Not contacted in 30 days", "[role=option]"); wait(.8); shot(2600)
 
 
+def customer_import():
+    start("/?mock#/settings"); wait(.6)
+    click_text("Customers", "nav button"); wait(.9)
+    csv = "Bedrijf;Contactpersoon;Functie;E-mail;Segment;IBAN\\nAcme Payroll;Anna de Vries;Payroll lead;anna@acme.example;Enterprise;NL00TEST0000000000\\nAcme Payroll;Bob Jansen;HR admin;bob@acme.example;;\\nHarbor Logistics;Eva Smit;HR manager;eva@harbor.example;Logistics;\\nNorth Care;Ali Demir;Payroll;ali@northcare.example;Healthcare;\\n;Sam Visser;Owner;sam@example.test;SMB;"
+    js('(()=>{const i=document.querySelector("input[aria-label=\\"Choose a customer file\\"]"); const dt=new DataTransfer(); dt.items.add(new File([' + json.dumps(csv.replace("\\n", "\n")) + '],"customers.csv",{type:"text/csv"})); i.files=dt.files; i.dispatchEvent(new Event("change",{bubbles:true})); return 1})()')
+    wait(1.2); shot(3200)
+    click_text("Import 4 customers", "button"); wait(1.0); shot(2600)
+
+
 # ---- screenshots for the README (docs/images) ---------------------------------------------------------
 
 def png(name: str, width: int = 1280) -> None:
@@ -464,7 +473,7 @@ def img_briefing():
 
 IMAGES = {"notes": img_notes, "board": img_board, "calendar": img_calendar, "meeting": img_meeting, "product": img_product, "briefing": img_briefing}
 
-SCENARIOS = {"sidebar-groups": sidebar_groups, "board-done": board_done, "calendar-views": calendar_views, "trash-lid": trash_lid, "trash-restore": trash_restore, "event-done": event_done, "meeting-widget": widget, "ask-bar": ask_bar, "transcript-view": transcript, "action-items": action_items, "product-ideas": product_ideas, "product-jira-story": product_jira, "weekly-recap": weekly_recap, "claude-ask": claude_ask, "islands": islands, "ask-agent": ask_agent, "assistant": assistant, "search-everything": search_everything, "claude-steps": claude_steps, "research-proof": research_proof, "research-overview": research_overview, "privacy-controls": privacy_controls, "atlassian-in-ask": atlassian_in_ask, "research-digest": research_digest, "confluence-on-ideas": confluence_on_ideas, "products-context": products_context, "products-assign": products_assign, "products-rollup": products_rollup, "research-weights": research_weights, "close-the-loop": close_the_loop, "email-source": email_source, "customer-list": customer_list}
+SCENARIOS = {"sidebar-groups": sidebar_groups, "board-done": board_done, "calendar-views": calendar_views, "trash-lid": trash_lid, "trash-restore": trash_restore, "event-done": event_done, "meeting-widget": widget, "ask-bar": ask_bar, "transcript-view": transcript, "action-items": action_items, "product-ideas": product_ideas, "product-jira-story": product_jira, "weekly-recap": weekly_recap, "claude-ask": claude_ask, "islands": islands, "ask-agent": ask_agent, "assistant": assistant, "search-everything": search_everything, "claude-steps": claude_steps, "research-proof": research_proof, "research-overview": research_overview, "privacy-controls": privacy_controls, "atlassian-in-ask": atlassian_in_ask, "research-digest": research_digest, "confluence-on-ideas": confluence_on_ideas, "products-context": products_context, "products-assign": products_assign, "products-rollup": products_rollup, "research-weights": research_weights, "close-the-loop": close_the_loop, "email-source": email_source, "customer-list": customer_list, "customer-import": customer_import}
 
 if __name__ == "__main__":
     if "--images" in sys.argv:

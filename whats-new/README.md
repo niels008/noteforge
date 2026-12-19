@@ -6,6 +6,11 @@ When a feature is added, add a scenario to `scripts/whats-new/record.py`, record
 
 ## 2026-12-19
 
+### Import customers from a CSV or Excel file
+**Import from file** (Settings > Customers) reads a CSV (comma, semicolon or tab) or Excel file on this computer and sorts it for you. Columns are recognised from their headings in English or Dutch (company/bedrijf, name/contactpersoon, role/functie, email, website, segment and so on) and you can change a wrong guess. Every row becomes a company, a person at a company, or an individual customer (a row with a name but no company); rows about the same company are merged, a company's domain is taken from its people's work emails, and customers already on the list only get new people and domains, nothing is overwritten. You see the result first and nothing is saved until you press Import. Columns that look like bank details, ID numbers, pay, health or private phone numbers and addresses are never imported, and such values inside other columns are dropped.
+
+![Import customers](customer-import.gif)
+
 ### Your customer list, and calls that know who they are with
 **Settings > Customers** is your list of customers: companies (a name, a segment, email domains, other spellings of the name and, if you like, the people you work with there with their role and work email) and **individual customers** such as a sole trader (a full name and email address). For each one it shows when you last spoke (worked out from your notes about them, or press **Contacted today** for a call or email that is not in Noteforge) and can show only the customers you have **not contacted in 30 days** or never. When you start recording from a calendar event, Noteforge compares the attendees' own addresses (an individual, or a contact at a company), then their company domains and then the title with the list; on a match the meeting note gets `customer/<name>` and `segment/<name>` automatically, and the customer's names go to the speech engine as spelling hints, so they are written right in the transcript. For a call without an invitation, a **Customer** menu on each recent meeting suggests the customers the note mentions. Customer weights and "Tell customers it is done" use the same list. Mail providers such as gmail.com are never used to recognise a customer.
 

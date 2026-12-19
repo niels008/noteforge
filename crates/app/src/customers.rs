@@ -275,6 +275,25 @@ impl CustomersState {
         self.persist(&l)
     }
 
+    /// Saves several customers at once (new ones are added, ones with the same name and kind are replaced). One write.
+    pub fn save_many(&self, many: Vec<Customer>) -> Result<(), String> {
+        let mut l = self.list.lock().unwrap();
+        for c in many {
+            let c = clean(c)?;
+            match l.iter().position(|x| key(&x.name) == key(&c.name) && (x.kind == "person") == (c.kind == "person")) {
+                Some(i) => l[i] = c,
+                None => {
+                    if l.len() >= MAX_CUSTOMERS {
+                        return Err("the list is full".into());
+                    }
+                    l.push(c);
+                }
+            }
+        }
+        l.sort_by_key(|x| key(&x.name));
+        self.persist(&l)
+    }
+
     pub fn delete(&self, name: &str) -> Result<(), String> {
         let mut l = self.list.lock().unwrap();
         l.retain(|x| key(&x.name) != key(name));

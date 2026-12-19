@@ -264,6 +264,25 @@ const handlers: Handlers = {
   },
   customers_delete: ({ name }) => { const i = customersList.findIndex((c) => c.customer.name.toLowerCase() === name.toLowerCase()); if (i >= 0) customersList.splice(i, 1); return customersState(); },
   customers_mark_contacted: ({ name }) => { const c = customersList.find((x) => x.customer.name.toLowerCase() === name.toLowerCase()); if (!c) throw "that customer is not on the list"; c.customer.contacted_ms = Date.now(); return customersState(); },
+  customers_import_plan: ({ data, mapping }) => {
+    const lines = atob(data).split(/\r?\n/).filter((l) => l.trim());
+    const d = lines[0]!.includes(";") ? ";" : ",";
+    const head = lines[0]!.split(d), body = lines.slice(1).map((l) => l.split(d));
+    const guess = (h: string) => (/iban|bsn|phone|telefoon/i.test(h) ? "ignore" : /company|bedrijf/i.test(h) ? "company" : /mail/i.test(h) ? "email" : /role|functie/i.test(h) ? "role" : /segment/i.test(h) ? "segment" : /name|naam|contact|persoon/i.test(h) ? "name" : "ignore");
+    const columns = head.map((h, i) => ({ header: h, field: mapping?.[i] ?? guess(h), blocked: /iban|bsn|phone|telefoon/i.test(h), sample: body.slice(0, 3).map((r) => r[i] ?? "").filter(Boolean) }));
+    const ci = columns.findIndex((c) => c.field === "company"), ni = columns.findIndex((c) => c.field === "name");
+    const names = [...new Set(body.map((r) => (ci >= 0 ? r[ci] : "")?.trim()).filter(Boolean) as string[])];
+    const people = ni >= 0 ? body.filter((r) => (r[ni] ?? "").trim() && (ci < 0 || (r[ci] ?? "").trim())).length : 0;
+    const individuals = ni >= 0 ? body.filter((r) => (r[ni] ?? "").trim() && ci >= 0 && !(r[ci] ?? "").trim()).length : 0;
+    const exists = (n: string) => customersList.some((c) => c.customer.name.toLowerCase() === n.toLowerCase());
+    return { columns, rows: body.length, companies_new: names.filter((n) => !exists(n)).length, companies_updated: names.filter(exists).length, contacts: people, individuals, items: names.map((n) => ({ name: n, kind: "company", status: exists(n) ? "updated" : "new", contacts: ni >= 0 ? body.filter((r) => r[ci]?.trim() === n && (r[ni] ?? "").trim()).length : 0, domains: [] })), notes: columns.filter((c) => c.blocked).map((c) => `The column “${c.header}” was left out: bank details, ID numbers, pay, health and private contact details are never imported.`) };
+  },
+  customers_import_apply: ({ data }) => {
+    const lines = atob(data).split(/\r?\n/).filter((l) => l.trim()).slice(1);
+    for (const l of lines) { const name = l.split(/[;,]/)[0]!.trim(); if (name && !customersList.some((c) => c.customer.name.toLowerCase() === name.toLowerCase())) customersList.push({ customer: { kind: "company", name, segment: "", domains: [], emails: [], contacts: [], aliases: [], contacted_ms: 0 }, last: 0, notes: 0 }); }
+    customersList.sort((a, b) => a.customer.name.localeCompare(b.customer.name));
+    return customersState();
+  },
   customers_suggest: () => ["Harbor Logistics"],
   customers_tag_note: () => {},
   po_weights: () => ({ segments: { ...poWeights.segments }, customers: { ...poWeights.customers } }),
