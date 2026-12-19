@@ -131,7 +131,7 @@ body.note-wide #page { display: none; }
 .day-pill span { font-size: 13px; color: var(--muted); font-weight: 600; }
 .day-pill:hover { background: var(--row); }
 .day-pill.selected { background: var(--accent); color: var(--on-accent); }
-.day-pill.selected span { color: color-mix(in oklab, var(--on-accent) 85%, transparent); }
+.day-pill.selected span { color: var(--on-accent); }
 .summary { background: var(--row); border: 1px solid var(--line); border-radius: 10px; padding: 16px 20px; margin: 6px 0 20px; font-size: 18px; font-weight: 500; line-height: 2.1; }
 .summary > * { vertical-align: middle; margin: 0 2px; }
 
@@ -380,20 +380,20 @@ button.more:hover { text-decoration: underline; }
   /* A light palette like the JetBrains IDEs' new UI: a pale grey frame, white "islands", hairline borders and a blue selection. */
   --frame: #f7f8fa; --frame-text: #27282c; --frame-muted: #5f6370; --frame-hover: #ebecf0; --frame-active: #d9e6ff; /* strip and top bar, text, muted, hover, selected row */
   --card: #ffffff; --text: #27282c; --muted: #5f6370; --row: #f2f3f5; --line: #e3e4e8; --chip: #ebecf0; --input: #f2f3f5;
-  --accent: #2f68de; --danger: #d6293b; /* blue (selection, links, focus, primary buttons), destructive */
+  --accent: #2f68de; --danger: #c4202f; /* blue (selection, links, focus, primary buttons), destructive */
   --event-bg: #d9e6ff; --event-text: #1d2f5c; --task-bg: #f2f3f5;
-  --pr-0: #7b7f8a; --pr-1: #2563eb; --pr-2: #b45309; --pr-3: #dc2626; /* task ring colours: at least 3:1 on white */
-  --border-input: #868a95; --on-accent: #ffffff; --on-danger: #ffffff; /* text on a filled accent / danger background */
+  --pr-0: #7b7f8a; --pr-1: #2563eb; --pr-2: #b45309; --pr-3: #c81e1e; /* task ring colours: at least 3:1 on white */
+  --ok: #15803d; --border-input: #868a95; --on-accent: #ffffff; --on-danger: #ffffff; /* text on a filled accent / danger background */
 }
 /* A dark palette like the JetBrains IDEs' new UI: a deep frame, lighter "islands", hairline borders and a blue selection. */
 :root[data-theme="ui-dark"] {
   color-scheme: dark;
-  --frame: #1e1f22; --frame-text: #dfe1e5; --frame-muted: #a6a9b0; --frame-hover: #34363b; --frame-active: #2e436e; /* strip and top bar, text, muted, hover, selected row */
-  --card: #2b2d30; --text: #dfe1e5; --muted: #a6a9b0; --row: #34363b; --line: #3e4045; --chip: #3a3c41; --input: rgba(255,255,255,.10);
-  --accent: #5b94f7; --danger: #f2807f; /* blue (selection, links, focus), destructive */
+  --frame: #1e1f22; --frame-text: #dfe1e5; --frame-muted: #b6b9c0; --frame-hover: #34363b; --frame-active: #2e436e; /* strip and top bar, text, muted, hover, selected row */
+  --card: #2b2d30; --text: #dfe1e5; --muted: #b6b9c0; --row: #34363b; --line: #3e4045; --chip: #3a3c41; --input: rgba(255,255,255,.10);
+  --accent: #73a5fa; --danger: #f2807f; /* blue (selection, links, focus), destructive */
   --event-bg: #2e436e; --event-text: #e6e9f0; --task-bg: #34363b;
   --pr-0: #b9b6b0; --pr-1: #6aa8f7; --pr-2: #f0a62b; --pr-3: #f58a8a;
-  --border-input: #7d8088; --on-accent: #12141a; --on-danger: #1c1011;
+  --ok: #4ade80; --border-input: #7d8088; --on-accent: #12141a; --on-danger: #1c1011;
 }
 :root[data-theme="ui-dark"] .chip.red { background: oklch(0.3 0.08 27); color: oklch(0.8 0.12 25); }
 :root[data-theme="ui-dark"] .chip.amber { background: oklch(0.32 0.06 80); color: oklch(0.85 0.11 85); }
@@ -647,14 +647,14 @@ body.sidebar-hidden .pane-tab-page { left: 0; }
 /* ---- Jira-like status lozenge and priority icon ----------------------------------------------------
    The colour comes from --c and is mixed with the theme's own colours, so it reads well in light and dark. */
 .lozenge { --c: var(--muted); display: inline-flex; align-items: center; gap: 4px; border: 0; border-radius: 6px; padding: 2px 8px; font-size: 12px; font-weight: 600; line-height: 1.5; white-space: nowrap;
-  background: color-mix(in oklab, var(--c) 26%, var(--card)); color: color-mix(in oklab, var(--c) 60%, var(--text)); }
+  background: color-mix(in oklab, var(--c) 26%, var(--card)); color: color-mix(in oklab, var(--c) 40%, var(--text)); }
 .lozenge.doing { --c: #3b82f6; } .lozenge.waiting { --c: #f59e0b; } .lozenge.done { --c: #22c55e; }
 .lozenge.big { padding: 6px 12px; font-size: 14px; border-radius: 8px; }
 button.lozenge { cursor: pointer; } button.lozenge:hover { filter: brightness(1.12); }
 button.lozenge:focus-visible { outline: 2px solid var(--ring-ui); outline-offset: 2px; }
 .lozenge .icon { width: 12px; height: 12px; }
 .prio { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
-.prio.p1 { color: #3b82f6; } .prio.p2 { color: #f59e0b; } .prio.p3 { color: #ef4444; }
+.prio.p1 { color: var(--pr-1); } .prio.p2 { color: var(--pr-2); } .prio.p3 { color: var(--pr-3); }
 .prio .icon { width: 16px; height: 16px; stroke-width: 2.5; }
 .task-card { position: relative; border-left: 4px solid var(--ring, var(--line)); }
 .task-card.p1 { --ring: var(--pr-1); } .task-card.p2 { --ring: var(--pr-2); } .task-card.p3 { --ring: var(--pr-3); }
@@ -929,4 +929,4 @@ body.sidebar-hidden #sidebar { display: none; }
 .swatch > i:nth-child(3) b:first-child { width: 45%; height: 7px; background: var(--tx); opacity: .8; }
 .swatch > i:nth-child(3) b:last-child { width: 22%; background: var(--ac); }
 .sw-ui { --f: #f7f8fa; --c: #fff; --sel: #d9e6ff; --ln: #e3e4e8; --tx: #27282c; --ac: #2f68de; }
-.sw-ui-dark { --f: #1e1f22; --c: #2b2d30; --sel: #2e436e; --ln: #3e4045; --tx: #dfe1e5; --ac: #5b94f7; }
+.sw-ui-dark { --f: #1e1f22; --c: #2b2d30; --sel: #2e436e; --ln: #3e4045; --tx: #dfe1e5; --ac: #73a5fa; }

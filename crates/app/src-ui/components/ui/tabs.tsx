@@ -11,7 +11,7 @@ export function Tabs<T extends string>({ value, onValueChange, tabs, label }: { 
           <TabsPrimitive.Trigger key={t.value} value={t.value}
             className={cn("inline-flex cursor-pointer items-center gap-2 rounded-md border-0 px-3.5 py-1.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-ring",
               "bg-transparent text-muted-foreground hover:text-foreground data-[state=active]:bg-primary data-[state=active]:text-primary-foreground")}>
-            {t.label}{t.count !== undefined && <span className="font-normal opacity-80">{t.count}</span>}
+            {t.label}{t.count !== undefined && <span className="font-normal">{t.count}</span>}
           </TabsPrimitive.Trigger>
         ))}
       </TabsPrimitive.List>

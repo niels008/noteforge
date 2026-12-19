@@ -15,7 +15,7 @@ function Row({ icon, title, text, state, children }: { icon: string; title: stri
         <b>{title}</b>
         <div className="text-sm text-muted-foreground">{text}</div>
       </div>
-      {state && <span className={"text-sm " + (state.ok ? "text-green-700" : "text-muted-foreground")}>{state.ok ? "✓ " : ""}{state.label}</span>}
+      {state && <span className={"text-sm " + (state.ok ? "text-[var(--ok)]" : "text-muted-foreground")}>{state.ok ? "✓ " : ""}{state.label}</span>}
       {children}
     </div>
   );

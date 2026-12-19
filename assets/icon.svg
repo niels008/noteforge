@@ -1,30 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <defs>
-    <filter id="iconShadow" x="-10%" y="-10%" width="120%" height="125%">
-      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#000000" flood-opacity="0.12" />
-    </filter>
-    <linearGradient id="leftStemGrad" gradientUnits="userSpaceOnUse" x1="152" y1="114" x2="152" y2="398">
-      <stop offset="0%" stop-color="#f2499c" /><stop offset="45%" stop-color="#ff6b57" /><stop offset="100%" stop-color="#ffd014" />
-    </linearGradient>
-    <linearGradient id="diagGrad" x1="15%" y1="15%" x2="85%" y2="85%">
-      <stop offset="0%" stop-color="#f2499c" /><stop offset="28%" stop-color="#c44ce0" /><stop offset="62%" stop-color="#76d62b" /><stop offset="100%" stop-color="#17b5b8" />
-    </linearGradient>
-    <linearGradient id="rightStemGrad" gradientUnits="userSpaceOnUse" x1="360" y1="114" x2="360" y2="398">
-      <stop offset="0%" stop-color="#1ad1e8" /><stop offset="60%" stop-color="#0ea5e9" /><stop offset="100%" stop-color="#0277bd" />
-    </linearGradient>
-    <linearGradient id="topFoldShadow" gradientUnits="userSpaceOnUse" x1="152" y1="114" x2="152" y2="260">
-      <stop offset="0%" stop-color="#000000" stop-opacity="0.16" /><stop offset="65%" stop-color="#000000" stop-opacity="0" />
-    </linearGradient>
-    <linearGradient id="bottomFoldShadow" gradientUnits="userSpaceOnUse" x1="360" y1="398" x2="360" y2="250">
-      <stop offset="0%" stop-color="#000000" stop-opacity="0.16" /><stop offset="65%" stop-color="#000000" stop-opacity="0" />
-    </linearGradient>
-  </defs>
-  <rect x="32" y="32" width="448" height="448" rx="108" fill="#ffffff" filter="url(#iconShadow)" />
-  <g stroke-width="64" stroke-linecap="round" stroke-linejoin="round" fill="none">
-    <line x1="152" y1="146" x2="152" y2="366" stroke="url(#leftStemGrad)" />
-    <line x1="152" y1="146" x2="152" y2="260" stroke="url(#topFoldShadow)" />
-    <line x1="360" y1="146" x2="360" y2="366" stroke="url(#rightStemGrad)" />
-    <line x1="360" y1="250" x2="360" y2="366" stroke="url(#bottomFoldShadow)" />
-    <line x1="152" y1="146" x2="360" y2="366" stroke="url(#diagGrad)" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>Noteforge</title>
+  <rect x="92" y="92" width="840" height="840" rx="230" fill="#2f68de"/>
+  <g fill="#fff">
+    <rect x="256" y="256" width="108" height="512"/>
+    <rect x="660" y="256" width="108" height="512"/>
+    <polygon points="256,256 380,256 768,768 644,768"/>
   </g>
 </svg>
