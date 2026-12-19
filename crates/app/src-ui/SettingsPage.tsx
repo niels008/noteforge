@@ -10,8 +10,6 @@ import { call, toast } from "./ui";
 import { Button } from "./components/ui/button";
 import { Input } from "./components/ui/input";
 import { SettingRow } from "./components/ui/card";
-import { Select } from "./components/ui/select";
-import { FONTS, customFont, fontId, setFont } from "./font";
 import { Switch } from "./components/ui/switch";
 import { Kbd } from "./components/ui/kbd";
 import { CodeBlock } from "./components/ui/code-block";
@@ -82,7 +80,6 @@ export function SettingsPage({ theme, setTheme }: { theme: () => string; setThem
             ))}
           </div>
           <SizeCard />
-          <FontCard />
           <MotionCard />
         </Section>
         <Section active={active} shown={shown} id="vault"><VaultCard /></Section>
@@ -120,20 +117,6 @@ function SizeCard() {
       <b className="w-12 text-center">{pct}%</b>
       <Button aria-label="Larger" onClick={() => void to(stepZoom(getZoom(), 1))}>+</Button>
       <Button onClick={() => void to(DEFAULT_ZOOM)}>Reset</Button>
-    </SettingRow>
-  );
-}
-
-function FontCard() {
-  const [id, setId] = useState(fontId());
-  const [custom, setCustom] = useState(customFont());
-  const pick = (v: string) => { setId(v); setFont(v); };
-  return (
-    <SettingRow icon="heading" title="Font" text={id === "custom" ? "Type the name of a font that is installed on this computer, for example “Source Sans 3”. If it is not found, the system font is used." : "The font for the whole app. These use fonts already on your computer; nothing is downloaded."}>
-      {id === "custom" && <Input aria-label="Font name" className="w-44" placeholder="Font name" spellCheck={false} autoComplete="off" value={custom} onChange={(e) => { setCustom(e.target.value); setFont("custom", e.target.value); }} />}
-      <Select aria-label="Font" className="w-56" value={id} onChange={(e) => pick(e.target.value)}>
-        {FONTS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
-      </Select>
     </SettingRow>
   );
 }
