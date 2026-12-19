@@ -23,7 +23,7 @@ import { SECTION_TITLES, SHORTCUTS, showSection, takePendingSection, visibleSect
 import { PermissionRows, usePermissions } from "./PermissionRows";
 import { Card } from "./components/ui/card";
 
-const THEMES: [string, string, string][] = [["ui", "Light", "Clean and neutral, white cards"], ["ui-dark", "Dark", "The same look, in the dark"]];
+const THEMES: [string, string, string][] = [["ui", "Light", "Pale frame, white panels, blue selection"], ["ui-dark", "Dark", "Deep frame, grey panels, blue selection"]];
 
 const H = ({ children }: { children: string }) => <h3 className="settings-h">{children}</h3>;
 const errText = (e: unknown) => String(e);
