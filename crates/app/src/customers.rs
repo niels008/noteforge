@@ -18,18 +18,40 @@ const MAX_CUSTOMERS: usize = 500;
 const MAX_NAME: usize = 60;
 const MAX_DOMAINS: usize = 20;
 const MAX_ALIASES: usize = 10;
+const MAX_CONTACTS: usize = 20;
 /// Domains of mail providers: never used to recognise a customer (everyone has such an address).
 const FREE_MAIL: &[&str] = &["gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "live.nl", "yahoo.com", "icloud.com", "me.com", "msn.com", "proton.me", "protonmail.com", "ziggo.nl", "kpnmail.nl", "hotmail.nl", "planet.nl", "xs4all.nl"];
+
+/// A person you work with at a customer. Only what is needed to recognise them on a call.
+#[derive(Clone, Serialize, Deserialize, PartialEq, Debug, Default, TS)]
+#[ts(export)]
+pub struct Contact {
+    pub name: String,
+    #[serde(default)]
+    pub role: String,
+    /// Work email address; without it the person is only used for spelling their name.
+    #[serde(default)]
+    pub email: String,
+}
 
 #[derive(Clone, Serialize, Deserialize, PartialEq, Debug, Default, TS)]
 #[ts(export)]
 pub struct Customer {
+    /// "company" (the default) or "person" (an individual customer, for example a sole trader).
+    #[serde(default)]
+    pub kind: String,
     pub name: String,
     #[serde(default)]
     pub segment: String,
     /// Email domains of the customer ("acme.example"), lower case.
     #[serde(default)]
     pub domains: Vec<String>,
+    /// For an individual customer: their email addresses.
+    #[serde(default)]
+    pub emails: Vec<String>,
+    /// For a company: the people you work with there.
+    #[serde(default)]
+    pub contacts: Vec<Contact>,
     /// Other ways the name is written or said ("Acme Corp", "ACME BV").
     #[serde(default)]
     pub aliases: Vec<String>,
@@ -72,6 +94,14 @@ fn clean_text(s: &str) -> String {
     s.replace(['#', ',', '/', '\n', '\r', '\t'], " ").split_whitespace().collect::<Vec<_>>().join(" ").chars().take(MAX_NAME).collect()
 }
 
+/// An email address in lower case, or None when it is not one (one `@`, a dotted domain, no spaces).
+pub fn address(a: &str) -> Option<String> {
+    let a = a.trim().trim_start_matches("mailto:").trim_matches(|c: char| c == '<' || c == '>').trim().to_lowercase();
+    let (user, dom) = a.split_once('@')?;
+    let ok = !user.is_empty() && user.len() <= 64 && !user.contains(char::is_whitespace) && !dom.contains('@') && clean_domain(dom).is_some() && a.len() <= 120;
+    ok.then_some(a)
+}
+
 fn clean_domain(d: &str) -> Option<String> {
     let d = d.trim().to_lowercase();
     let d = d.trim_start_matches('@').trim_start_matches("www.").trim_end_matches('.').to_string();
@@ -107,7 +137,34 @@ pub fn clean(c: Customer) -> Result<Customer, String> {
         }
     }
     aliases.truncate(MAX_ALIASES);
-    Ok(Customer { name, segment: clean_text(&c.segment), domains, aliases, contacted_ms: c.contacted_ms })
+    let person = match c.kind.as_str() {
+        "" | "company" => false,
+        "person" => true,
+        _ => return Err("a customer is a company or a person".into()),
+    };
+    let mut emails: Vec<String> = Vec::new();
+    let mut contacts: Vec<Contact> = Vec::new();
+    if person {
+        domains.clear();
+        for e in c.emails.iter().filter(|e| !e.trim().is_empty()).take(10) {
+            let e = address(e).ok_or_else(|| format!("“{}” is not an email address", e.trim()))?;
+            if !emails.contains(&e) {
+                emails.push(e);
+            }
+        }
+    } else {
+        for p in c.contacts.iter().filter(|p| !p.name.trim().is_empty() || !p.email.trim().is_empty()).take(MAX_CONTACTS) {
+            let name = clean_text(&p.name);
+            if name.chars().count() < 2 {
+                return Err("give each contact a name".into());
+            }
+            let email = if p.email.trim().is_empty() { String::new() } else { address(&p.email).ok_or_else(|| format!("“{}” is not an email address", p.email.trim()))? };
+            if !contacts.iter().any(|x| key(&x.name) == key(&name)) {
+                contacts.push(Contact { name, role: clean_text(&p.role), email });
+            }
+        }
+    }
+    Ok(Customer { kind: if person { "person".into() } else { "company".into() }, name, segment: clean_text(&c.segment), domains, emails, contacts, aliases, contacted_ms: c.contacted_ms })
 }
 
 /// How often `needle` (lower case) occurs in `hay` (lower case) as a whole word.
@@ -134,7 +191,8 @@ pub fn mentions(list: &[Customer], text: &str) -> Vec<(String, u32)> {
     let mut out: Vec<(String, u32)> = list
         .iter()
         .filter_map(|c| {
-            let n: u32 = std::iter::once(&c.name).chain(&c.aliases).map(|x| count_word(&hay, &key(x).replace(' ', " "))).sum::<u32>().max(0);
+            let contact_names: Vec<&String> = c.contacts.iter().map(|p| &p.name).collect();
+            let n: u32 = std::iter::once(&c.name).chain(&c.aliases).chain(contact_names.iter().copied()).map(|x| count_word(&hay, &key(x).replace(' ', " "))).sum::<u32>().max(0);
             // a name written with dashes ("Harbor-Logistics") counts too
             let dashed: u32 = std::iter::once(&c.name).chain(&c.aliases).map(|x| { let t = tag_value(x).to_lowercase(); if t.contains('-') { count_word(&hay, &t) } else { 0 } }).sum();
             (n + dashed > 0).then(|| (c.name.clone(), n + dashed))
@@ -144,20 +202,23 @@ pub fn mentions(list: &[Customer], text: &str) -> Vec<(String, u32)> {
     out
 }
 
-/// The customer of a calendar event: an attendee's email domain on your list wins; otherwise a customer named in the title, but only when exactly one is.
-pub fn match_event<'a>(list: &'a [Customer], title: &str, domains: &[String]) -> Option<&'a Customer> {
+/// The customer of a calendar event. An attendee's own address (an individual customer, or a contact at a company) is the strongest
+/// sign, then an attendee's company domain. When several customers are possible the title decides, and when it does not nobody is
+/// guessed. With no attendee on the list, a title that names exactly one customer matches.
+pub fn match_event<'a>(list: &'a [Customer], title: &str, domains: &[String], emails: &[String]) -> Option<&'a Customer> {
     let doms: HashSet<String> = domains.iter().map(|d| d.to_lowercase()).collect();
-    let by_domain: Vec<&Customer> = list.iter().filter(|c| c.domains.iter().any(|d| doms.contains(d))).collect();
-    if by_domain.len() == 1 {
-        return Some(by_domain[0]);
+    let mails: HashSet<String> = emails.iter().map(|d| d.to_lowercase()).collect();
+    let by_email: Vec<&Customer> = list.iter().filter(|c| c.emails.iter().any(|e| mails.contains(e)) || c.contacts.iter().any(|p| !p.email.is_empty() && mails.contains(&p.email))).collect();
+    let strong: Vec<&Customer> = if by_email.is_empty() { list.iter().filter(|c| c.domains.iter().any(|d| doms.contains(d))).collect() } else { by_email };
+    let named = |pool: &[&'a Customer]| -> Option<&'a Customer> {
+        let n: Vec<&&Customer> = pool.iter().filter(|c| !mentions(std::slice::from_ref(**c), title).is_empty()).collect();
+        (n.len() == 1).then(|| *n[0])
+    };
+    match strong.len() {
+        1 => Some(strong[0]),
+        0 => named(&list.iter().collect::<Vec<_>>()),
+        _ => named(&strong),
     }
-    if by_domain.len() > 1 {
-        // several customers on one call: the one named in the title, else none (the person decides afterwards)
-        let named: Vec<&&Customer> = by_domain.iter().filter(|c| mentions(std::slice::from_ref(**c), title).first().is_some()).collect();
-        return (named.len() == 1).then(|| *named[0]);
-    }
-    let named: Vec<&Customer> = list.iter().filter(|c| !mentions(std::slice::from_ref(*c), title).is_empty()).collect();
-    (named.len() == 1).then(|| named[0])
 }
 
 /// The domain part of an email address, if it is a real company domain (not a mail provider).
@@ -234,6 +295,7 @@ impl CustomersState {
         let mut add = |c: &Customer| {
             out.push(c.name.clone());
             out.extend(c.aliases.iter().cloned());
+            out.extend(c.contacts.iter().map(|p| p.name.clone())); // so the people's names are spelled right too
         };
         if let Some(m) = matched {
             l.iter().filter(|c| key(&c.name) == key(m)).for_each(&mut add);
@@ -347,7 +409,7 @@ mod tests {
     use super::*;
 
     fn c(name: &str, domains: &[&str], aliases: &[&str]) -> Customer {
-        clean(Customer { name: name.into(), segment: "Enterprise".into(), domains: domains.iter().map(|d| d.to_string()).collect(), aliases: aliases.iter().map(|d| d.to_string()).collect(), contacted_ms: 0 }).unwrap()
+        clean(Customer { kind: String::new(), emails: vec![], contacts: vec![], name: name.into(), segment: "Enterprise".into(), domains: domains.iter().map(|d| d.to_string()).collect(), aliases: aliases.iter().map(|d| d.to_string()).collect(), contacted_ms: 0 }).unwrap()
     }
 
     #[test]
@@ -372,14 +434,31 @@ mod tests {
     #[test]
     fn a_calendar_event_is_matched_by_domain_first_then_by_title() {
         let l = vec![c("Acme", &["acme.example"], &[]), c("Globex", &["globex.example"], &[])];
-        assert_eq!(match_event(&l, "Release sync", &["acme.example".into()]).map(|x| x.name.as_str()), Some("Acme"));
-        assert_eq!(match_event(&l, "Globex quarterly", &[]).map(|x| x.name.as_str()), Some("Globex"));
-        assert!(match_event(&l, "Release sync", &["other.example".into()]).is_none());
+        assert_eq!(match_event(&l, "Release sync", &["acme.example".into()], &[]).map(|x| x.name.as_str()), Some("Acme"));
+        assert_eq!(match_event(&l, "Globex quarterly", &[], &[]).map(|x| x.name.as_str()), Some("Globex"));
+        assert!(match_event(&l, "Release sync", &["other.example".into()], &[]).is_none());
         // two customers on one call: the title decides, otherwise nobody is guessed
         let both = ["acme.example".to_string(), "globex.example".to_string()];
-        assert_eq!(match_event(&l, "Acme and Globex", &both), None);
-        assert_eq!(match_event(&l, "Sync with Acme", &both).map(|x| x.name.as_str()), Some("Acme"));
-        assert!(match_event(&l, "Sync", &both).is_none());
+        assert_eq!(match_event(&l, "Acme and Globex", &both, &[]), None);
+        assert_eq!(match_event(&l, "Sync with Acme", &both, &[]).map(|x| x.name.as_str()), Some("Acme"));
+        assert!(match_event(&l, "Sync", &both, &[]).is_none());
+    }
+
+    #[test]
+    fn individuals_and_contacts_are_matched_by_their_own_address() {
+        let mut acme = c("Acme", &["acme.example"], &[]);
+        acme.contacts = vec![Contact { name: "Anna de Vries".into(), role: "Payroll lead".into(), email: "Anna@acme.example".into() }];
+        let acme = clean(acme).unwrap();
+        assert_eq!(acme.contacts[0].email, "anna@acme.example");
+        let sam = clean(Customer { kind: "person".into(), name: "Sam Visser".into(), emails: vec!["sam@gmail.com".into()], domains: vec!["ignored.example".into()], ..Default::default() }).unwrap();
+        assert!(sam.domains.is_empty());
+        let l = vec![acme, sam];
+        assert_eq!(match_event(&l, "Call", &[], &["sam@gmail.com".into()]).map(|x| x.name.as_str()), Some("Sam Visser"));
+        assert_eq!(match_event(&l, "Call", &["acme.example".into()], &["anna@acme.example".into(), "x@acme.example".into()]).map(|x| x.name.as_str()), Some("Acme"));
+        // a contact's name in a transcript points at the company
+        assert_eq!(mentions(&l, "Anna de Vries asked for it")[0].0, "Acme");
+        assert!(clean(Customer { kind: "person".into(), name: "Sam".into(), emails: vec!["not an address".into()], ..Default::default() }).is_err());
+        assert!(clean(Customer { kind: "robot".into(), name: "Sam Visser".into(), ..Default::default() }).is_err());
     }
 
     #[test]

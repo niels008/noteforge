@@ -414,9 +414,14 @@ def customer_list():
     click_text("Customers", "nav button"); wait(.9); shot(2200)
     click_text("Add customer", "button"); wait(.7)
     type_into('input[aria-label="Customer name"]', "Acme Payroll"); type_into('input[aria-label="Customer segment"]', "Enterprise")
-    type_into('input[aria-label="Email domains"]', "acme.example, acme.nl"); wait(.4); shot(2400)
+    type_into('input[aria-label="Email domains"]', "acme.example, acme.nl"); wait(.3)
+    click_text("Add a person", "button"); wait(.4)
+    type_into('input[aria-label="Contact 1 name"]', "Anna de Vries"); type_into('input[aria-label="Contact 1 role"]', "Payroll lead")
+    type_into('input[aria-label="Contact 1 work email"]', "anna@acme.example"); wait(.4); shot(2600)
     click_text("Add customer", "[role=dialog] button"); wait(.9)
-    click_text("Contacted today", "button"); wait(.7); shot(1800)
+    click_text("Add individual", "button"); wait(.7)
+    type_into('input[aria-label="Customer name"]', "Sam Visser"); type_into('input[aria-label="Email addresses"]', "sam@example.test"); wait(.4); shot(2200)
+    click_text("Add individual", "[role=dialog] button"); wait(.9); shot(2200)
     click('button[aria-label="Show customers"]'); wait(.5); click_text("Not contacted in 30 days", "[role=option]"); wait(.8); shot(2600)
 
 

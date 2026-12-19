@@ -35,6 +35,7 @@ struct Raw {
     declined_by: Vec<String>,
     people: Vec<String>,
     domains: Vec<String>,
+    emails: Vec<String>,
 }
 
 /// Lines with the continuation lines (starting with a space or tab) joined back on.
@@ -142,6 +143,9 @@ fn parse_raw(text: &str, me: &mut Option<String>) -> Vec<Raw> {
                 if let Some(d) = crate::customers::company_domain(value.trim()) {
                     r.domains.push(d);
                 }
+                if let Some(e) = crate::customers::address(value.trim()) {
+                    r.emails.push(e);
+                }
             }
             ("ATTENDEE", Some(r)) if param(&params, "PARTSTAT").is_some_and(|p| p.eq_ignore_ascii_case("DECLINED")) => {
                 r.declined_by.push(value.trim().to_ascii_lowercase().trim_start_matches("mailto:").to_string());
@@ -176,7 +180,7 @@ fn push(out: &mut Vec<GEvent>, r: &Raw, id: &str, title: &str, s: When, e: When)
             domains.push(d.clone());
         }
     }
-    out.extend(expand(id, title, r.meet.as_deref(), Some(&json_of(s)), Some(&json_of(e))).into_iter().map(|x| GEvent { people: people.clone(), domains: domains.clone(), ..x }));
+    out.extend(expand(id, title, r.meet.as_deref(), Some(&json_of(s)), Some(&json_of(e))).into_iter().map(|x| GEvent { people: people.clone(), domains: domains.clone(), emails: r.emails.iter().take(30).cloned().collect(), ..x }));
 }
 
 /// All events in the file that fall between `min` and `max`.

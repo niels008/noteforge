@@ -64,11 +64,11 @@ const ask = { job: 0, phase: "idle", question: "", started: 0, answer: "", sourc
 const briefSettings = { enabled: false, time: "08:30", weekdays_only: true, last_sent: null as string | null, recap_enabled: false, recap_time: "16:00", last_recap: null as string | null };
 const po = { phase: "idle", started: 0, job: 0, done: false };
 const poMarks: Record<string, string> = {};
-interface MockCustomer { customer: { name: string; segment: string; domains: string[]; aliases: string[]; contacted_ms: number }; last: number; notes: number }
+interface MockCustomer { customer: Result<"customers_status">["rows"][number]["customer"]; last: number; notes: number }
 const customersList: MockCustomer[] = [
-  { customer: { name: "Harbor Logistics", segment: "Logistics", domains: ["harbor.example"], aliases: [], contacted_ms: 0 }, last: Date.now() - 3 * 86_400_000, notes: 2 },
-  { customer: { name: "Delta Retail", segment: "Retail", domains: ["delta-retail.example"], aliases: ["Delta"], contacted_ms: 0 }, last: Date.now() - 52 * 86_400_000, notes: 1 },
-  { customer: { name: "Globex", segment: "Healthcare", domains: [], aliases: [], contacted_ms: 0 }, last: 0, notes: 0 },
+  { customer: { kind: "company", name: "Harbor Logistics", segment: "Logistics", domains: ["harbor.example"], emails: [], contacts: [{ name: "Anna de Vries", role: "Payroll lead", email: "" }], aliases: [], contacted_ms: 0 }, last: Date.now() - 3 * 86_400_000, notes: 2 },
+  { customer: { kind: "company", name: "Delta Retail", segment: "Retail", domains: ["delta-retail.example"], emails: [], contacts: [], aliases: ["Delta"], contacted_ms: 0 }, last: Date.now() - 52 * 86_400_000, notes: 1 },
+  { customer: { kind: "company", name: "Globex", segment: "Healthcare", domains: [], emails: [], contacts: [], aliases: [], contacted_ms: 0 }, last: 0, notes: 0 },
 ];
 const customersState = (): Result<"customers_status"> => ({ rows: customersList.map((c) => ({ customer: { ...c.customer }, last_contact_ms: Math.max(c.last, c.customer.contacted_ms), notes: c.notes })), unlisted: ["Northwind-Care"].filter((n) => !customersList.some((c) => c.customer.name.toLowerCase().replace(/ /g, "-") === n.toLowerCase())).map((n) => n.replace(/-/g, " ")) });
 const poWeights: { segments: Record<string, number>; customers: Record<string, number> } = { segments: {}, customers: {} };

@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { CustomerRow } from "./bindings/CustomerRow";
-import { contactText, filterRows } from "./CustomersSettings";
+import { contactText, filterRows } from "./customers";
 
 const NOW = Date.UTC(2026, 11, 19);
 const D = 86_400_000;
-const row = (name: string, ageDays: number | null, notes = 0): CustomerRow => ({ customer: { name, segment: "", domains: [], aliases: [], contacted_ms: 0 }, last_contact_ms: ageDays === null ? 0 : NOW - ageDays * D, notes });
+const row = (name: string, ageDays: number | null, notes = 0): CustomerRow => ({ customer: { kind: "company", name, segment: "", domains: [], emails: [], contacts: [], aliases: [], contacted_ms: 0 }, last_contact_ms: ageDays === null ? 0 : NOW - ageDays * D, notes });
 
 describe("customer contact tracking", () => {
   it("says when you last spoke, or that you have not", () => {

@@ -3,6 +3,7 @@
 // Business names and domains only: no people and no email addresses.
 
 import { useEffect, useState } from "react";
+import type { Contact } from "./bindings/Contact";
 import type { Customer } from "./bindings/Customer";
 import type { CustomerRow } from "./bindings/CustomerRow";
 import type { CustomersStatus } from "./bindings/CustomersStatus";
@@ -13,44 +14,58 @@ import { Field } from "./components/ui/field";
 import { Icon } from "./components/ui/icon";
 import { Input } from "./components/ui/input";
 import { Select } from "./components/ui/select";
+import { contactText, filterRows, type ContactFilter } from "./customers";
 import { S, reload } from "./store";
 import { ask, call, toast } from "./ui";
 
-const DAY = 86_400_000;
 const listOf = (s: string) => s.split(/[,\s]+/).map((x) => x.trim()).filter(Boolean);
 const namesOf = (s: string) => s.split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean);
 
-/** "Last contact 12 Dec 2026 · 3 notes", or "Not contacted yet". */
-export function contactText(r: Pick<CustomerRow, "last_contact_ms" | "notes">): string {
-  if (!r.last_contact_ms) return "Not contacted yet";
-  const d = new Date(r.last_contact_ms).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-  return `Last contact ${d}${r.notes ? ` · ${r.notes} note${r.notes === 1 ? "" : "s"}` : ""}`;
-}
-
-export type ContactFilter = "all" | "never" | "stale";
-/** Never contacted, or not within the last 30 days. */
-export function filterRows(rows: CustomerRow[], f: ContactFilter, now: number): CustomerRow[] {
-  return f === "never" ? rows.filter((r) => !r.last_contact_ms) : f === "stale" ? rows.filter((r) => !r.last_contact_ms || now - r.last_contact_ms > 30 * DAY) : rows;
-}
-
-function CustomerDialog({ initial, onClose, onSave }: { initial: Customer | null; onClose: () => void; onSave: (c: Customer) => Promise<void> }) {
+function CustomerDialog({ initial, startAsPerson = false, onClose, onSave }: { initial: Customer | null; startAsPerson?: boolean; onClose: () => void; onSave: (c: Customer) => Promise<void> }) {
+  const [person, setPerson] = useState(initial ? initial.kind === "person" : startAsPerson);
   const [name, setName] = useState(initial?.name ?? "");
   const [segment, setSegment] = useState(initial?.segment ?? "");
   const [domains, setDomains] = useState(initial?.domains.join(", ") ?? "");
+  const [emails, setEmails] = useState(initial?.emails.join(", ") ?? "");
   const [aliases, setAliases] = useState(initial?.aliases.join(", ") ?? "");
+  const [contacts, setContacts] = useState<Contact[]>(initial?.contacts ?? []);
   const [busy, setBusy] = useState(false);
+  const setContact = (i: number, patch: Partial<Contact>) => setContacts(contacts.map((c, k) => (k === i ? { ...c, ...patch } : c)));
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent className="w-[30rem]">
-        <DialogTitle>{initial ? `Edit ${initial.name}` : "Add a customer"}</DialogTitle>
-        <DialogDescription>Business details only. A call is recognised when an attendee’s email domain is on the list, or when the title names the customer.</DialogDescription>
-        <Field label="Name"><Input aria-label="Customer name" value={name} maxLength={60} placeholder="For example Acme" onChange={(e) => setName(e.target.value)} /></Field>
+      <DialogContent className="w-[32rem] overflow-y-auto">
+        <DialogTitle>{initial ? `Edit ${initial.name}` : person ? "Add an individual customer" : "Add a customer"}</DialogTitle>
+        <DialogDescription>{person ? "A call is recognised when the invitation includes this person’s email address, or when the title names them." : "A call is recognised when an attendee’s email domain or address is on the list, or when the title names the customer."}</DialogDescription>
+        {!initial && (
+          <div role="group" aria-label="Kind of customer" className="flex gap-2">
+            <Button size="sm" variant={person ? "outline" : "default"} aria-pressed={!person} onClick={() => setPerson(false)}>Company</Button>
+            <Button size="sm" variant={person ? "default" : "outline"} aria-pressed={person} onClick={() => setPerson(true)}>Individual</Button>
+          </div>
+        )}
+        <Field label={person ? "Full name" : "Name"}><Input aria-label="Customer name" value={name} maxLength={60} placeholder={person ? "For example Sam Visser" : "For example Acme"} onChange={(e) => setName(e.target.value)} /></Field>
         <Field label="Segment (optional)"><Input aria-label="Customer segment" value={segment} maxLength={60} placeholder="For example Enterprise" onChange={(e) => setSegment(e.target.value)} /></Field>
-        <Field label="Email domains"><Input aria-label="Email domains" value={domains} placeholder="acme.example, acme.nl" onChange={(e) => setDomains(e.target.value)} /></Field>
-        <Field label="Other names (optional)"><Input aria-label="Other names" value={aliases} placeholder="Acme Corp, ACME BV" onChange={(e) => setAliases(e.target.value)} /></Field>
+        {person
+          ? <Field label="Email addresses"><Input aria-label="Email addresses" value={emails} placeholder="sam@example.test" onChange={(e) => setEmails(e.target.value)} /></Field>
+          : <Field label="Email domains"><Input aria-label="Email domains" value={domains} placeholder="acme.example, acme.nl" onChange={(e) => setDomains(e.target.value)} /></Field>}
+        <Field label="Other names (optional)"><Input aria-label="Other names" value={aliases} placeholder={person ? "A nickname or company name" : "Acme Corp, ACME BV"} onChange={(e) => setAliases(e.target.value)} /></Field>
+        {!person && (
+          <div className="flex flex-col gap-2">
+            <div className="text-sm text-muted-foreground">People you work with there (optional)</div>
+            {contacts.map((p, i) => (
+              <div key={i} className="flex flex-wrap items-center gap-2">
+                <Input aria-label={`Contact ${i + 1} name`} className="min-w-32 flex-1" value={p.name} maxLength={60} placeholder="Name" onChange={(e) => setContact(i, { name: e.target.value })} />
+                <Input aria-label={`Contact ${i + 1} role`} className="w-32" value={p.role} maxLength={60} placeholder="Role" onChange={(e) => setContact(i, { role: e.target.value })} />
+                <Input aria-label={`Contact ${i + 1} work email`} className="min-w-40 flex-1" value={p.email} placeholder="Work email (optional)" onChange={(e) => setContact(i, { email: e.target.value })} />
+                <Button size="sm" variant="ghost" aria-label={`Remove contact ${i + 1}`} onClick={() => setContacts(contacts.filter((_, k) => k !== i))}><Icon name="x" className="size-3.5" /></Button>
+              </div>
+            ))}
+            <div><Button size="sm" variant="outline" disabled={contacts.length >= 20} onClick={() => setContacts([...contacts, { name: "", role: "", email: "" }])}><Icon name="plus" className="size-3.5" /> Add a person</Button></div>
+          </div>
+        )}
+        <p className="m-0 text-xs text-muted-foreground">Keep it to what you need to recognise people on a call: a name, a role and a work email. No phone numbers, home addresses or private details. This stays on this computer; remove people when you no longer work with them.</p>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button variant="default" disabled={busy || name.trim().length < 2} onClick={() => { setBusy(true); void onSave({ name, segment, domains: listOf(domains), aliases: namesOf(aliases), contacted_ms: initial?.contacted_ms ?? 0 }).finally(() => setBusy(false)); }}>{initial ? "Save" : "Add customer"}</Button>
+          <Button variant="default" disabled={busy || name.trim().length < 2} onClick={() => { setBusy(true); void onSave({ kind: person ? "person" : "company", name, segment, domains: person ? [] : listOf(domains), emails: person ? listOf(emails) : [], contacts: person ? [] : contacts, aliases: namesOf(aliases), contacted_ms: initial?.contacted_ms ?? 0 }).finally(() => setBusy(false)); }}>{initial ? "Save" : person ? "Add individual" : "Add customer"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -60,12 +75,12 @@ function CustomerDialog({ initial, onClose, onSave }: { initial: Customer | null
 export function CustomersSettings() {
   const [st, setSt] = useState<CustomersStatus | null>(null);
   const [filter, setFilter] = useState<ContactFilter>("all");
-  const [edit, setEdit] = useState<Customer | "new" | null>(null);
+  const [edit, setEdit] = useState<Customer | "new" | "new-person" | null>(null);
   useEffect(() => { void call("customers_status").then(setSt).catch((e) => toast(String(e), true)); }, []);
   const run = async (f: () => Promise<CustomersStatus>) => { try { setSt(await f()); } catch (e) { toast(String(e), true); } };
   const rows = st ? filterRows(st.rows, filter, Date.now()) : [];
   async function save(c: Customer) {
-    const original = edit && edit !== "new" ? edit.name : null;
+    const original = edit && typeof edit !== "string" ? edit.name : null;
     try { setSt(await call("customers_save", { original, customer: c })); setEdit(null); } catch (e) { toast(String(e), true); }
   }
   async function remove(name: string) {
@@ -73,7 +88,7 @@ export function CustomersSettings() {
   }
   async function addAll(names: string[]) {
     let last: CustomersStatus | null = null;
-    try { for (const name of names) last = await call("customers_save", { original: null, customer: { name, segment: "", domains: [], aliases: [], contacted_ms: 0 } }); if (last) setSt(last); } catch (e) { toast(String(e), true); }
+    try { for (const name of names) last = await call("customers_save", { original: null, customer: { kind: "company", name, segment: "", domains: [], emails: [], contacts: [], aliases: [], contacted_ms: 0 } }); if (last) setSt(last); } catch (e) { toast(String(e), true); }
   }
   if (!st) return <p className="text-sm text-muted-foreground">Loading…</p>;
   return (
@@ -86,6 +101,7 @@ export function CustomersSettings() {
       )}
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="default" onClick={() => setEdit("new")}><Icon name="plus" /> Add customer</Button>
+        <Button variant="outline" onClick={() => setEdit("new-person")}><Icon name="user" /> Add individual</Button>
         {st.rows.length > 0 && (
           <Select aria-label="Show customers" className="w-56" value={filter} onChange={(e) => setFilter(e.target.value as ContactFilter)}>
             <option value="all">All customers ({st.rows.length})</option>
@@ -99,16 +115,17 @@ export function CustomersSettings() {
       {rows.map((r) => (
         <div key={r.customer.name} className="flex flex-wrap items-center gap-3 rounded-xl border border-border p-3">
           <div className="min-w-48 grow">
-            <div className="font-semibold">{r.customer.name}{r.customer.segment && <span className="ml-2 text-xs font-normal text-muted-foreground">{r.customer.segment}</span>}</div>
+            <div className="font-semibold">{r.customer.name}{r.customer.kind === "person" && <span className="ml-2 text-xs font-normal text-muted-foreground">Individual</span>}{r.customer.segment && <span className="ml-2 text-xs font-normal text-muted-foreground">{r.customer.segment}</span>}</div>
             <div className={"text-sm " + (r.last_contact_ms ? "text-muted-foreground" : "text-foreground")}>{contactText(r)}</div>
-            <div className="truncate text-xs text-muted-foreground">{r.customer.domains.length ? r.customer.domains.join(", ") : "No email domain yet, so calls are recognised by name only"}</div>
+            <div className="truncate text-xs text-muted-foreground">{r.customer.kind === "person" ? (r.customer.emails.length ? "Recognised by email address" : "No email address yet, so calls are recognised by name only") : r.customer.domains.length ? r.customer.domains.join(", ") : "No email domain yet, so calls are recognised by name only"}</div>
+            {r.customer.contacts.length > 0 && <div className="truncate text-xs text-muted-foreground" title={r.customer.contacts.map((p) => p.name).join(", ")}>{r.customer.contacts.map((p) => (p.role ? `${p.name} (${p.role})` : p.name)).join(", ")}</div>}
           </div>
           <Button size="sm" onClick={() => void run(() => call("customers_mark_contacted", { name: r.customer.name }))} title="Use after a call or email that is not in Noteforge">Contacted today</Button>
           <Button size="sm" variant="ghost" aria-label={`Edit ${r.customer.name}`} onClick={() => setEdit(r.customer)}>Edit</Button>
           <Button size="sm" variant="ghost" aria-label={`Remove ${r.customer.name}`} onClick={() => void remove(r.customer.name)}>Remove</Button>
         </div>
       ))}
-      {edit && <CustomerDialog initial={edit === "new" ? null : edit} onClose={() => setEdit(null)} onSave={save} />}
+      {edit && <CustomerDialog key={typeof edit === "string" ? edit : edit.name} initial={typeof edit === "string" ? null : edit} startAsPerson={edit === "new-person"} onClose={() => setEdit(null)} onSave={save} />}
     </div>
   );
 }

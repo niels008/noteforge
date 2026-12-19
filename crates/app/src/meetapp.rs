@@ -348,7 +348,7 @@ pub async fn meet_start(app: tauri::AppHandle, s: State<'_, MeetState>, started_
     let (matched, customer_hints) = match app.try_state::<std::sync::Arc<crate::customers::CustomersState>>() {
         Some(cs) => {
             let list = cs.list();
-            let m = event.as_ref().and_then(|e| crate::customers::match_event(&list, &e.title, &e.domains)).cloned();
+            let m = event.as_ref().and_then(|e| crate::customers::match_event(&list, &e.title, &e.domains, &e.emails)).cloned();
             let hints = cs.hints(m.as_ref().map(|c| c.name.as_str()));
             (m, hints)
         }
