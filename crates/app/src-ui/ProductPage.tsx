@@ -22,12 +22,13 @@ import { addSampleMeetings } from "./samples";
 import { openAskAbout } from "./AskAbout";
 import { maskPersonal } from "./mask";
 import { groupThemes } from "./themes";
+import { evidencePack, strength, strengthText } from "./research";
 import { Switch } from "./components/ui/switch";
-import { reload } from "./store";
+import { S, reload } from "./store";
 
 /** The idea as text for a Jira story or an email; copied to the clipboard on request. */
 export function ideaText(i: PoIdea, mask = false): string {
-  const lines = [`Feature idea: ${i.title}`, i.why && `Why: ${i.why}`, i.quote && `Evidence: "${i.quote}"${i.quote_found ? "" : " (not found word for word in the notes)"}`, `Raised in: ${i.sources.map((s) => s.title).join(", ")}`];
+  const lines = [`Feature idea: ${i.title}`, i.why && `Why: ${i.why}`, `Proof: ${strengthText(strength(i, Date.now()), Date.now())}`, i.quote && `Evidence: "${i.quote}"${i.quote_found ? "" : " (not found word for word in the notes)"}`, `Raised in: ${i.sources.map((s) => s.title).join(", ")}`];
   if (i.similar_key) lines.push(`Possibly the same as ${i.similar_key}: ${i.similar_title}`);
   const text = lines.filter(Boolean).join("\n");
   return mask ? maskPersonal(text) : text;
@@ -35,6 +36,22 @@ export function ideaText(i: PoIdea, mask = false): string {
 
 function Idea({ i, mask, project, onStatus }: { i: PoIdea; mask: boolean; project: string; onStatus: (s: PoStatus) => void }) {
   const [made, setMade] = useState(false);
+  const [showEvidence, setShowEvidence] = useState(false);
+  const now = Date.now();
+  const sg = strength(i, now);
+  const evidence = i.evidence.length ? i.evidence : i.quote && i.sources[0] ? [{ source: i.sources[0], quote: i.quote, quote_found: i.quote_found }] : [];
+  async function copyEvidence() {
+    try { await navigator.clipboard.writeText(evidencePack(i, now, mask)); toast(mask ? "Evidence copied, personal details masked" : "Evidence copied"); } catch { toast("Could not copy", true); }
+  }
+  async function saveEvidence() {
+    try {
+      const book = S.side.books.find((b) => b.name === "Research" && b.parent === null)?.id ?? await call("create_book", { name: "Research", parent: null });
+      const n = await call("create_note", { book, tag: null, status: null });
+      await call("update_note", { id: n.id, title: `Evidence: ${i.title}`.slice(0, 100), body: evidencePack(i, now, mask), pinned: false });
+      await reload();
+      toast("Saved in the Research folder");
+    } catch (e) { toast(String(e), true); }
+  }
   const open = (id: string) => { go({ page: "notes" }); openItem("note", id); };
   async function makeTask() {
     const id = await createTaskFromText(`Idea: ${i.title}`, { notes: addLink(i.why, i.sources[0]?.title ?? "") });
@@ -58,13 +75,30 @@ function Idea({ i, mask, project, onStatus }: { i: PoIdea; mask: boolean; projec
     <Card className="flex flex-col gap-2 p-3 text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="grow font-semibold">{i.title}</h2>
-        {i.sources.length > 1 && <Badge>{i.sources.length} meetings</Badge>}
+        <span title={strengthText(sg, now)}><Badge variant={sg.level === "strong" ? "green" : sg.level === "some" ? "amber" : undefined}>{sg.level === "strong" ? "Strong proof" : sg.level === "some" ? "Some proof" : "Thin proof"}</Badge></span>
         {i.is_new && <Badge variant="green">New</Badge>}
         {i.runs >= 2 && <span title="In how many of your saved runs an idea like this came up"><Badge>Seen in {i.runs} runs</Badge></span>}
         {i.similar_key && <span title={i.similar_title ?? ""}><Badge variant="amber">Maybe already {i.similar_key}</Badge></span>}
       </div>
       {i.why && <div>{i.why}</div>}
-      {i.quote && <blockquote className="border-l-2 border-border pl-3 text-muted-foreground">“{i.quote}”{!i.quote_found && <span className="ml-2 text-xs">(not found word for word: check the note)</span>}{i.quote_found && i.sources[0] && <button type="button" className="ml-2 cursor-pointer border-0 bg-transparent p-0 text-xs text-foreground underline" onClick={() => openNoteAtQuote(i.sources[0]!.id, i.quote)}>Show in transcript</button>}</blockquote>}
+      <div className="text-xs text-muted-foreground" aria-label="How strong the proof is">{strengthText(sg, now)}</div>
+      {evidence.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <button type="button" className="w-fit cursor-pointer border-0 bg-transparent p-0 text-xs text-foreground underline" aria-expanded={showEvidence} onClick={() => setShowEvidence(!showEvidence)}>{showEvidence ? "Hide" : "Show"} what people said ({evidence.length})</button>
+          {showEvidence && evidence.map((e, k) => (
+            <blockquote key={k} className="border-l-2 border-border pl-3">
+              <div className="text-muted-foreground">“{e.quote}”{!e.quote_found && <span className="ml-2 text-xs">(not found word for word: check the note)</span>}</div>
+              <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                {e.source.customer && <Badge>{e.source.customer}</Badge>}{e.source.segment && <Badge>{e.source.segment}</Badge>}
+                <Chip onClick={() => open(e.source.id)}>{e.source.title}</Chip>
+                {e.source.date_ms > 0 && <span>{new Date(e.source.date_ms).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</span>}
+                {e.quote_found && <button type="button" className="cursor-pointer border-0 bg-transparent p-0 text-xs text-foreground underline" onClick={() => openNoteAtQuote(e.source.id, e.quote)}>Show in transcript</button>}
+              </div>
+            </blockquote>
+          ))}
+        </div>
+      )}
+      {!showEvidence && i.quote && <blockquote className="border-l-2 border-border pl-3 text-muted-foreground">“{i.quote}”{!i.quote_found && <span className="ml-2 text-xs">(not found word for word: check the note)</span>}{i.quote_found && i.sources[0] && <button type="button" className="ml-2 cursor-pointer border-0 bg-transparent p-0 text-xs text-foreground underline" onClick={() => openNoteAtQuote(i.sources[0]!.id, i.quote)}>Show in transcript</button>}</blockquote>}
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <Select aria-label="Decision" className="h-8 w-32" value={i.status} onChange={(e) => void call("po_set_status", { title: i.title, status: e.target.value }).then(() => call("po_status")).then(onStatus)}>
           <option value="">Open</option><option value="planned">Planned</option><option value="done">Done</option><option value="rejected">Rejected</option>
@@ -73,6 +107,8 @@ function Idea({ i, mask, project, onStatus }: { i: PoIdea; mask: boolean; projec
         <span className="grow" />
         <Button size="sm" variant="secondary" title="The local model writes a user story with acceptance criteria" onClick={() => { const s = i.sources[0]; if (s) openAskAbout(s.id, s.title, `Write a user story with acceptance criteria for this feature idea: "${i.title}". Why it matters: ${i.why} Evidence from this meeting: "${i.quote}"`); }}><Icon name="sparkles" /> Draft story</Button>
         <Button size="sm" onClick={() => void copy()}><Icon name="copy" /> Copy for Jira</Button>
+        <Button size="sm" title="The idea with every quote, who said it and when, as Markdown" onClick={() => void copyEvidence()}><Icon name="copy" /> Copy evidence</Button>
+        <Button size="sm" variant="secondary" title="Saves the evidence as a note in the Research folder" onClick={() => void saveEvidence()}><Icon name="file-text" /> Save as note</Button>
         {project && !i.similar_key && i.status === "" && <Button size="sm" variant="secondary" onClick={() => void createStory()}>Create story in {project}</Button>}
         <Button size="sm" variant="secondary" disabled={made} onClick={() => void makeTask()}>{made ? "Task added" : "Make task"}</Button>
       </div>
@@ -92,8 +128,10 @@ const RECIPES = [
 
 const shown = (ideas: PoIdea[], hide: boolean): PoIdea[] => (hide ? ideas.filter((i) => i.status !== "rejected" && i.status !== "done") : ideas);
 
+const voices = (i: PoIdea): number => { const s = strength(i, Date.now()); return s.customers + s.untagged; };
 const sorted = (ideas: PoIdea[], by: "meetings" | "new" | "az"): PoIdea[] =>
-  [...ideas].sort((a, b) => by === "az" ? a.title.localeCompare(b.title) : by === "new" ? Number(b.is_new) - Number(a.is_new) || b.sources.length - a.sources.length : b.sources.length - a.sources.length);
+  [...ideas].sort((a, b) => by === "az" ? a.title.localeCompare(b.title) : by === "new" ? Number(b.is_new) - Number(a.is_new) || voices(b) - voices(a) : voices(b) - voices(a) || strength(b, Date.now()).lastMs - strength(a, Date.now()).lastMs);
+const inSegment = (ideas: PoIdea[], segment: string): PoIdea[] => (segment ? ideas.filter((i) => i.sources.some((s) => s.segment === segment)) : ideas);
 
 export function ProductPage() {
   const [st, setSt] = useState<PoStatus | null>(null);
@@ -104,6 +142,7 @@ export function ProductPage() {
   const timer = useRef<number | undefined>(undefined);
   const [sort, setSort] = useState<"meetings" | "new" | "az">("meetings");
   const [hideDecided, setHideDecided] = useState(localStorage.getItem("nf.po.hide") !== "0"); // rejected and done ideas are hidden by default
+  const [segment, setSegment] = useState(""); // "" = all segments
   const [group, setGroup] = useState(localStorage.getItem("nf.po.group") === "1");
   const [mask, setMask] = useState(localStorage.getItem("nf.po.mask") !== "0"); // on by default
   const flip = (key: string, v: boolean, set: (b: boolean) => void) => { set(v); localStorage.setItem(key, v ? "1" : "0"); };
@@ -128,7 +167,7 @@ export function ProductPage() {
   const running = st?.phase === "running";
   return (
     <>
-      <PageHeader title="Product" sub="Feature ideas from your meetings, checked against your Jira list. Read on this computer; nothing is sent anywhere.">
+      <PageHeader title="Product" sub="Feature ideas from your calls and customer notes, with the proof behind each one. Read on this computer; nothing is sent anywhere.">
         <Select aria-label="Which meetings" className="w-40" value={days} disabled={running} onChange={(e) => setDays(e.target.value)}>
           <option value="7">Last 7 days</option><option value="14">Last 14 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option>
         </Select>
@@ -150,7 +189,7 @@ export function ProductPage() {
             <Button onClick={() => go({ page: "settings" })}>Open settings</Button>
           </Card>
         )}
-        {!st?.done && !running && <div className="text-sm text-muted-foreground">Press “Find ideas”. The model reads up to 8 recent meeting notes (summary and transcript) and lists what people asked for or complained about, with a quote as evidence. It takes a minute or two; check the quotes before you act on an idea.</div>}
+        {!st?.done && !running && <div className="text-sm text-muted-foreground">Press “Find ideas”. The model reads up to 15 recent meeting notes and notes tagged with a customer (summary and transcript) and lists what people asked for or complained about, with a quote as evidence. It takes a minute or two; check the quotes before you act on an idea.</div>}
         {running && <Card className="p-3 text-sm" role="status">{st?.progress || "Working…"}</Card>}
         {st?.error && <Alert variant="destructive">{st.error}</Alert>}
         {st && (st.done || st.ideas.length > 0) && !running && (
@@ -161,14 +200,20 @@ export function ProductPage() {
         {st && st.ideas.length > 0 && (
           <div className="flex flex-wrap items-center gap-4 text-sm">
             <Select aria-label="Sort ideas" className="w-44" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
-              <option value="meetings">Most meetings first</option><option value="new">New first</option><option value="az">A to Z</option>
+              <option value="meetings">Strongest proof first</option><option value="new">New first</option><option value="az">A to Z</option>
             </Select>
+            {[...new Set(st.ideas.flatMap((i) => i.sources.map((s) => s.segment)).filter(Boolean))].length > 0 && (
+              <Select aria-label="Segment" className="w-44" value={segment} onChange={(e) => setSegment(e.target.value)}>
+                <option value="">All segments</option>
+                {[...new Set(st.ideas.flatMap((i) => i.sources.map((s) => s.segment)).filter(Boolean))].sort().map((s) => <option key={s} value={s}>{s}</option>)}
+              </Select>
+            )}
             <label className="flex items-center gap-2"><Switch checked={hideDecided} onCheckedChange={(b) => flip("nf.po.hide", b, setHideDecided)} aria-label="Hide rejected and done ideas" />Hide rejected and done</label>
             <label className="flex items-center gap-2"><Switch checked={group} onCheckedChange={(b) => flip("nf.po.group", b, setGroup)} aria-label="Group by theme" />Group by theme</label>
             <label className="flex items-center gap-2" title="Removes e-mail addresses, IBANs, phone numbers and 9-digit numbers from copied ideas"><Switch checked={mask} onCheckedChange={(b) => flip("nf.po.mask", b, setMask)} aria-label="Mask personal details when copying" />Mask personal details when copying</label>
           </div>
         )}
-        {st && (group ? groupThemes(sorted(shown(st.ideas, hideDecided), sort)) : [{ theme: "", items: sorted(shown(st.ideas, hideDecided), sort) }]).map((g) => (
+        {st && (group ? groupThemes(sorted(inSegment(shown(st.ideas, hideDecided), segment), sort)) : [{ theme: "", items: sorted(inSegment(shown(st.ideas, hideDecided), segment), sort) }]).map((g) => (
           <div key={g.theme} className="flex flex-col gap-3">
             {g.theme && <h3 className="mt-2 text-sm font-semibold text-muted-foreground">{g.theme} <span className="font-normal">({g.items.length})</span></h3>}
             {g.items.map((i) => <Idea key={i.title} i={i} mask={mask} project={createIn} onStatus={setSt} />)}

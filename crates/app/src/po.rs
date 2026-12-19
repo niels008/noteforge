@@ -20,7 +20,7 @@ use crate::ask::{meet_is_qwen, AskShared};
 use crate::meetapp::MeetState;
 use crate::service::Notes;
 
-const MAX_NOTES: usize = 8;
+const MAX_NOTES: usize = 15;
 const MAX_CHUNKS_PER_NOTE: usize = 3;
 const MAX_CHUNK_CHARS: usize = 24_000;
 const MAX_IDEAS_PER_CHUNK: usize = 8;
@@ -32,6 +32,35 @@ const SYSTEM: &str = "You help a product owner. From a meeting transcript or not
 pub struct PoSource {
     pub id: String,
     pub title: String,
+    /// The customer this call or note is about (from its `customer/…` tag); empty when it has none.
+    #[serde(default)]
+    pub customer: String,
+    /// The segment of that customer (from its `segment/…` tag); empty when it has none.
+    #[serde(default)]
+    pub segment: String,
+    /// When the note was last changed, in milliseconds since 1970 (for a meeting: when it was written).
+    #[serde(default)]
+    #[ts(type = "number")]
+    pub date_ms: u64,
+}
+
+/// One piece of proof for an idea: what was said, and in which call or note.
+#[derive(Clone, Serialize, Deserialize, PartialEq, Debug, TS)]
+#[ts(export)]
+pub struct PoEvidence {
+    pub source: PoSource,
+    pub quote: String,
+    /// The quote really occurs in that note.
+    pub quote_found: bool,
+}
+
+pub const CUSTOMER_PREFIX: &str = "customer/";
+pub const SEGMENT_PREFIX: &str = "segment/";
+
+/// The customer and segment from a note's tag names (`customer/Acme`, `segment/Enterprise`).
+pub fn research_meta(tag_names: &[String]) -> (String, String) {
+    let find = |prefix: &str| tag_names.iter().find_map(|t| t.strip_prefix(prefix)).map(|v| v.trim().to_string()).unwrap_or_default();
+    (find(CUSTOMER_PREFIX), find(SEGMENT_PREFIX))
 }
 
 #[derive(Clone, Serialize, Deserialize, Debug, TS)]
@@ -56,6 +85,9 @@ pub struct PoIdea {
     /// In how many runs (this one included) an idea like this came up.
     #[serde(default = "one")]
     pub runs: u32,
+    /// The proof: one quote per call or note where it came up.
+    #[serde(default)]
+    pub evidence: Vec<PoEvidence>,
 }
 
 fn one() -> u32 {
@@ -140,6 +172,9 @@ fn merge(found: Vec<(Raw, PoSource)>) -> Vec<PoIdea> {
         match same {
             Some(k) => {
                 let (idea, _) = &mut out[k];
+                if !raw.quote.is_empty() && !idea.evidence.iter().any(|e| e.source.id == src.id && plain(&e.quote) == plain(&raw.quote)) {
+                    idea.evidence.push(PoEvidence { source: src.clone(), quote: raw.quote.clone(), quote_found: raw.quote_found });
+                }
                 if !idea.sources.contains(&src) {
                     idea.sources.push(src);
                 }
@@ -149,7 +184,10 @@ fn merge(found: Vec<(Raw, PoSource)>) -> Vec<PoIdea> {
                 }
             }
             None => out.push((
-                PoIdea { title: raw.title, why: raw.why, quote: raw.quote, quote_found: raw.quote_found, sources: vec![src], similar_key: None, similar_title: None, is_new: false, status: String::new(), runs: 1 },
+                PoIdea {
+                    evidence: if raw.quote.is_empty() { vec![] } else { vec![PoEvidence { source: src.clone(), quote: raw.quote.clone(), quote_found: raw.quote_found }] },
+                    title: raw.title, why: raw.why, quote: raw.quote, quote_found: raw.quote_found, sources: vec![src], similar_key: None, similar_title: None, is_new: false, status: String::new(), runs: 1,
+                },
                 t,
             )),
         }
@@ -407,14 +445,20 @@ pub fn po_start(app: tauri::AppHandle, p: PoShared, a: AskShared, days: u32) -> 
     if !(1..=180).contains(&days) {
         return Err("choose between 1 and 180 days".into());
     }
-    let docs = {
+    let (docs, meta) = {
         let notes = app.state::<Arc<Mutex<Notes>>>();
         let g = notes.lock().map_err(|_| "internal state is unavailable".to_string())?;
-        g.search_docs()
+        let tag_names: HashMap<String, String> = g.sidebar().tags.into_iter().map(|t| (t.id, t.name)).collect();
+        let meta: HashMap<String, (String, String)> = g
+            .list(&crate::service::Filter { kind: "all".into(), ..Default::default() }, None)
+            .into_iter()
+            .map(|n| (n.id, research_meta(&n.tags.iter().filter_map(|t| tag_names.get(t).cloned()).collect::<Vec<_>>())))
+            .collect();
+        (g.search_docs(), meta)
     };
     let now_ms = chrono::Utc::now().timestamp_millis().max(0) as u64;
     let cutoff = now_ms.saturating_sub(days as u64 * 86_400_000);
-    let mut meetings: Vec<_> = docs.into_iter().filter(|d| d.0.starts_with("Meetings/") && d.3 >= cutoff).collect();
+    let mut meetings: Vec<_> = docs.into_iter().filter(|d| (d.0.starts_with("Meetings/") || meta.get(&d.0).is_some_and(|m| !m.0.is_empty())) && d.3 >= cutoff).collect(); // calls, and any note about a customer
     meetings.sort_by(|x, y| y.3.cmp(&x.3));
     meetings.truncate(MAX_NOTES);
     if meetings.is_empty() {
@@ -449,12 +493,13 @@ pub fn po_start(app: tauri::AppHandle, p: PoShared, a: AskShared, days: u32) -> 
         let result = a2.with_llm(&meet, |llm| {
             let chunk_chars = ((llm.n_ctx as usize).saturating_sub(3000).max(2000) * 3).min(MAX_CHUNK_CHARS);
             let mut found: Vec<(Raw, PoSource)> = Vec::new();
-            for (k, (id, title, body, _)) in meetings.iter().enumerate() {
+            for (k, (id, title, body, date_ms)) in meetings.iter().enumerate() {
                 if p2.cancel.load(Ordering::SeqCst) {
                     break;
                 }
                 p2.job.lock().unwrap().progress = format!("Reading {} of {}: {}", k + 1, total, title);
-                let src = PoSource { id: id.clone(), title: title.clone() };
+                let (customer, segment) = meta.get(id).cloned().unwrap_or_default();
+                let src = PoSource { id: id.clone(), title: title.clone(), customer, segment, date_ms: *date_ms };
                 for piece in chunks(body, chunk_chars, MAX_CHUNKS_PER_NOTE) {
                     if p2.cancel.load(Ordering::SeqCst) {
                         break;
@@ -503,8 +548,31 @@ mod tests {
     use super::*;
 
     #[test]
+    fn customer_and_segment_come_from_prefixed_tags() {
+        let names = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(research_meta(&names(&["work", "customer/Acme", "segment/Enterprise"])), ("Acme".into(), "Enterprise".into()));
+        assert_eq!(research_meta(&names(&["work"])), (String::new(), String::new()));
+        assert_eq!(research_meta(&names(&["customer/ Bram BV "])).0, "Bram BV");
+    }
+
+    #[test]
+    fn every_call_that_raised_an_idea_keeps_its_own_quote_as_evidence() {
+        let raw = |t: &str, q: &str, found: bool| Raw { title: t.into(), why: "why".into(), quote: q.into(), quote_found: found };
+        let s = |id: &str, c: &str| PoSource { id: id.into(), title: id.into(), customer: c.into(), segment: "Enterprise".into(), date_ms: 5 };
+        let ideas = merge(vec![
+            (raw("Export schedules to Excel", "we need Excel export", true), s("a", "Acme")),
+            (raw("Excel export of schedules", "please add Excel export", true), s("b", "Bram")),
+            (raw("Excel export of schedules", "please add Excel export", true), s("b", "Bram")),
+        ]);
+        assert_eq!(ideas.len(), 1);
+        assert_eq!(ideas[0].sources.len(), 2);
+        assert_eq!(ideas[0].evidence.len(), 2, "one quote per source, no repeats");
+        assert_eq!(ideas[0].evidence[1].source.customer, "Bram");
+    }
+
+    #[test]
     fn ideas_missing_from_the_previous_run_are_new_and_a_run_is_saved_and_loaded() {
-        let idea = |t: &str| PoIdea { title: t.into(), why: String::new(), quote: String::new(), quote_found: false, sources: vec![], similar_key: None, similar_title: None, is_new: false, status: String::new(), runs: 1 };
+        let idea = |t: &str| PoIdea { title: t.into(), why: String::new(), quote: String::new(), quote_found: false, sources: vec![], similar_key: None, similar_title: None, is_new: false, status: String::new(), runs: 1, evidence: vec![] };
         let mut ideas = vec![idea("Export schedules to Excel"), idea("Single sign-on with own identity provider")];
         mark_new(&mut ideas, &["Excel export of schedules".to_string(), "Export schedules to Excel".to_string()]);
         assert_eq!((ideas[0].is_new, ideas[1].is_new), (false, true));
@@ -516,7 +584,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let p = PoState::open(&dir);
         assert!(!p.status().done);
-        save_saved(p.path.as_ref().unwrap(), &Saved { saved_ms: 5, ideas, notes_read: vec![PoSource { id: "a".into(), title: "A".into() }], ..Saved::default() });
+        save_saved(p.path.as_ref().unwrap(), &Saved { saved_ms: 5, ideas, notes_read: vec![PoSource { id: "a".into(), title: "A".into(), customer: String::new(), segment: String::new(), date_ms: 0 }], ..Saved::default() });
         let again = PoState::open(&dir).status();
         assert!(again.done && again.ideas.len() == 2 && again.saved_ms == Some(5) && again.notes_read.len() == 1);
         let _ = std::fs::remove_dir_all(&dir);
@@ -524,7 +592,7 @@ mod tests {
 
     #[test]
     fn decisions_are_remembered_for_similar_ideas_and_runs_are_counted() {
-        let idea = |t: &str| PoIdea { title: t.into(), why: String::new(), quote: String::new(), quote_found: false, sources: vec![], similar_key: None, similar_title: None, is_new: true, status: String::new(), runs: 1 };
+        let idea = |t: &str| PoIdea { title: t.into(), why: String::new(), quote: String::new(), quote_found: false, sources: vec![], similar_key: None, similar_title: None, is_new: true, status: String::new(), runs: 1, evidence: vec![] };
         let mut ideas = vec![idea("Export schedules to Excel"), idea("Single sign-on")];
         let marks: HashMap<String, String> = [("excel export of schedules".to_string(), "rejected".to_string())].into_iter().collect();
         apply_marks(&mut ideas, &marks);
@@ -535,7 +603,7 @@ mod tests {
     }
 
     fn src(id: &str) -> PoSource {
-        PoSource { id: id.into(), title: id.into() }
+        PoSource { id: id.into(), title: id.into(), customer: String::new(), segment: String::new(), date_ms: 0 }
     }
 
     #[test]

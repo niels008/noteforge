@@ -217,8 +217,18 @@ const handlers: Handlers = {
   po_set_status: ({ title, status }) => { poMarks[title.toLowerCase()] = status; },
   po_status: () => {
     if (po.phase === "running" && Date.now() - po.started > 1500) { po.phase = "idle"; po.done = true; }
-    const idea = { title: "Bulk PDF export of payslips", why: "HR admins want to download all payslips of a month at once.", quote: "customers keep asking whether they can export the payslips as a PDF in bulk", quote_found: true, sources: [{ id: notes[0]?.id ?? "x", title: notes[0]?.title ?? "Payroll migration" }], similar_key: jira.connected ? "PAY-12" : null, similar_title: jira.connected ? "Export payslips to PDF" : null, is_new: false, status: "", runs: 3 };
-    return { phase: po.phase, progress: po.phase === "running" ? "Reading 1 of 2: Payroll migration" : "", ideas: po.done ? [idea, { ...idea, title: "Single sign-on with Microsoft", why: "IT wants one login.", quote: "we need SSO", quote_found: false, similar_key: null, similar_title: null, is_new: true, status: "", runs: 1 }].map((x) => ({ ...x, status: poMarks[x.title.toLowerCase()] ?? "" })) : [], notes_read: po.done ? [idea.sources[0]!] : [], jira_issues: jira.connected ? 2 : 0, error: null, job: po.job, done: po.done, saved_ms: po.done ? Date.now() - 3600_000 : null };
+    const DAY = 86_400_000;
+    const src = (k: number, customer: string, segment: string, ageDays: number) => ({ id: notes[k % notes.length]?.id ?? "x", title: ["Customer call, Harbor Logistics", "Sales feedback, Delta Retail", "Support sync, Northwind Care"][k] ?? "Call", customer, segment, date_ms: Date.now() - ageDays * DAY });
+    const [s1, s2, s3] = [src(0, "Harbor Logistics", "Logistics", 3), src(1, "Delta Retail", "Retail", 9), src(2, "Northwind Care", "Healthcare", 20)];
+    const ev = (s: typeof s1, quote: string, found = true) => ({ source: s, quote, quote_found: found });
+    const base = { similar_key: null as string | null, similar_title: null as string | null, is_new: false, status: "", runs: 1 };
+    const ideas = [
+      { ...base, title: "Bulk PDF export of payslips", why: "HR admins want to download all payslips of a month at once.", quote: "customers keep asking whether they can export the payslips as a PDF in bulk", quote_found: true, sources: [s1, s2, s3], similar_key: jira.connected ? "PAY-12" : null, similar_title: jira.connected ? "Export payslips to PDF" : null, runs: 3,
+        evidence: [ev(s1, "we have to download every payslip one by one, a bulk PDF export would save us hours"), ev(s2, "customers keep asking whether they can export the payslips as a PDF in bulk"), ev(s3, "our HR team wants one PDF per month for the audit")] },
+      { ...base, title: "Single sign-on with Microsoft", why: "IT wants one login.", quote: "we need SSO", quote_found: false, sources: [s2, s1], is_new: true, evidence: [ev(s2, "we could not go live without single sign-on with their own identity provider"), ev(s1, "we need SSO", false)] },
+      { ...base, title: "Audit trail view for rota changes", why: "People ask who changed a rota entry.", quote: "there is no audit trail in the UI, only in the logs", quote_found: true, sources: [s3], evidence: [ev(s3, "there is no audit trail in the UI, only in the logs")] },
+    ];
+    return { phase: po.phase, progress: po.phase === "running" ? "Reading 1 of 2: Payroll migration" : "", ideas: po.done ? ideas.map((x) => ({ ...x, status: poMarks[x.title.toLowerCase()] ?? "" })) : [], notes_read: po.done ? [s1, s2, s3] : [], jira_issues: jira.connected ? 2 : 0, error: null, job: po.job, done: po.done, saved_ms: po.done ? Date.now() - 3600_000 : null };
   },
   claude_status: () => claudeState(),
   claude_save_key: ({ key }) => { if (!key.startsWith("sk-ant-")) throw "that does not look like an Anthropic API key (it starts with sk-ant-)"; claude.key_set = true; return claudeState(); },

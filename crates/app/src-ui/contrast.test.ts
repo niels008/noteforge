@@ -56,6 +56,15 @@ describe("theme colours are readable", () => {
   }
 });
 
+// The coloured chips ("Strong proof", "New", "Some proof"): fixed colours per theme, checked against their own background.
+describe("status chips", () => {
+  const chips: [string, string, string, string][] = [
+    ["light", "green", "#d6f0df", "#0f5c2e"], ["light", "amber", "#fdecc8", "#8a5300"], ["light", "red", "#fde1da", "#b42318"],
+    ["dark", "green", "oklch(0.3 0.06 150)", "oklch(0.85 0.12 150)"], ["dark", "amber", "oklch(0.32 0.06 80)", "oklch(0.85 0.11 85)"], ["dark", "red", "oklch(0.3 0.08 27)", "oklch(0.8 0.12 25)"],
+  ];
+  for (const [theme, name, bg, fg] of chips) it(`${theme}: ${name} chip text is at least 4.5:1`, () => expect(ratio(toLinear(fg).rgb, toLinear(bg).rgb)).toBeGreaterThanOrEqual(TEXT));
+});
+
 // Tag labels: text stays in the normal text colour on a tint of the tag colour. Whatever colour is picked,
 // the text must stay readable, so check every colour a tag can get by default.
 describe("tag labels", () => {

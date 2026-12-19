@@ -6,7 +6,7 @@ import { tagColor } from "../../ui";
 // shadcn/ui's Badge. "red" and "amber" use the app's tinted chip colours (they follow the theme).
 export const badgeVariants = cva("inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-medium whitespace-nowrap", {
   variants: {
-    variant: { default: "bg-muted text-foreground", red: "chip red", amber: "chip amber", green: "bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-100" },
+    variant: { default: "bg-muted text-foreground", red: "chip red", amber: "chip amber", green: "chip green" },
     big: { true: "text-sm", false: "text-xs" },
   },
   defaultVariants: { variant: "default", big: false },

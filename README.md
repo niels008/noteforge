@@ -34,7 +34,7 @@ A small floating window appears when a call starts. Noteforge transcribes it and
 | ![Transcript](whats-new/transcript-view.gif) | ![Ask bar](whats-new/ask-bar.gif) |
 
 ### Turn meetings into product decisions
-For product owners: the Product page finds feature ideas in your recent meetings, with a quote as evidence, and checks them against your Jira list.
+For product owners: the Product page finds feature ideas in your recent calls and customer notes and checks them against your Jira list. Each idea comes with its proof: every quote with who said it and when, how many different customers asked, which segments, and whether it is rising. Give a note a Customer and Segment (kept as `customer/…` and `segment/…` tags), and turn an idea into an evidence pack with one click.
 
 <p align="center"><img src="docs/images/product.png" alt="The Product page with feature ideas" width="820"></p>
 

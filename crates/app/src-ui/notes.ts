@@ -1,5 +1,6 @@
 // Notes: the table page and the note editor, which lives in the right-hand panel and can expand.
 
+import { CUSTOMER, SEGMENT, cleanValue, retag, tagValue } from "./research";
 import { createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { AskBar } from "./components/ask-bar";
@@ -320,6 +321,28 @@ function renderBookSelect(): void {
   bookSel.value = ed.book ?? "";
 }
 
+/** A small box for the customer or segment of this note, kept as a `customer/…` or `segment/…` tag (see research.ts). */
+function researchInput(prefix: string, label: string, listId: string): HTMLInputElement {
+  const names = ed.tags.map((id) => S.tagById.get(id)?.name ?? "");
+  const input = h("input", { class: "chip-input", placeholder: label, "aria-label": `${label} of this note`, list: listId, autocomplete: "off", maxLength: 60, title: `${label}: used by Product to count how many different ${label === "Customer" ? "customers" : "segments"} asked for something` });
+  input.value = tagValue(names, prefix);
+  input.style.width = "150px";
+  const save = async () => {
+    const before = tagValue(names, prefix);
+    if (cleanValue(input.value) === before) return;
+    const next = retag(names, prefix, input.value);
+    const ids: string[] = [];
+    for (const nm of next) {
+      const known = S.side.tags.find((t) => t.name === nm);
+      ids.push(known ? known.id : await call("create_tag", { name: nm }));
+    }
+    await setTags(ids);
+  };
+  input.addEventListener("blur", () => void save());
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); input.blur(); } });
+  return input;
+}
+
 function renderTags(): void {
   const { tagsBox } = parts();
   const input = h("input", { class: "chip-input", placeholder: "+ tag", "aria-label": "Add tag", autocomplete: "off", maxLength: 80, onkeydown: async (e) => {
@@ -328,10 +351,12 @@ function renderTags(): void {
     const id = await call("create_tag", { name: input.value });
     if (!ed.tags.includes(id)) await setTags([...ed.tags, id]);
   } });
+  const listOf = (prefix: string, id: string) => h("datalist", { id }, ...S.side.tags.filter((t) => t.name.startsWith(prefix)).map((t) => h("option", { value: t.name.slice(prefix.length) })));
+  const plain = (t: TagView) => !t.name.startsWith(CUSTOMER) && !t.name.startsWith(SEGMENT); // those two have their own boxes
   tagsBox.replaceChildren(
-    ...ed.tags.map((id) => S.tagById.get(id)).filter((t): t is TagView => t !== undefined).map((t) => h("span", { class: "chip tag-chip", vars: { "--c": t.color || "#3b64c9" } }, t.name,
+    ...ed.tags.map((id) => S.tagById.get(id)).filter((t): t is TagView => t !== undefined && plain(t)).map((t) => h("span", { class: "chip tag-chip", vars: { "--c": t.color || "#3b64c9" } }, t.name,
       h("button", { class: "x", title: `Remove ${t.name}`, "aria-label": `Remove ${t.name}`, onclick: () => setTags(ed.tags.filter((x) => x !== t.id)) }, "✕"))),
-    ...(ed.trashed ? [] : [input])); // (replaceChildren would turn a null into the text "null")
+    ...(ed.trashed ? [] : [researchInput(CUSTOMER, "Customer", "nf-customers"), researchInput(SEGMENT, "Segment", "nf-segments"), listOf(CUSTOMER, "nf-customers"), listOf(SEGMENT, "nf-segments"), input])); // (replaceChildren would turn a null into the text "null")
 }
 
 async function setTags(tags: string[]): Promise<void> {

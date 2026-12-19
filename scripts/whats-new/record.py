@@ -254,6 +254,17 @@ def claude_steps():
     click('#assistant [aria-label="Open this chat in Ask"]'); wait(1.4); shot(2400)
 
 
+def research_proof():
+    start("/?mock#/notes"); wait(.6)
+    run('const {openItem}=await import("/nav.ts"); openItem("note", S.notes.find(x=>x.title==="Meeting notes").id)'); wait(1.2); shot(1000)
+    type_into('[aria-label="Customer of this note"]', "Harbor Logistics"); type_into('[aria-label="Segment of this note"]', "Logistics")
+    js('document.querySelector("[aria-label=\\"Segment of this note\\"]").blur(); 1'); wait(1.0); shot(1600)
+    js('location.hash="#/product"; 1'); wait(1.2)
+    click_text("Find ideas", "button"); wait(3.5)
+    js('document.querySelector("h2.text-lg")?.scrollIntoView(); 1'); wait(.5); shot(1800)
+    click_text("Show what people said (3)", "button"); wait(.6); shot(3200)
+
+
 # ---- screenshots for the README (docs/images) ---------------------------------------------------------
 
 def png(name: str, width: int = 1280) -> None:
@@ -293,7 +304,7 @@ def img_briefing():
 
 IMAGES = {"notes": img_notes, "board": img_board, "calendar": img_calendar, "meeting": img_meeting, "product": img_product, "briefing": img_briefing}
 
-SCENARIOS = {"sidebar-groups": sidebar_groups, "board-done": board_done, "calendar-views": calendar_views, "trash-lid": trash_lid, "trash-restore": trash_restore, "event-done": event_done, "meeting-widget": widget, "ask-bar": ask_bar, "transcript-view": transcript, "action-items": action_items, "product-ideas": product_ideas, "product-jira-story": product_jira, "weekly-recap": weekly_recap, "claude-ask": claude_ask, "islands": islands, "ask-agent": ask_agent, "assistant": assistant, "search-everything": search_everything, "claude-steps": claude_steps}
+SCENARIOS = {"sidebar-groups": sidebar_groups, "board-done": board_done, "calendar-views": calendar_views, "trash-lid": trash_lid, "trash-restore": trash_restore, "event-done": event_done, "meeting-widget": widget, "ask-bar": ask_bar, "transcript-view": transcript, "action-items": action_items, "product-ideas": product_ideas, "product-jira-story": product_jira, "weekly-recap": weekly_recap, "claude-ask": claude_ask, "islands": islands, "ask-agent": ask_agent, "assistant": assistant, "search-everything": search_everything, "claude-steps": claude_steps, "research-proof": research_proof}
 
 if __name__ == "__main__":
     if "--images" in sys.argv:

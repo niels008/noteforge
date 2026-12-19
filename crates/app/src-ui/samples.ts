@@ -1,10 +1,12 @@
 // Made-up meeting notes (fictional people and a fictional product) so the Product tab can be tried without real recordings.
 // Same layout as a recorded meeting, tagged "sample" so they are easy to find and delete.
 
-interface Sample { title: string; summary: string; lines: string[] }
+import { CUSTOMER, SEGMENT } from "./research";
+
+interface Sample { title: string; summary: string; lines: string[]; customer?: string; segment?: string }
 
 const SAMPLES: Sample[] = [
-  { title: "Sample meeting – Customer call, Harbor Logistics",
+  { title: "Sample meeting – Customer call, Harbor Logistics", customer: "Harbor Logistics", segment: "Logistics",
     summary: "Harbor Logistics likes the planner but is blocked on exports and approvals.",
     lines: [
       "Me: Thanks for joining. How has the first month with the planner been?",
@@ -21,7 +23,7 @@ const SAMPLES: Sample[] = [
       "Them: Yes. Another thing: people ask who changed a rota entry. There is no audit trail in the UI, only in the logs.",
       "Them: And the role names are confusing. Customers do not understand the difference between manager and planner.",
       "Me: Decision: we investigate the report speed first, and I will draft a story for an audit trail view." ] },
-  { title: "Sample meeting – Sales feedback, lost deal",
+  { title: "Sample meeting – Sales feedback, lost deal", customer: "Delta Retail", segment: "Retail",
     summary: "A prospect chose a competitor because of single sign-on and a public API.",
     lines: [
       "Them: We lost the Delta Retail deal. They said they could not go live without single sign-on with their own identity provider.",
@@ -47,7 +49,8 @@ export async function addSampleMeetings(): Promise<number> {
   for (const s of SAMPLES) {
     const n = await call("create_note", { book, tag: null, status: null });
     await call("update_note", { id: n.id, title: s.title, body: sampleBody(s), pinned: false });
-    await call("set_note_tags", { id: n.id, tags });
+    const own = [...(s.customer ? [await call("create_tag", { name: CUSTOMER + s.customer })] : []), ...(s.segment ? [await call("create_tag", { name: SEGMENT + s.segment })] : [])];
+    await call("set_note_tags", { id: n.id, tags: [...tags, ...own] });
   }
   return SAMPLES.length;
 }

@@ -86,6 +86,7 @@ body.note-wide #page { display: none; }
 .chip.big { padding: 6px 15px; font-size: 17px; color: var(--text); }
 .chip.red { background: #fde1da; color: #b42318; }
 .chip.amber { background: #fdecc8; color: #8a5300; }
+.chip.green { background: #d6f0df; color: #0f5c2e; }
 .dot-red { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); flex: none; display: inline-block; }
 .dot-red.big { width: 14px; height: 14px; margin: 6px; }
 
@@ -396,6 +397,7 @@ button.more:hover { text-decoration: underline; }
   --ok: #4ade80; --border-input: #7d8088; --on-accent: #12141a; --on-danger: #1c1011;
 }
 :root[data-theme="ui-dark"] .chip.red { background: oklch(0.3 0.08 27); color: oklch(0.8 0.12 25); }
+:root[data-theme="ui-dark"] .chip.green { background: oklch(0.3 0.06 150); color: oklch(0.85 0.12 150); }
 :root[data-theme="ui-dark"] .chip.amber { background: oklch(0.32 0.06 80); color: oklch(0.85 0.11 85); }
 
 :root[data-theme^="ui"] :focus-visible { outline: 2px solid var(--ring-ui); outline-offset: 2px; }

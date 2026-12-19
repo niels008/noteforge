@@ -6,6 +6,11 @@ When a feature is added, add a scenario to `scripts/whats-new/record.py`, record
 
 ## 2026-12-19
 
+### Proof behind every feature idea
+Product now shows how strong the evidence for an idea is: how many different customers asked (not just how many calls), which segments, when it was last mentioned and whether it is rising, with a **Strong / Some / Thin proof** badge. **Show what people said** lists every quote with who said it, in which call and when, and links to the moment in the transcript. Give a note a **Customer** and **Segment** (two small boxes under its title, kept as `customer/…` and `segment/…` tags) and notes about customers are read too, not only recorded meetings. **Copy evidence** or **Save as note** turns an idea into a Markdown evidence pack for a roadmap review, a Confluence page or a story.
+
+![Research proof](research-proof.gif)
+
 ### See what Claude is doing, and continue in Ask
 While Claude works, the chat shows what it looks up in your notes ("Looking up: Searched your notes · Read a note"), and each answer keeps a "Claude looked up" line next to its sources. In the assistant, the expand button (**Open this chat in Ask**) moves the conversation to the full Ask page, where you can carry on.
 
