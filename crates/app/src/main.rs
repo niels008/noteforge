@@ -258,9 +258,10 @@ fn add_image(state: Shared, name: String, data: String) -> Result<String, String
 
 /// Read-only access to the notes for one answer by Claude Code (see `mcp_server::start_read_only`). Works whether or not the MCP setting is on,
 /// and never uses the access token you made.
-pub(crate) fn scoped_access(app: &tauri::AppHandle, observer: Option<Arc<dyn Fn(&mcp::Audit) + Send + Sync>>) -> Result<mcp_server::ReadOnlyAccess, String> {
+pub(crate) fn scoped_access(app: &tauri::AppHandle, observer: Option<Arc<dyn Fn(&mcp::Audit) + Send + Sync>>, with_jira: bool) -> Result<mcp_server::ReadOnlyAccess, String> {
     let m = app.state::<Mcp>();
-    mcp_server::start_read_only(m.notes.clone(), m.po.clone(), m.dir.clone(), observer)
+    let jira = with_jira.then(|| app.state::<Arc<jira::Jira>>().inner().clone());
+    mcp_server::start_read_only(m.notes.clone(), m.po.clone(), m.dir.clone(), observer, jira)
 }
 
 // ---- MCP server (lets an AI assistant such as Claude use the app) ----------------------------------------
@@ -309,7 +310,7 @@ impl Mcp {
 
     fn start(&self) -> Result<(), String> {
         self.stop();
-        let running = mcp_server::start(self.cfg.clone(), self.notes.clone(), self.po.clone(), self.dir.clone(), self.on_change.clone(), None)?;
+        let running = mcp_server::start(self.cfg.clone(), self.notes.clone(), self.po.clone(), self.dir.clone(), self.on_change.clone(), None, None)?;
         *self.running.lock().map_err(|_| "internal state is unavailable")? = Some(running);
         Ok(())
     }

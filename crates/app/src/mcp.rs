@@ -36,6 +36,8 @@ pub struct Ext<'a> {
     pub data_dir: Option<&'a Path>,
     /// The running Product-ideas state, so decisions made here show up in the app at once.
     pub po: Option<&'a crate::po::PoState>,
+    /// The user's Jira issues, only given to the read-only access of an answer when the user allowed Claude to see them.
+    pub jira: Option<&'a crate::jira::Jira>,
 }
 
 /// What happened, for the audit log. Never contains note text, only ids and counts.
@@ -97,6 +99,8 @@ fn tools() -> Vec<Tool> {
                 "due_to": { "type": "string", "description": "YYYY-MM-DD, inclusive." },
                 "include_done": { "type": "boolean" },
                 "limit": { "type": "integer", "minimum": 1, "maximum": MAX_LIMIT } }), &[]) },
+        Tool { name: "list_jira_issues", write: false, destructive: false, description: "The user's Jira issues (key, title, status, priority, due date, link). Only available when the user allowed it.",
+            schema: || obj(json!({ "limit": { "type": "integer", "minimum": 1, "maximum": MAX_LIMIT } }), &[]) },
         Tool { name: "list_events", write: false, destructive: false, description: "List calendar events in a date range, in time order.",
             schema: || obj(json!({
                 "from": { "type": "string", "description": "YYYY-MM-DD, inclusive." },
@@ -384,6 +388,18 @@ fn run(notes: &mut Notes, ext: &Ext, name: &str, a: &Value) -> (Result<Value, St
                 let tags = tag_names(notes);
                 let items: Vec<Value> = list.into_iter().take(arg_limit(a)).map(|t| with_tag_names(to_json(t), &tags)).collect();
                 Ok(json!({ "total": total, "tasks": items }))
+            }
+            "list_jira_issues" => {
+                let jira = ext.jira.ok_or("Jira issues are not shared with this access")?;
+                let all = jira.task_views();
+                let total = all.len();
+                detail = format!("{} of {total} issues", total.min(arg_limit(a)));
+                let items: Vec<Value> = all
+                    .iter()
+                    .take(arg_limit(a))
+                    .map(|t| json!({ "key": t.id.trim_start_matches("j:"), "title": t.title, "status": t.notes.lines().next().unwrap_or("").trim_start_matches("Jira · "), "priority": t.priority, "due": t.due, "url": t.notes.lines().nth(1) }))
+                    .collect();
+                Ok(json!({ "total": total, "issues": items }))
             }
             "list_events" => {
                 let (from, to) = (arg_str(a, "from")?, arg_str(a, "to")?);
@@ -947,7 +963,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let idea = |t: &str| json!({ "title": t, "why": "asked", "quote": "q", "quote_found": true, "sources": [], "similar_key": null, "similar_title": null });
         std::fs::write(dir.join("po-ideas.json"), json!({ "saved_ms": 5, "ideas": [idea("Dark mode"), idea("Export to PDF")], "notes_read": [], "marks": { "dark mode": "planned" } }).to_string()).unwrap();
-        let ext = Ext { data_dir: Some(&dir), po: None };
+        let ext = Ext { data_dir: Some(&dir), po: None, jira: None };
         let ask = |args: Value, n: &mut Notes| {
             let req = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "list_product_ideas", "arguments": args } });
             text(&handle_with(n, &Policy { allow_write: false }, &ext, &req).response.unwrap())
@@ -966,7 +982,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let po = crate::po::PoState::open(&dir);
-        let ext = Ext { data_dir: Some(&dir), po: Some(&po) };
+        let ext = Ext { data_dir: Some(&dir), po: Some(&po), jira: None };
         let go = |tool: &str, args: Value, write: bool, n: &mut Notes| {
             let req = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": tool, "arguments": args } });
             handle_with(n, &Policy { allow_write: write }, &ext, &req).response.unwrap()

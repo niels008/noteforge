@@ -281,10 +281,18 @@ pub fn http_error(status: u16, body: &str) -> String {
 pub struct Grant {
     pub url: String,
     pub token: String,
+    /// Whether the user's Jira issues may be read too (only when they allowed it).
+    pub jira: bool,
 }
 
 /// The only Noteforge tools Claude Code may call: the ones that read. (The server also refuses every change for this access.)
 pub const READ_TOOLS: [&str; 10] = ["get_overview", "search_notes", "read_note", "list_tags_and_folders", "list_tasks", "list_events", "note_action_items", "tasks_for_note", "get_briefing", "list_product_ideas"];
+
+/// The extra read tool for the user's Jira issues, given only when they allowed Claude to see them.
+pub const JIRA_TOOL: &str = "list_jira_issues";
+
+/// Added to the rules when the Jira tool is given.
+pub const JIRA_RULES: &str = " list_jira_issues returns the user's Jira issues (key, title, status, priority, due date): use it for questions about their Jira work, and name the issue key.";
 
 /// Tells Claude Code that the tools exist and how to treat what they return.
 pub const LOOKUP_RULES: &str = " You also have read-only tools (mcp__noteforge__*) to look things up in the user's notes, tasks and events: use them when the excerpts do not answer the question, for example search_notes and then read_note. The excerpts keep their numbers [1], [2]; for a note you found yourself, name its title in plain words instead of inventing a number. Never try to change anything.";
@@ -375,7 +383,7 @@ fn complete_cli(path: &Path, model: &str, system: &str, user: &str, limit: Durat
                 use std::os::unix::fs::PermissionsExt;
                 let _ = std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600));
             }
-            let allowed = READ_TOOLS.iter().map(|t| format!("mcp__noteforge__{t}")).collect::<Vec<_>>().join(",");
+            let allowed = READ_TOOLS.iter().chain(g.jira.then_some(&JIRA_TOOL)).map(|t| format!("mcp__noteforge__{t}")).collect::<Vec<_>>().join(",");
             cmd.arg("--mcp-config").arg(&file).args(["--allowedTools", &allowed]);
         }
         let mut child = cmd
@@ -703,7 +711,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         // copies the MCP config file it is pointed at, and what it may call, before the folder is removed
         let p = fake_claude(&dir, &format!("echo \"$@\" > {d}/args; f=$(echo \"$@\" | sed 's/.*--mcp-config \\([^ ]*\\).*/\\1/'); cp \"$f\" {d}/mcp.json; cat > /dev/null; printf '{{\"result\":\"ok\",\"is_error\":false}}'", d = dir.display()));
-        let g = Grant { url: "http://127.0.0.1:4999/mcp".into(), token: "nfmcp_onetime".into() };
+        let g = Grant { url: "http://127.0.0.1:4999/mcp".into(), token: "nfmcp_onetime".into(), jira: false };
         assert_eq!(complete_cli(&p, "claude-haiku-5-5", "s", "q", Duration::from_secs(20), Some(&g)).unwrap(), "ok");
         let args = std::fs::read_to_string(dir.join("args")).unwrap();
         assert!(!args.contains("nfmcp_onetime"), "the token is not on the command line: {args}");
@@ -720,6 +728,16 @@ mod tests {
     }
 
     #[test]
+    fn the_jira_tool_is_read_only_and_only_given_when_allowed() {
+        assert_eq!(crate::mcp::tool_flags(JIRA_TOOL), Some((false, false)));
+        assert!(!READ_TOOLS.contains(&JIRA_TOOL), "never part of the always-allowed list");
+        let mut n = crate::service::Notes::open_with_vault(std::env::temp_dir().join(format!("nf-jt-{}.db", std::process::id())), &std::env::temp_dir().join(format!("nf-jt-v-{}", std::process::id()))).unwrap();
+        let o = crate::mcp::handle(&mut n, &crate::mcp::Policy { allow_write: false }, &serde_json::json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": JIRA_TOOL, "arguments": {} } }));
+        let r = o.response.unwrap().to_string();
+        assert!(r.contains("not shared") && r.contains("isError"), "without the grant the tool refuses: {r}");
+    }
+
+    #[test]
     fn what_tools_return_is_masked_text_by_text() {
         let mut v = serde_json::json!({ "content": [{ "text": "mail anna@example.com about NL91ABNA0417164300" }], "n": 3 });
         mask_json(&mut v);
@@ -732,7 +750,7 @@ mod tests {
 
     #[test]
     fn every_read_tool_exists_and_none_of_them_writes() {
-        for name in READ_TOOLS {
+        for name in READ_TOOLS.iter().chain([&JIRA_TOOL]) {
             let t = crate::mcp::tool_flags(name).unwrap_or_else(|| panic!("no such tool {name}"));
             assert!(!t.0 && !t.1, "{name} must not write or delete");
         }

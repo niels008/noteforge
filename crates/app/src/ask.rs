@@ -502,9 +502,10 @@ pub fn ask_start(app: tauri::AppHandle, a: AskShared, question: String, history:
                         if let Ok(mut j) = seen.job.lock() { j.activity.push(line.to_string()); }
                     }
                 });
-                let access = if c.cli.is_some() && c.lookup && !keep_private { crate::scoped_access(&app2, Some(observer)).ok() } else { None };
-                let grant = access.as_ref().map(|a| crate::claude::Grant { url: a.url.clone(), token: a.token.clone() });
-                let system = format!("{SYSTEM}{}{}", if focus.is_some() { WRITE_RULES } else { "" }, if grant.is_some() { crate::claude::LOOKUP_RULES } else { "" });
+                let share_jira = app2.state::<Arc<crate::claude::ClaudeState>>().share_jira();
+                let access = if c.cli.is_some() && c.lookup && !keep_private { crate::scoped_access(&app2, Some(observer), share_jira).ok() } else { None };
+                let grant = access.as_ref().map(|a| crate::claude::Grant { url: a.url.clone(), token: a.token.clone(), jira: share_jira });
+                let system = format!("{SYSTEM}{}{}{}", if focus.is_some() { WRITE_RULES } else { "" }, if grant.is_some() { crate::claude::LOOKUP_RULES } else { "" }, if grant.is_some() && share_jira { crate::claude::JIRA_RULES } else { "" });
                 let answer = crate::claude::complete(&c, &system, &user, 2000, grant.as_ref())?;
                 drop(access);
                 a2.job.lock().unwrap().answer = summary::strip_think(&answer);
