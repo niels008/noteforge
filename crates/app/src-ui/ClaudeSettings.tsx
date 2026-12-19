@@ -78,6 +78,9 @@ export function ClaudeCard() {
               <Switch aria-label="Let Claude look things up in Noteforge" checked={st.lookup} disabled={busy} onCheckedChange={(on) => void run(() => call("claude_set_lookup", { enabled: on }))} />
             </SettingRow>
           )}
+          <SettingRow icon="square-check-big" title="Include my Jira issues" text={st.share_jira ? "On: the key, title, status, priority and due date of your Jira issues can be sent to Claude with a question (e-mail addresses, IBANs and phone numbers masked). Descriptions and comments are never read." : "Off: Claude never sees your Jira issues. The model on this computer always can. Turn this on to let Claude help with ideas from your Jira work."}>
+            <Switch aria-label="Include my Jira issues when Claude answers" checked={st.share_jira} disabled={busy} onCheckedChange={(on) => void run(() => call("claude_set_share_jira", { enabled: on }))} />
+          </SettingRow>
           {!cli && <div><Button disabled={busy} onClick={() => void run(() => call("claude_remove_key"))}>Remove key</Button></div>}
         </>
       )}

@@ -42,6 +42,9 @@ struct Prefs {
     /// Notebooks (and everything below them) whose notes and tasks are never sent to Claude.
     #[serde(default)]
     private_books: Vec<String>,
+    /// Your Jira issues (key, title, status, priority, due date; masked) may be part of what Claude is sent. Off by default.
+    #[serde(default)]
+    share_jira: bool,
 }
 
 fn yes() -> bool {
@@ -54,7 +57,7 @@ fn default_engine() -> String {
 
 impl Default for Prefs {
     fn default() -> Self {
-        Prefs { enabled: false, model: MODELS[0].into(), engine: "cli".into(), lookup: true, private_books: Vec::new() }
+        Prefs { enabled: false, model: MODELS[0].into(), engine: "cli".into(), lookup: true, private_books: Vec::new(), share_jira: false }
     }
 }
 
@@ -74,6 +77,8 @@ pub struct ClaudeStatus {
     pub lookup: bool,
     /// Notebooks kept away from Claude: their notes and tasks are not sent, and Claude may not look things up while any are set.
     pub private_books: Vec<String>,
+    /// Your Jira issues may be sent to Claude with a question (they are always available to the model on this computer).
+    pub share_jira: bool,
 }
 
 pub struct ClaudeState {
@@ -131,7 +136,7 @@ impl ClaudeState {
         let ready = if i.prefs.engine == "cli" { cli.is_some() } else { key_set };
         ClaudeStatus {
             enabled: i.prefs.enabled && ready, key_set, model: i.prefs.model.clone(), models: MODELS.iter().map(|m| m.to_string()).collect(),
-            engine: i.prefs.engine.clone(), cli_path: cli.map(|p| p.to_string_lossy().to_string()), lookup: i.prefs.lookup, private_books: i.prefs.private_books.clone(),
+            engine: i.prefs.engine.clone(), cli_path: cli.map(|p| p.to_string_lossy().to_string()), lookup: i.prefs.lookup, private_books: i.prefs.private_books.clone(), share_jira: i.prefs.share_jira,
         }
     }
 
@@ -170,7 +175,7 @@ impl ClaudeState {
         if enabled && engine == "cli" && find_claude().is_none() {
             return Err("Claude Code was not found on this computer: install it and sign in once by running `claude` in a terminal".into());
         }
-        let p = Prefs { enabled, model: model.into(), engine: engine.into(), lookup: i.prefs.lookup, private_books: i.prefs.private_books.clone() };
+        let p = Prefs { enabled, model: model.into(), engine: engine.into(), lookup: i.prefs.lookup, private_books: i.prefs.private_books.clone(), share_jira: i.prefs.share_jira };
         self.save_prefs(&p)?;
         i.prefs = p;
         Ok(())
@@ -179,6 +184,18 @@ impl ClaudeState {
     pub fn set_lookup(&self, on: bool) -> Result<(), String> {
         let mut i = self.inner.lock().unwrap();
         let p = Prefs { lookup: on, ..i.prefs.clone() };
+        self.save_prefs(&p)?;
+        i.prefs = p;
+        Ok(())
+    }
+
+    pub fn share_jira(&self) -> bool {
+        self.inner.lock().unwrap().prefs.share_jira
+    }
+
+    pub fn set_share_jira(&self, on: bool) -> Result<(), String> {
+        let mut i = self.inner.lock().unwrap();
+        let p = Prefs { share_jira: on, ..i.prefs.clone() };
         self.save_prefs(&p)?;
         i.prefs = p;
         Ok(())
@@ -544,6 +561,13 @@ pub async fn claude_save_key(c: ClaudeShared<'_>, key: String) -> Result<ClaudeS
 #[tauri::command]
 pub fn claude_set_lookup(c: ClaudeShared, enabled: bool) -> Result<ClaudeStatus, String> {
     c.set_lookup(enabled)?;
+    Ok(c.status())
+}
+
+/// Lets your Jira issues be part of what Claude is sent with a question, or not.
+#[tauri::command]
+pub fn claude_set_share_jira(c: ClaudeShared, enabled: bool) -> Result<ClaudeStatus, String> {
+    c.set_share_jira(enabled)?;
     Ok(c.status())
 }
 

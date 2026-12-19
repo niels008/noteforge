@@ -144,6 +144,7 @@ export interface Commands {
   claude_set: Cmd<{ enabled: boolean; model: string; engine: string }, ClaudeStatus>;
   claude_test: Cmd<{}, ClaudeStatus>;
   claude_set_lookup: Cmd<{ enabled: boolean }, ClaudeStatus>;
+  claude_set_share_jira: Cmd<{ enabled: boolean }, ClaudeStatus>;
   claude_set_private_books: Cmd<{ books: string[] }, ClaudeStatus>;
   jira_status: Cmd<{}, JiraStatus>;
   jira_connect: Cmd<{ site: string; email: string; token: string }, JiraStatus>;

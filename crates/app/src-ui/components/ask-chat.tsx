@@ -21,7 +21,7 @@ interface Turn extends AskTurn { sources?: AskSource[]; error?: string; /** The 
 
 /** The answer as readable text: paragraphs, lists, bold and code, with [1] [2] turned into buttons that open the note. */
 function Answer({ text, sources, onOpen }: { text: string; sources: AskSource[]; onOpen?: () => void }) {
-  const open = (id: string) => { onOpen?.(); if (id === "@tasks") { go({ page: "tasks" }); return; } go({ page: "notes" }); openItem("note", id); };
+  const open = (id: string) => { onOpen?.(); openSource(id); };
   const inline = (parts: Inline[]) => parts.map((p, i) => {
     switch (p.t) {
       case "b": return <strong key={i} className="font-semibold">{p.v}</strong>;
@@ -154,7 +154,7 @@ export function AskChat({ noteId = null, examples, placeholder, onOpen, initial,
             {t.error ? <div role="alert" className="text-destructive">{t.error}</div> : <Answer text={t.text} sources={t.sources ?? []} onOpen={onOpen} />}
             {!noteId && !t.error && t.sources && t.sources.length > 0 && (
               <div className="flex flex-wrap gap-1 text-xs text-muted-foreground">Looked in:
-                {t.sources.map((s) => <Chip key={s.n} onClick={() => { onOpen?.(); if (s.id === "@tasks") { go({ page: "tasks" }); return; } go({ page: "notes" }); openItem("note", s.id); }}>{s.n} · {s.title}</Chip>)}
+                {t.sources.map((s) => <Chip key={s.n} onClick={() => { onOpen?.(); openSource(s.id); }}>{s.n} · {s.title}</Chip>)}
               </div>
             )}
           </Card>
@@ -184,6 +184,13 @@ export function AskChat({ noteId = null, examples, placeholder, onOpen, initial,
 // ---- the full-page "agent" view --------------------------------------------------------------------------------------------
 // A centred conversation: a greeting and starter cards when empty, then your messages on the right and the answers on the left
 // with their sources and actions, and one large composer that stays at the bottom.
+
+/** What a source chip opens: the task list, a Jira issue (in Jira), or a note. */
+function openSource(id: string): void {
+  if (id === "@tasks") go({ page: "tasks" });
+  else if (id.startsWith("j:")) void call("jira_open", { id }).catch((e) => toast(String(e), true));
+  else { go({ page: "notes" }); openItem("note", id); }
+}
 
 const STARTERS = [["file-text", "What did we decide in the last meeting?"], ["square-check-big", "What are my open action items?"], ["lightbulb", "Summarize what I wrote about the payroll migration."]] as const;
 
@@ -252,7 +259,7 @@ export function AgentChat({ examples: _examples, compact = false, getFocus, star
   const name = cloud ? "Claude" : "Noteforge";
   const lastAnswer = turns.length - 1;
   const copy = (text: string) => void navigator.clipboard.writeText(text).then(() => toast("Copied"));
-  const open = (id: string) => { if (id === "@tasks") go({ page: "tasks" }); else if (id === "@focus") return; else { go({ page: "notes" }); openItem("note", id); } };
+  const open = (id: string) => { if (id !== "@focus") openSource(id); };
 
   return (
     <div className={"mx-auto flex min-h-full w-full flex-col " + (compact ? "" : "max-w-3xl")}>

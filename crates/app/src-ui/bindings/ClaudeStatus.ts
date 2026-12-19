@@ -20,4 +20,8 @@ lookup: boolean,
 /**
  * Notebooks kept away from Claude: their notes and tasks are not sent, and Claude may not look things up while any are set.
  */
-private_books: Array<string>, };
+private_books: Array<string>, 
+/**
+ * Your Jira issues may be sent to Claude with a question (they are always available to the model on this computer).
+ */
+share_jira: boolean, };

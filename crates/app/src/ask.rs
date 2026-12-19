@@ -404,6 +404,25 @@ pub fn search_text(history: &[AskTurn], question: &str) -> String {
     }
 }
 
+/// Jira issues as searchable documents: the id is the task id ("j:ABC-1"), so a source chip can open the issue in Jira.
+fn jira_docs(issues: &[crate::service::TaskView]) -> Vec<Doc> {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
+    issues
+        .iter()
+        .map(|t| {
+            let status = t.notes.lines().next().unwrap_or("").trim_start_matches("Jira · ");
+            let mut body = format!("Jira issue. Status: {status}.");
+            if t.priority > 0 {
+                body.push_str(&format!(" Priority: {}.", ["", "low", "medium", "high"].get(usize::from(t.priority)).copied().unwrap_or("")));
+            }
+            if let Some(d) = &t.due {
+                body.push_str(&format!(" Due: {d}."));
+            }
+            Doc { id: t.id.clone(), title: t.title.clone(), body, modified: now }
+        })
+        .collect()
+}
+
 pub type AskShared<'a> = State<'a, Arc<AskState>>;
 
 #[tauri::command]
@@ -438,6 +457,12 @@ pub fn ask_start(app: tauri::AppHandle, a: AskShared, question: String, history:
             }
             let all_notes = note.is_none();
             let mut tasks = if all_notes { app2.state::<Arc<Mutex<Notes>>>().lock().map(|g| g.list_tasks()).unwrap_or_default() } else { vec![] };
+            // Your Jira issues: always for the model on this computer; for Claude only when you allowed it (Settings > Ask with Claude).
+            if all_notes && (claude.is_none() || app2.state::<Arc<crate::claude::ClaudeState>>().share_jira()) {
+                let issues = app2.state::<Arc<crate::jira::Jira>>().task_views();
+                docs.extend(jira_docs(&issues));
+                tasks.extend(issues);
+            }
             // Notebooks kept away from Claude: their notes and tasks never go into what is sent. Only Claude is limited; the local model may read them.
             let keep_private = !app2.state::<Arc<crate::claude::ClaudeState>>().private_books().is_empty() && claude.is_some();
             if keep_private {
@@ -591,6 +616,16 @@ mod tests {
         let docs = vec![doc("old", "Old", "x", 1), doc("new", "New", "y", 9)];
         let s = retrieve(&docs, "summarize my week", 10_000);
         assert_eq!(s[0].id, "new");
+    }
+
+    #[test]
+    fn jira_issues_become_documents_that_a_question_can_find() {
+        let issue = crate::service::TaskView { id: "j:PAY-7".into(), title: "PAY-7 Loontransparantie report".into(), notes: "Jira · In Progress\nhttps://x.atlassian.net/browse/PAY-7".into(), status: "doing".into(), priority: 3, due: Some("2026-12-31".into()), time: None, parent: None, book: None, tags: vec![], readonly: true };
+        let docs = jira_docs(&[issue]);
+        assert_eq!(docs[0].id, "j:PAY-7");
+        assert!(docs[0].body.contains("Status: In Progress.") && docs[0].body.contains("Priority: high.") && docs[0].body.contains("Due: 2026-12-31."), "{}", docs[0].body);
+        let found = retrieve(&docs, "what do we have on loontransparantie?", 5_000);
+        assert_eq!(found[0].id, "j:PAY-7");
     }
 
     #[test]
