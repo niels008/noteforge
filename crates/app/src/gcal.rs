@@ -6,7 +6,7 @@
 //! - The OAuth client (id and secret that YOU create in your own Google Cloud project) and the refresh token
 //!   are stored only in the system's secure store (Keychain, Credential Manager, Secret Service), never in a
 //!   file. Neither is ever sent to the window.
-//! - Events are kept in memory only, with the minimum needed: title, time, Meet link. No attendees, no
+//! - Events are kept in memory only, with the minimum needed: title, time, Meet link, attendees' names (spelling hints) and company domains (to recognise the customer; never addresses). No
 //!   descriptions. They are shown read-only next to your own events.
 //! - It also decides when to offer to record: when an event with a Meet link starts, and when another app
 //!   starts using the microphone (a call began).
@@ -81,6 +81,8 @@ pub struct GEvent {
     pub end_ms: i64,
     /// Names of the people on the invitation. Used only as spelling hints for a recording of this meeting.
     pub people: Vec<String>,
+    /// Company email domains of the invitation (never the addresses). Used only to recognise the customer of a recording.
+    pub domains: Vec<String>,
 }
 
 #[derive(Serialize, Clone, TS)]
@@ -305,6 +307,19 @@ pub(crate) fn people_of<'a>(names: impl Iterator<Item = &'a str>) -> Vec<String>
     out
 }
 
+/// The company email domains of the attendees (at most 30, no repeats, no mail providers). The addresses themselves are not kept.
+pub(crate) fn domains_of<'a>(addresses: impl Iterator<Item = &'a str>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for a in addresses {
+        if let Some(d) = crate::customers::company_domain(a) {
+            if !out.contains(&d) && out.len() < 30 {
+                out.push(d);
+            }
+        }
+    }
+    out
+}
+
 /// What Google's sign-in error codes mean, in plain words (work accounts hit these most).
 fn sign_in_error(code: &str) -> String {
     match code {
@@ -345,7 +360,8 @@ fn parse_events(json: &str) -> Result<(Vec<GEvent>, Option<String>, Option<Strin
             .or_else(|| it.pointer("/conferenceData/entryPoints").and_then(|e| e.as_array()).and_then(|a| a.iter().filter_map(|p| p.get("uri").and_then(|u| u.as_str())).find_map(meet_link)))
             .or_else(|| it.get("location").and_then(|s| s.as_str()).and_then(meet_link));
         let people = people_of(it.get("attendees").and_then(|a| a.as_array()).into_iter().flatten().filter_map(|a| a.get("displayName").and_then(|n| n.as_str())));
-        out.extend(expand(&id, &title, meet.as_deref(), it.get("start"), it.get("end")).into_iter().map(|e| GEvent { people: people.clone(), ..e }));
+        let domains = domains_of(it.get("attendees").and_then(|a| a.as_array()).into_iter().flatten().filter(|a| a.get("self").and_then(|s| s.as_bool()) != Some(true) && a.get("resource").and_then(|s| s.as_bool()) != Some(true)).filter_map(|a| a.get("email").and_then(|n| n.as_str())));
+        out.extend(expand(&id, &title, meet.as_deref(), it.get("start"), it.get("end")).into_iter().map(|e| GEvent { people: people.clone(), domains: domains.clone(), ..e }));
     }
     let next = v.get("nextPageToken").and_then(|s| s.as_str()).map(String::from);
     let cal = v.get("summary").and_then(|s| s.as_str()).map(String::from);
@@ -359,7 +375,7 @@ pub(crate) fn expand(id: &str, title: &str, meet: Option<&str>, start: Option<&s
         let (Ok(s), Ok(e)) = (DateTime::parse_from_rfc3339(s), DateTime::parse_from_rfc3339(e)) else { return vec![] };
         let (sl, el) = (s.with_timezone(&Local), e.with_timezone(&Local));
         let end_label = if el.date_naive() == sl.date_naive() { el.format("%H:%M").to_string() } else { "23:59".into() };
-        return vec![GEvent { id: id.into(), title: title.into(), date: sl.format("%Y-%m-%d").to_string(), start: Some(sl.format("%H:%M").to_string()), end: Some(end_label), meet: meet.map(String::from), start_ms: s.timestamp_millis(), end_ms: e.timestamp_millis(), people: vec![] }];
+        return vec![GEvent { id: id.into(), title: title.into(), date: sl.format("%Y-%m-%d").to_string(), start: Some(sl.format("%H:%M").to_string()), end: Some(end_label), meet: meet.map(String::from), start_ms: s.timestamp_millis(), end_ms: e.timestamp_millis(), people: vec![], domains: vec![] }];
     }
     let (Some(s), Some(e)) = (start.get("date").and_then(|v| v.as_str()), end.get("date").and_then(|v| v.as_str())) else { return vec![] };
     let (Ok(s), Ok(e)) = (NaiveDate::parse_from_str(s, "%Y-%m-%d"), NaiveDate::parse_from_str(e, "%Y-%m-%d")) else { return vec![] };
@@ -367,7 +383,7 @@ pub(crate) fn expand(id: &str, title: &str, meet: Option<&str>, start: Option<&s
     let mut d = s;
     while d < e && (d - s).num_days() < MAX_DAYS_SPAN {
         let ms = Local.from_local_datetime(&d.and_hms_opt(0, 0, 0).unwrap()).earliest().map(|t| t.timestamp_millis()).unwrap_or(0);
-        out.push(GEvent { id: if d == s { id.into() } else { format!("{id}:{d}") }, title: title.into(), date: d.format("%Y-%m-%d").to_string(), start: None, end: None, meet: meet.map(String::from), start_ms: ms, end_ms: ms + 86_400_000, people: vec![] });
+        out.push(GEvent { id: if d == s { id.into() } else { format!("{id}:{d}") }, title: title.into(), date: d.format("%Y-%m-%d").to_string(), start: None, end: None, meet: meet.map(String::from), start_ms: ms, end_ms: ms + 86_400_000, people: vec![], domains: vec![] });
         d = d.succ_opt().unwrap();
     }
     out
@@ -644,7 +660,7 @@ impl Gcal {
                 "{EVENTS_URL}?singleEvents=true&orderBy=startTime&maxResults=500&timeMin={}&timeMax={}&fields={}",
                 pct(&min),
                 pct(&max),
-                pct("summary,nextPageToken,items(id,summary,status,eventType,start,end,hangoutLink,location,conferenceData/entryPoints(uri),attendees(self,responseStatus,displayName))")
+                pct("summary,nextPageToken,items(id,summary,status,eventType,start,end,hangoutLink,location,conferenceData/entryPoints(uri),attendees(self,resource,responseStatus,displayName,email))")
             );
             if let Some(p) = &page {
                 url.push_str(&format!("&pageToken={}", pct(p)));
@@ -1021,7 +1037,7 @@ mod tests {
     }
     fn ev(id: &str, meet: bool, start_in_min: i64, len_min: i64) -> GEvent {
         let now = chrono::Utc::now().timestamp_millis();
-        GEvent { id: id.into(), title: format!("Event {id}"), date: "2026-12-18".into(), start: Some("10:00".into()), end: Some("11:00".into()), meet: meet.then(|| "https://meet.google.com/abc-defg-hij".into()), start_ms: now + start_in_min * 60_000, end_ms: now + (start_in_min + len_min) * 60_000, people: vec![] }
+        GEvent { id: id.into(), title: format!("Event {id}"), date: "2026-12-18".into(), start: Some("10:00".into()), end: Some("11:00".into()), meet: meet.then(|| "https://meet.google.com/abc-defg-hij".into()), start_ms: now + start_in_min * 60_000, end_ms: now + (start_in_min + len_min) * 60_000, people: vec![], domains: vec![] }
     }
 
     #[test]

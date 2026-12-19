@@ -147,8 +147,8 @@ export interface Weights { segments: Record<string, number>; customers: Record<s
 export const NO_WEIGHTS: Weights = { segments: {}, customers: {} };
 export const WEIGHT_LABELS: Record<number, string> = { 1: "Normal", 2: "Important", 3: "Strategic", 5: "Key account" };
 
-/** The way names are compared and stored: trimmed, one space between words, lower case, at most 60 characters. */
-export const norm = (s: string): string => s.trim().replace(/\s+/g, " ").toLowerCase().slice(0, 60);
+/** The way names are compared and stored: "-" counts as a space (a tag cannot hold spaces), one space between words, lower case, at most 60 characters. */
+export const norm = (s: string): string => s.replace(/-/g, " ").trim().replace(/\s+/g, " ").toLowerCase().slice(0, 60);
 export const hasWeights = (w: Weights): boolean => Object.keys(w.segments).length + Object.keys(w.customers).length > 0;
 
 /** A customer's own weight wins over its segment's; 1 when neither is set. */

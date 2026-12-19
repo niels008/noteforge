@@ -24,7 +24,7 @@ const MAX_BODY_CHARS: usize = 20_000;
 const MAX_RAW_BYTES: usize = 2_000_000;
 
 fn key(s: &str) -> String {
-    s.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase().chars().take(MAX_NAME).collect()
+    crate::customers::key(s).chars().take(MAX_NAME).collect() // a tag cannot hold spaces, so "-" and " " are the same
 }
 
 // ---- customer weights ----------------------------------------------------------------------------------

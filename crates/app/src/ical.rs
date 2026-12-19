@@ -34,6 +34,7 @@ struct Raw {
     meet: Option<String>,
     declined_by: Vec<String>,
     people: Vec<String>,
+    domains: Vec<String>,
 }
 
 /// Lines with the continuation lines (starting with a space or tab) joined back on.
@@ -134,9 +135,12 @@ fn parse_raw(text: &str, me: &mut Option<String>) -> Vec<Raw> {
             ("STATUS", Some(r)) => r.cancelled = value.eq_ignore_ascii_case("CANCELLED"),
             ("X-GOOGLE-CONFERENCE", Some(r)) => r.meet = r.meet.take().or_else(|| meet_link(value.trim())),
             ("LOCATION" | "DESCRIPTION", Some(r)) if r.meet.is_none() => r.meet = find_meet(&value),
-            ("ATTENDEE", Some(r)) if param(&params, "CN").is_some() && param(&params, "PARTSTAT").is_none_or(|p| !p.eq_ignore_ascii_case("DECLINED")) => {
+            ("ATTENDEE", Some(r)) if param(&params, "PARTSTAT").is_none_or(|p| !p.eq_ignore_ascii_case("DECLINED")) => {
                 if let Some(cn) = param(&params, "CN") {
                     r.people.push(unescape(cn));
+                }
+                if let Some(d) = crate::customers::company_domain(value.trim()) {
+                    r.domains.push(d);
                 }
             }
             ("ATTENDEE", Some(r)) if param(&params, "PARTSTAT").is_some_and(|p| p.eq_ignore_ascii_case("DECLINED")) => {
@@ -166,7 +170,13 @@ fn end_or_default(start: When, end: Option<When>) -> When {
 
 fn push(out: &mut Vec<GEvent>, r: &Raw, id: &str, title: &str, s: When, e: When) {
     let people = crate::gcal::people_of(r.people.iter().map(|p| p.as_str()));
-    out.extend(expand(id, title, r.meet.as_deref(), Some(&json_of(s)), Some(&json_of(e))).into_iter().map(|x| GEvent { people: people.clone(), ..x }));
+    let mut domains: Vec<String> = Vec::new();
+    for d in &r.domains {
+        if !domains.contains(d) && domains.len() < 30 {
+            domains.push(d.clone());
+        }
+    }
+    out.extend(expand(id, title, r.meet.as_deref(), Some(&json_of(s)), Some(&json_of(e))).into_iter().map(|x| GEvent { people: people.clone(), domains: domains.clone(), ..x }));
 }
 
 /// All events in the file that fall between `min` and `max`.
@@ -277,6 +287,12 @@ mod tests {
         assert_eq!(e[0].title, "Sprint planning, part 1");
         assert_eq!(e[0].meet.as_deref(), Some("https://meet.google.com/abc-defg-hij"));
         assert_eq!(e[0].end_ms - e[0].start_ms, 3_600_000);
+    }
+
+    #[test]
+    fn company_domains_of_attendees_are_kept_but_not_addresses_or_mail_providers_or_decliners() {
+        let ics = cal("BEGIN:VEVENT\r\nUID:q1\r\nDTSTART:20261221T100000Z\r\nDTEND:20261221T110000Z\r\nSUMMARY:x\r\nATTENDEE;CN=Anna;PARTSTAT=ACCEPTED:mailto:anna@Acme.example\r\nATTENDEE:mailto:bob@acme.example\r\nATTENDEE;CN=G:mailto:g@gmail.com\r\nATTENDEE;PARTSTAT=DECLINED:mailto:c@other.example\r\nEND:VEVENT\r\n");
+        assert_eq!(parse(&ics)[0].domains, ["acme.example"]);
     }
 
     #[test]

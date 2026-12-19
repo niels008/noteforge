@@ -36,7 +36,11 @@ function WeightSelect({ label, value, onChange }: { label: string; value: number
 
 export function WeightsButton({ ideas, weights, onChange }: { ideas: PoIdea[]; weights: Weights; onChange: (w: Weights) => void }) {
   const [open, setOpen] = useState(false);
-  const { customers, segments } = namesIn(ideas);
+  const [listed, setListed] = useState<{ customers: string[]; segments: string[] }>({ customers: [], segments: [] });
+  useEffect(() => { if (open) void call("customers_status").then((s) => setListed({ customers: s.rows.map((r) => r.customer.name), segments: s.rows.map((r) => r.customer.segment).filter(Boolean) })).catch(() => {}); }, [open]);
+  const seen = namesIn(ideas);
+  const merge = (a: string[], b: string[]) => { const m = new Map<string, string>(); for (const v of [...a, ...b]) if (!m.has(norm(v))) m.set(norm(v), v); return [...m.values()].sort((x, y) => x.localeCompare(y)); };
+  const customers = merge(seen.customers, listed.customers), segments = merge(seen.segments, listed.segments);
   async function set(kind: "segments" | "customers", name: string, v: number) {
     const next: Weights = { segments: { ...weights.segments }, customers: { ...weights.customers } };
     next[kind][norm(name)] = v;

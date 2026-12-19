@@ -118,6 +118,8 @@ pub struct MeetState {
     elapsed_ms: Mutex<u64>,
     /// The calendar event this meeting was started from (its title), if any.
     linked: Mutex<Option<String>>,
+    /// The customer recognised for this recording (from the calendar event and your customer list).
+    customer: Mutex<Option<crate::customers::Customer>>,
     /// The names and terms for the recording in progress: yours, plus the calendar event's title and people.
     terms: Mutex<Vec<String>>,
     ram_gb: u64,
@@ -140,6 +142,7 @@ impl MeetState {
             cancel: Arc::new(AtomicBool::new(false)),
             elapsed_ms: Mutex::new(0),
             linked: Mutex::new(None),
+            customer: Mutex::new(None),
             terms: Mutex::new(Vec::new()),
             ram_gb: models::system_ram_gb(),
         }
@@ -341,9 +344,20 @@ pub async fn meet_start(app: tauri::AppHandle, s: State<'_, MeetState>, started_
         g.clear_prompt(); // starting a meeting answers the question "Record this meeting?"
     }
     let event = event_id.and_then(|id| app.try_state::<std::sync::Arc<crate::gcal::Gcal>>().and_then(|g| g.event(&id)));
+    // Who is this call with? The attendees' company domains and the title are compared with your customer list.
+    let (matched, customer_hints) = match app.try_state::<std::sync::Arc<crate::customers::CustomersState>>() {
+        Some(cs) => {
+            let list = cs.list();
+            let m = event.as_ref().and_then(|e| crate::customers::match_event(&list, &e.title, &e.domains)).cloned();
+            let hints = cs.hints(m.as_ref().map(|c| c.name.as_str()));
+            (m, hints)
+        }
+        None => (None, vec![]),
+    };
+    *s.customer.lock().unwrap() = matched;
     {
         let own = noteforge_meet::vocab::parse(&s.settings.lock().unwrap().vocabulary);
-        let extra: Vec<String> = event.iter().flat_map(|e| std::iter::once(e.title.clone()).chain(e.people.iter().cloned())).collect();
+        let extra: Vec<String> = event.iter().flat_map(|e| std::iter::once(e.title.clone()).chain(e.people.iter().cloned())).chain(customer_hints).collect();
         *s.terms.lock().unwrap() = noteforge_meet::vocab::merge(&own, &extra);
     }
     *s.linked.lock().unwrap() = event.map(|e| e.title);
@@ -419,6 +433,7 @@ pub async fn meet_stop(app: tauri::AppHandle, s: State<'_, MeetState>, title: St
     changed(&app);
     let (label, audio) = (active.started_label.clone(), active.audio.clone());
     let linked = s.linked.lock().unwrap().take();
+    let customer = s.customer.lock().unwrap().take();
     let app2 = app.clone();
     let result = tauri::async_runtime::spawn_blocking(move || -> Result<NoteView, String> {
         let st = app2.state::<MeetState>();
@@ -454,6 +469,9 @@ pub async fn meet_stop(app: tauri::AppHandle, s: State<'_, MeetState>, title: St
         let mut tags = vec!["meeting".to_string()];
         if let Some(p) = app2.state::<Arc<crate::products::ProductsState>>().active() {
             tags.push(crate::products::tag_name(&p.name));
+        }
+        if let Some(cust) = &customer {
+            tags.extend(crate::customers::tags_for(cust)); // the customer and its segment, recognised from the invitation
         }
         guard.create_note_in("Meetings", &title, &body, &tags)
     })

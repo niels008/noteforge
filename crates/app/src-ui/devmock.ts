@@ -64,6 +64,13 @@ const ask = { job: 0, phase: "idle", question: "", started: 0, answer: "", sourc
 const briefSettings = { enabled: false, time: "08:30", weekdays_only: true, last_sent: null as string | null, recap_enabled: false, recap_time: "16:00", last_recap: null as string | null };
 const po = { phase: "idle", started: 0, job: 0, done: false };
 const poMarks: Record<string, string> = {};
+interface MockCustomer { customer: { name: string; segment: string; domains: string[]; aliases: string[]; contacted_ms: number }; last: number; notes: number }
+const customersList: MockCustomer[] = [
+  { customer: { name: "Harbor Logistics", segment: "Logistics", domains: ["harbor.example"], aliases: [], contacted_ms: 0 }, last: Date.now() - 3 * 86_400_000, notes: 2 },
+  { customer: { name: "Delta Retail", segment: "Retail", domains: ["delta-retail.example"], aliases: ["Delta"], contacted_ms: 0 }, last: Date.now() - 52 * 86_400_000, notes: 1 },
+  { customer: { name: "Globex", segment: "Healthcare", domains: [], aliases: [], contacted_ms: 0 }, last: 0, notes: 0 },
+];
+const customersState = (): Result<"customers_status"> => ({ rows: customersList.map((c) => ({ customer: { ...c.customer }, last_contact_ms: Math.max(c.last, c.customer.contacted_ms), notes: c.notes })), unlisted: ["Northwind-Care"].filter((n) => !customersList.some((c) => c.customer.name.toLowerCase().replace(/ /g, "-") === n.toLowerCase())).map((n) => n.replace(/-/g, " ")) });
 const poWeights: { segments: Record<string, number>; customers: Record<string, number> } = { segments: {}, customers: {} };
 const poTold: Record<string, string[]> = {};
 const macCals = [{ id: "c1", title: "niels@work", account: "Google (work)" }, { id: "c2", title: "Birthdays", account: "iCloud" }];
@@ -242,6 +249,23 @@ const handlers: Handlers = {
   po_set_product: ({ name, about }) => { poProduct.name = name.trim(); poProduct.about = about.trim(); return (handlers.po_status as () => Result<"po_status">)(); },
   confluence_set_ideas: ({ enabled }) => { confluence.ideas = enabled; return confluenceState(); },
   po_set_status: ({ title, status }) => { poMarks[title.toLowerCase()] = status; },
+  customers_status: () => customersState(),
+  customers_save: ({ original, customer }) => {
+    const name = customer.name.trim();
+    if (name.length < 2) throw "give the customer a name";
+    const at = customersList.findIndex((c) => c.customer.name.toLowerCase() === (original ?? "").toLowerCase());
+    if (customersList.some((c, i) => c.customer.name.toLowerCase() === name.toLowerCase() && i !== at)) throw "a customer with this name is already on the list";
+    const bad = customer.domains.find((d) => !/^[a-z0-9.-]+\.[a-z]+$/i.test(d));
+    if (bad) throw `“${bad}” is not a domain (write it like acme.example)`;
+    const next: MockCustomer = { customer: { ...customer, name }, last: at >= 0 ? customersList[at]!.last : 0, notes: at >= 0 ? customersList[at]!.notes : 0 };
+    if (at >= 0) customersList[at] = next; else customersList.push(next);
+    customersList.sort((a, b) => a.customer.name.localeCompare(b.customer.name));
+    return customersState();
+  },
+  customers_delete: ({ name }) => { const i = customersList.findIndex((c) => c.customer.name.toLowerCase() === name.toLowerCase()); if (i >= 0) customersList.splice(i, 1); return customersState(); },
+  customers_mark_contacted: ({ name }) => { const c = customersList.find((x) => x.customer.name.toLowerCase() === name.toLowerCase()); if (!c) throw "that customer is not on the list"; c.customer.contacted_ms = Date.now(); return customersState(); },
+  customers_suggest: () => ["Harbor Logistics"],
+  customers_tag_note: () => {},
   po_weights: () => ({ segments: { ...poWeights.segments }, customers: { ...poWeights.customers } }),
   po_set_weights: ({ segments, customers }) => { poWeights.segments = Object.fromEntries(Object.entries(segments).filter(([, v]) => v > 1)); poWeights.customers = Object.fromEntries(Object.entries(customers).filter(([, v]) => v > 1)); return { segments: { ...poWeights.segments }, customers: { ...poWeights.customers } }; },
   po_told: () => ({ ...poTold }),

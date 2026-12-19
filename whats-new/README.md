@@ -6,6 +6,11 @@ When a feature is added, add a scenario to `scripts/whats-new/record.py`, record
 
 ## 2026-12-19
 
+### Your customer list, and calls that know who they are with
+**Settings > Customers** is your list of customers: a name, a segment, the customer's email domains and other spellings of the name. For each one it shows when you last spoke (worked out from your notes about them, or press **Contacted today** for a call or email that is not in Noteforge) and can show only the customers you have **not contacted in 30 days** or never. When you start recording from a calendar event, Noteforge compares the attendees' company domains (never the addresses) and then the title with the list; on a match the meeting note gets `customer/<name>` and `segment/<name>` automatically, and the customer's names go to the speech engine as spelling hints, so they are written right in the transcript. For a call without an invitation, a **Customer** menu on each recent meeting suggests the customers the note mentions. Customer weights and "Tell customers it is done" use the same list. Mail providers such as gmail.com are never used to recognise a customer.
+
+![Customer list](customer-list.gif)
+
 ### Customer weights, telling customers, and emails as a source
 **Customer weights** (Product page) lets you say how much a customer or a segment counts: Normal, Important, Strategic or Key account. The sort "Strongest, weighted first" then ranks an idea asked for by a key account above one asked for by several small customers; a customer's own weight wins over its segment's. When you mark an idea **Done**, a card **Tell customers it is done** lists the customers who asked for it: copy a short Dutch message, add a task (filed in the selected product), or mark them as told. **Add an email** lets you pick one email (a .eml file or pasted text) as a source: nothing is read from a mailbox, names, addresses, quoted replies, long numbers and bank-like codes are removed, only the sender's domain is kept, and you say which customer it is from. Subtasks, recaps, and events and notes made from the palette or calendar are now filed in the selected product too.
 
