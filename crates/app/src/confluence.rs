@@ -289,16 +289,24 @@ impl Confluence {
 
     /// One search in the chosen spaces for a question. Nothing is kept except the addresses of the pages found.
     pub fn search(&self, c: &Creds, question: &str) -> Result<Vec<Page>, String> {
-        self.search_for(c, question, false)
+        self.search_for(c, question, false, None)
+    }
+
+    /// Like `search`, but only in these spaces (those of the active product) when there are any; they must be spaces you chose.
+    pub fn search_in(&self, c: &Creds, question: &str, spaces: &[String]) -> Result<Vec<Page>, String> {
+        self.search_for(c, question, false, Some(spaces))
     }
 
     /// Pages that contain all the important words of a short text (an idea's title): what is already written down about it.
-    pub fn search_all(&self, c: &Creds, title: &str) -> Result<Vec<Page>, String> {
-        self.search_for(c, title, true)
+    pub fn search_all(&self, c: &Creds, title: &str, only: &[String]) -> Result<Vec<Page>, String> {
+        self.search_for(c, title, true, Some(only))
     }
 
-    fn search_for(&self, c: &Creds, question: &str, all: bool) -> Result<Vec<Page>, String> {
-        let spaces = self.inner.lock().unwrap().prefs.spaces.clone();
+    fn search_for(&self, c: &Creds, question: &str, all: bool, only: Option<&[String]>) -> Result<Vec<Page>, String> {
+        let mut spaces = self.inner.lock().unwrap().prefs.spaces.clone();
+        if let Some(only) = only.filter(|o| !o.is_empty()) {
+            spaces.retain(|s| only.contains(s)); // never a space you did not choose
+        }
         let mut words = search_words(question);
         if all {
             words.truncate(4);
@@ -318,8 +326,11 @@ impl Confluence {
 
     /// The pages of the chosen spaces that changed in the last `days` days, newest first, as plain text (at most `limit`, each cut to `max_chars`).
     /// They are read by the model on this computer and kept nowhere.
-    pub fn recent_pages(&self, c: &Creds, days: u32, limit: usize, max_chars: usize) -> Result<Vec<PageText>, String> {
-        let spaces = self.inner.lock().unwrap().prefs.spaces.clone();
+    pub fn recent_pages(&self, c: &Creds, days: u32, limit: usize, max_chars: usize, only: &[String]) -> Result<Vec<PageText>, String> {
+        let mut spaces = self.inner.lock().unwrap().prefs.spaces.clone();
+        if !only.is_empty() {
+            spaces.retain(|s| only.contains(s)); // the active product's spaces, never one you did not choose
+        }
         if spaces.is_empty() || !spaces.iter().all(|s| valid_space(s)) {
             return Ok(vec![]);
         }

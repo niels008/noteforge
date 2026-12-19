@@ -457,9 +457,21 @@ pub fn ask_start(app: tauri::AppHandle, a: AskShared, question: String, history:
             }
             let all_notes = note.is_none();
             let mut tasks = if all_notes { app2.state::<Arc<Mutex<Notes>>>().lock().map(|g| g.list_tasks()).unwrap_or_default() } else { vec![] };
+            // The product you are working on: only its notes and tasks (and its Jira projects and Confluence spaces) are used.
+            let product = app2.state::<Arc<crate::products::ProductsState>>().active();
+            if all_notes {
+                let scope = app2.state::<Arc<Mutex<Notes>>>().lock().ok().and_then(|g| app2.state::<Arc<crate::products::ProductsState>>().active_members(&g));
+                if let Some((n, t)) = scope {
+                    docs.retain(|d| n.contains(&d.id));
+                    tasks.retain(|x| t.contains(&x.id));
+                }
+            }
             // Your Jira issues: always for the model on this computer; for Claude only when you allowed it (Settings > Ask with Claude).
             if all_notes && (claude.is_none() || app2.state::<Arc<crate::claude::ClaudeState>>().share_jira()) {
-                let issues = app2.state::<Arc<crate::jira::Jira>>().task_views();
+                let mut issues = app2.state::<Arc<crate::jira::Jira>>().task_views();
+                if let Some(p) = product.as_ref().filter(|p| !p.jira_projects.is_empty()) {
+                    issues.retain(|t| p.jira_projects.iter().any(|k| t.id.trim_start_matches("j:").starts_with(&format!("{k}-"))));
+                }
                 docs.extend(jira_docs(&issues));
                 tasks.extend(issues);
             }
@@ -468,7 +480,7 @@ pub fn ask_start(app: tauri::AppHandle, a: AskShared, question: String, history:
                 if let Some(creds) = app2.state::<Arc<crate::jira::Jira>>().creds() {
                     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
                     // A failed search never stops the answer: the notes are still used.
-                    for p in app2.state::<Arc<crate::confluence::Confluence>>().search(&creds, &question).unwrap_or_default() {
+                    for p in app2.state::<Arc<crate::confluence::Confluence>>().search_in(&creds, &question, product.as_ref().map(|p| p.confluence_spaces.as_slice()).unwrap_or(&[])).unwrap_or_default() {
                         docs.push(Doc { id: p.id, title: p.title, body: format!("Confluence page. {}", p.excerpt), modified: now });
                     }
                 }

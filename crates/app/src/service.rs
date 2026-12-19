@@ -478,6 +478,15 @@ impl Notes {
         (notes, tasks)
     }
 
+    /// Ids of the live notes and of the tasks that belong to a product: in its notebook (or one below it) or carrying its tag.
+    pub fn product_members(&self, book: Option<&str>, tag: Option<&str>) -> (HashSet<String>, HashSet<String>) {
+        let within: HashSet<String> = book.map(|b| self.book_subtree(b)).unwrap_or_default().into_iter().collect();
+        let mine = |b: &Option<String>, tags: &[String]| b.as_ref().is_some_and(|b| within.contains(b)) || tag.is_some_and(|t| tags.iter().any(|x| x == t));
+        let notes = self.notes_all().into_iter().filter(|n| !n.trashed && mine(&n.book, &n.tags.iter().cloned().collect::<Vec<_>>())).map(|n| n.id).collect();
+        let tasks = self.list_tasks().into_iter().filter(|t| mine(&t.book, &t.tags)).map(|t| t.id).collect();
+        (notes, tasks)
+    }
+
     /// Ids of `book` and every notebook below it.
     fn book_subtree(&self, book: &str) -> Vec<String> {
         let books = self.replica.books();

@@ -388,7 +388,8 @@ struct Job {
 pub struct PoState {
     job: Mutex<Job>,
     cancel: AtomicBool,
-    path: Option<PathBuf>,
+    path: Mutex<Option<PathBuf>>,
+    dir: PathBuf,
     pub(crate) marks: Mutex<HashMap<String, String>>,
     product: Mutex<PoProduct>,
     product_path: Option<PathBuf>,
@@ -407,13 +408,43 @@ impl PoState {
         }
         let product_path = dir.join("po-product.json");
         let product = std::fs::read(&product_path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        PoState { path: Some(path), product: Mutex::new(product), product_path: Some(product_path), marks: Mutex::new(saved.marks), history: Mutex::new(history), ..PoState::default() }
+        PoState { path: Mutex::new(Some(path)), dir: dir.to_path_buf(), product: Mutex::new(product), product_path: Some(product_path), marks: Mutex::new(saved.marks), history: Mutex::new(history), ..PoState::default() }
+    }
+
+    fn path(&self) -> Option<PathBuf> {
+        self.path.lock().unwrap().clone()
+    }
+
+    pub fn is_running(&self) -> bool {
+        self.job.lock().unwrap().running
+    }
+
+    /// Shows the saved run, decisions and history of another product (`None`: all products). Not while a run is going.
+    pub fn switch(&self, product: Option<&str>) -> Result<(), String> {
+        let mut j = self.job.lock().unwrap();
+        if j.running {
+            return Err("Find ideas is still running: stop it first".into());
+        }
+        let path = self.dir.join(match product {
+            Some(id) => format!("po-ideas-{id}.json"),
+            None => "po-ideas.json".into(),
+        });
+        let saved = load_saved(&path).unwrap_or_default();
+        let mut history = saved.history;
+        if history.is_empty() && !saved.ideas.is_empty() {
+            history.push(saved.ideas.iter().map(|i| i.title.clone()).collect());
+        }
+        *self.marks.lock().unwrap() = saved.marks;
+        *self.history.lock().unwrap() = history;
+        *self.path.lock().unwrap() = Some(path);
+        *j = Job::default(); // the saved run of that product is loaded by the next status
+        Ok(())
     }
 
     /// Writes the shown run, your decisions and the history to disk. A failed save only means the page is empty after a restart.
     fn persist(&self, saved_ms: u64, ideas: &[PoIdea], notes_read: &[PoSource]) {
-        if let Some(path) = &self.path {
-            save_saved(path, &Saved { saved_ms, ideas: ideas.to_vec(), notes_read: notes_read.to_vec(), marks: self.marks.lock().unwrap().clone(), history: self.history.lock().unwrap().clone() });
+        if let Some(path) = self.path() {
+            save_saved(&path, &Saved { saved_ms, ideas: ideas.to_vec(), notes_read: notes_read.to_vec(), marks: self.marks.lock().unwrap().clone(), history: self.history.lock().unwrap().clone() });
         }
     }
 
@@ -421,7 +452,7 @@ impl PoState {
         let mut j = self.job.lock().unwrap();
         if !j.loaded && j.n == 0 {
             j.loaded = true; // the saved run of an earlier session, shown until a new run starts
-            if let Some(s) = self.path.as_ref().and_then(load_saved) {
+            if let Some(s) = self.path().as_ref().and_then(load_saved) {
                 j.ideas = s.ideas;
                 j.notes_read = s.notes_read;
                 j.saved_ms = Some(s.saved_ms);
@@ -488,9 +519,9 @@ impl PoState {
     };
     if let Some(ms) = saved_ms {
         self.persist(ms, &ideas, &notes);
-    } else if let Some(path) = &self.path {
+    } else if let Some(path) = self.path() {
         // no finished run to show: only the decisions are written
-        save_saved(path, &Saved { marks: self.marks.lock().unwrap().clone(), history: self.history.lock().unwrap().clone(), ..Saved::default() });
+        save_saved(&path, &Saved { marks: self.marks.lock().unwrap().clone(), history: self.history.lock().unwrap().clone(), ..Saved::default() });
     }
     Ok(())
     }
@@ -518,16 +549,22 @@ pub fn po_start(app: tauri::AppHandle, p: PoShared, a: AskShared, days: u32) -> 
     if !(1..=180).contains(&days) {
         return Err("choose between 1 and 180 days".into());
     }
+    let active = app.state::<Arc<crate::products::ProductsState>>().active();
     let (docs, meta) = {
         let notes = app.state::<Arc<Mutex<Notes>>>();
         let g = notes.lock().map_err(|_| "internal state is unavailable".to_string())?;
+        let scope = app.state::<Arc<crate::products::ProductsState>>().active_members(&g);
         let tag_names: HashMap<String, String> = g.sidebar().tags.into_iter().map(|t| (t.id, t.name)).collect();
         let meta: HashMap<String, (String, String)> = g
             .list(&crate::service::Filter { kind: "all".into(), ..Default::default() }, None)
             .into_iter()
             .map(|n| (n.id, research_meta(&n.tags.iter().filter_map(|t| tag_names.get(t).cloned()).collect::<Vec<_>>())))
             .collect();
-        (g.search_docs(), meta)
+        let mut docs = g.search_docs();
+        if let Some((n, _)) = &scope {
+            docs.retain(|d| n.contains(&d.0)); // only the notes of the active product
+        }
+        (docs, meta)
     };
     let now_ms = chrono::Utc::now().timestamp_millis().max(0) as u64;
     let cutoff = now_ms.saturating_sub(days as u64 * 86_400_000);
@@ -541,13 +578,17 @@ pub fn po_start(app: tauri::AppHandle, p: PoShared, a: AskShared, days: u32) -> 
         .state::<Arc<crate::jira::Jira>>()
         .task_views()
         .into_iter()
+        .filter(|t| active.as_ref().is_none_or(|a| a.jira_projects.is_empty() || a.jira_projects.iter().any(|k| t.id.trim_start_matches("j:").starts_with(&format!("{k}-")))))
         .map(|t| {
             let key = t.id.trim_start_matches("j:").to_string();
             let title = t.title.strip_prefix(&key).unwrap_or(&t.title).trim().to_string();
             (key, title)
         })
         .collect();
-    let product = p.product();
+    let product = match &active {
+        Some(a) => PoProduct { name: a.name.clone(), about: a.about.clone() },
+        None => p.product(),
+    };
     let previous: Vec<String> = p.history.lock().unwrap().last().cloned().unwrap_or_default();
     let earlier: Vec<Vec<String>> = p.history.lock().unwrap().clone();
     let marks: HashMap<String, String> = p.marks.lock().unwrap().clone();
@@ -559,6 +600,7 @@ pub fn po_start(app: tauri::AppHandle, p: PoShared, a: AskShared, days: u32) -> 
         *j = Job { running: true, progress: "Loading the model…".into(), jira_issues: issues.len(), n: j.n + 1, loaded: true, ..Job::default() };
     }
     p.cancel.store(false, Ordering::SeqCst);
+    let spaces_of_product: Vec<String> = active.as_ref().map(|a| a.confluence_spaces.clone()).unwrap_or_default();
     let (app2, p2, a2) = (app.clone(), p.inner().clone(), a.inner().clone());
     tauri::async_runtime::spawn_blocking(move || {
         let system = format!("{SYSTEM}{}", product_rules(&product));
@@ -572,7 +614,7 @@ pub fn po_start(app: tauri::AppHandle, p: PoShared, a: AskShared, days: u32) -> 
             if conf.use_for_ideas() {
                 if let Some(creds) = app2.state::<Arc<crate::jira::Jira>>().creds() {
                     p2.job.lock().unwrap().progress = "Reading Confluence pages…".into();
-                    match conf.recent_pages(&creds, days, MAX_CONFLUENCE_PAGES, MAX_CHUNK_CHARS) {
+                    match conf.recent_pages(&creds, days, MAX_CONFLUENCE_PAGES, MAX_CHUNK_CHARS, &spaces_of_product) {
                         Ok(pages) => {
                             for pg in pages {
                                 urls.insert(pg.id.clone(), pg.url);
@@ -622,7 +664,7 @@ pub fn po_start(app: tauri::AppHandle, p: PoShared, a: AskShared, days: u32) -> 
             if let Some(creds) = app2.state::<Arc<crate::jira::Jira>>().creds() {
                 let conf = app2.state::<Arc<crate::confluence::Confluence>>();
                 if conf.has_spaces() {
-                    let found: Vec<Vec<PoDoc>> = titles.iter().map(|t| conf.search_all(&creds, t).unwrap_or_default().into_iter().take(3).map(|p| PoDoc { title: p.title, url: p.url }).collect()).collect();
+                    let found: Vec<Vec<PoDoc>> = titles.iter().map(|t| conf.search_all(&creds, t, &spaces_of_product).unwrap_or_default().into_iter().take(3).map(|p| PoDoc { title: p.title, url: p.url }).collect()).collect();
                     for (idea, docs) in p2.job.lock().unwrap().ideas.iter_mut().zip(found) {
                         idea.docs = docs;
                     }
@@ -692,7 +734,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let p = PoState::open(&dir);
         assert!(!p.status().done);
-        save_saved(p.path.as_ref().unwrap(), &Saved { saved_ms: 5, ideas, notes_read: vec![PoSource { id: "a".into(), title: "A".into(), customer: String::new(), segment: String::new(), date_ms: 0, url: String::new() }], ..Saved::default() });
+        save_saved(&p.path().unwrap(), &Saved { saved_ms: 5, ideas, notes_read: vec![PoSource { id: "a".into(), title: "A".into(), customer: String::new(), segment: String::new(), date_ms: 0, url: String::new() }], ..Saved::default() });
         let again = PoState::open(&dir).status();
         assert!(again.done && again.ideas.len() == 2 && again.saved_ms == Some(5) && again.notes_read.len() == 1);
         let _ = std::fs::remove_dir_all(&dir);
@@ -718,6 +760,27 @@ mod tests {
     fn an_idea_line_can_say_whether_it_is_a_pain_or_a_request() {
         let r = parse_ideas("IDEA: Bulk export | admins | we export by hand every month | Pain\nIDEA: Single sign-on | IT | we need single sign-on now | request\nIDEA: Dark mode | someone | I like dark things a lot | whatever\nIDEA: Audit trail | people | who changed this entry | ", "we export by hand every month. we need single sign-on now. I like dark things a lot. who changed this entry");
         assert_eq!(r.iter().map(|x| x.kind.as_str()).collect::<Vec<_>>(), vec!["pain", "request", "", ""]);
+    }
+
+    #[test]
+    fn every_product_keeps_its_own_decisions_and_the_run_cannot_be_switched_while_it_goes() {
+        let d = std::env::temp_dir().join(format!("nf-po-switch-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let p = PoState::open(&d);
+        p.switch(Some("pa")).unwrap();
+        p.set_mark("Bulk export", "rejected").unwrap();
+        p.switch(Some("pb")).unwrap();
+        assert!(p.marks.lock().unwrap().is_empty(), "another product starts clean");
+        p.set_mark("Dark mode", "planned").unwrap();
+        p.switch(Some("pa")).unwrap();
+        assert_eq!(p.marks.lock().unwrap().get("bulk export").map(String::as_str), Some("rejected"));
+        assert!(p.marks.lock().unwrap().get("dark mode").is_none());
+        p.switch(None).unwrap();
+        assert!(p.marks.lock().unwrap().is_empty(), "all products is its own, separate run");
+        p.job.lock().unwrap().running = true;
+        assert!(p.switch(Some("pa")).is_err());
+        let _ = std::fs::remove_dir_all(d);
     }
 
     #[test]
