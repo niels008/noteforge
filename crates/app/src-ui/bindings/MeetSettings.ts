@@ -16,4 +16,9 @@ vocabulary: string,
 /**
  * Also record what the computer plays (the other side of a call): lines are labelled Me and Them. macOS 14.2+ asks for "System Audio Recording".
  */
-system_audio: boolean, };
+system_audio: boolean, 
+/**
+ * Delete saved recordings (the WAV files) this many days after they were made. 0 = keep them until you delete them yourself.
+ * Only the audio goes; the note with the transcript stays.
+ */
+audio_days: number, };

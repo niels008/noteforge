@@ -197,6 +197,14 @@ export function MeetingsPage() {
             <Switch aria-label="Keep the audio" checked={st.settings.keep_audio} disabled={!idle || busy} onCheckedChange={(on) => void setSettings({ keep_audio: on })} />
             <span><b>Keep the audio</b> as a file on this computer. Off by default: a recording is personal data, so keep it only if you need it, and delete it when you don't.</span>
           </div>
+          {st.settings.keep_audio && (
+            <div className="flex flex-wrap items-center gap-3 pl-1 text-sm">
+              <span><b>Delete saved audio after</b> <span className="text-muted-foreground">Only the audio file goes; the note with the transcript stays.</span></span>
+              <Select aria-label="Delete saved audio after" className="w-40" value={String(st.settings.audio_days)} disabled={!idle || busy} onChange={(e) => void setSettings({ audio_days: Number(e.target.value) })}>
+                <option value="0">Never</option><option value="7">7 days</option><option value="30">30 days</option><option value="90">90 days</option><option value="365">1 year</option>
+              </Select>
+            </div>
+          )}
         </Card>
           </div>
         </details>

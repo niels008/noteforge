@@ -31,11 +31,15 @@ pub struct MeetSettings {
     /// Also record what the computer plays (the other side of a call): lines are labelled Me and Them. macOS 14.2+ asks for "System Audio Recording".
     #[serde(default)]
     pub system_audio: bool,
+    /// Delete saved recordings (the WAV files) this many days after they were made. 0 = keep them until you delete them yourself.
+    /// Only the audio goes; the note with the transcript stays.
+    #[serde(default)]
+    pub audio_days: u32,
 }
 
 impl Default for MeetSettings {
     fn default() -> Self {
-        MeetSettings { language: "auto".into(), keep_audio: false, asr: models::recommended_asr().id.into(), llm: models::recommended_llm(models::system_ram_gb()).id.into(), vocabulary: String::new(), system_audio: false }
+        MeetSettings { language: "auto".into(), keep_audio: false, asr: models::recommended_asr().id.into(), llm: models::recommended_llm(models::system_ram_gb()).id.into(), vocabulary: String::new(), system_audio: false, audio_days: 0 }
     }
 }
 
@@ -121,7 +125,8 @@ pub struct MeetState {
 
 impl MeetState {
     pub fn open(dir: &Path) -> MeetState {
-        let settings = std::fs::read(dir.join("meet.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let settings: MeetSettings = std::fs::read(dir.join("meet.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        purge_old_audio(dir, settings.audio_days, std::time::SystemTime::now());
         MeetState {
             dir: dir.to_path_buf(),
             settings: Mutex::new(settings),
@@ -213,6 +218,26 @@ fn changed(app: &tauri::AppHandle) {
     let _ = app.emit("meet-changed", ());
 }
 
+/// Deletes saved recordings (`*.wav` in the `meeting-audio` folder) older than `days`. Returns how many were removed.
+/// 0 days means "keep". Only audio files in that folder are touched, never notes or transcripts.
+pub fn purge_old_audio(dir: &Path, days: u32, now: std::time::SystemTime) -> usize {
+    if days == 0 {
+        return 0;
+    }
+    let Some(limit) = now.checked_sub(std::time::Duration::from_secs(u64::from(days) * 86_400)) else { return 0 };
+    let Ok(entries) = std::fs::read_dir(dir.join("meeting-audio")) else { return 0 };
+    let mut removed = 0;
+    for e in entries.flatten() {
+        let p = e.path();
+        let is_wav = p.extension().and_then(|x| x.to_str()).is_some_and(|x| x.eq_ignore_ascii_case("wav"));
+        let old = e.metadata().ok().filter(|m| m.is_file()).and_then(|m| m.modified().ok()).is_some_and(|t| t < limit);
+        if is_wav && old && std::fs::remove_file(&p).is_ok() {
+            removed += 1;
+        }
+    }
+    removed
+}
+
 #[tauri::command]
 pub fn meet_status(s: State<'_, MeetState>) -> MeetStatus {
     s.status()
@@ -228,8 +253,13 @@ pub fn meet_set_settings(s: State<'_, MeetState>, settings: MeetSettings) -> Res
     if settings.language != "auto" && (settings.language.len() < 2 || settings.language.len() > 3 || !settings.language.bytes().all(|b| b.is_ascii_lowercase())) {
         return Err("the language must be \"auto\" or a code like \"nl\"".into());
     }
+    if settings.audio_days > 3650 {
+        return Err("keep recordings for at most 3650 days, or choose 0 to keep them".into());
+    }
     *s.settings.lock().unwrap() = MeetSettings { asr: asr.id.into(), llm: llm.id.into(), ..settings };
     s.save_settings();
+    let days = s.settings.lock().unwrap().audio_days;
+    purge_old_audio(&s.dir, days, std::time::SystemTime::now());
     Ok(s.status())
 }
 
@@ -504,4 +534,44 @@ pub async fn meet_discard(app: tauri::AppHandle, s: State<'_, MeetState>) -> Res
     s.set_phase("idle");
     changed(&app);
     Ok(())
+}
+
+#[cfg(test)]
+mod retention_tests {
+    use super::*;
+    use std::time::{Duration, SystemTime};
+
+    fn file(dir: &Path, name: &str, age_days: u64) {
+        let p = dir.join("meeting-audio").join(name);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(&p, b"x").unwrap();
+        let f = std::fs::File::options().write(true).open(&p).unwrap();
+        f.set_modified(SystemTime::now() - Duration::from_secs(age_days * 86_400 + 60)).unwrap();
+    }
+
+    #[test]
+    fn old_recordings_are_deleted_and_everything_else_stays() {
+        let dir = std::env::temp_dir().join(format!("nf-retention-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        file(&dir, "old.wav", 40);
+        file(&dir, "new.wav", 2);
+        file(&dir, "old-notes.txt", 400); // not audio: never touched
+        std::fs::write(dir.join("keep-me.wav"), b"x").unwrap(); // outside meeting-audio: never touched
+        assert_eq!(purge_old_audio(&dir, 30, SystemTime::now()), 1);
+        assert!(!dir.join("meeting-audio/old.wav").exists());
+        assert!(dir.join("meeting-audio/new.wav").exists());
+        assert!(dir.join("meeting-audio/old-notes.txt").exists());
+        assert!(dir.join("keep-me.wav").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn zero_days_keeps_everything() {
+        let dir = std::env::temp_dir().join(format!("nf-retention0-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        file(&dir, "ancient.wav", 2000);
+        assert_eq!(purge_old_audio(&dir, 0, SystemTime::now()), 0);
+        assert!(dir.join("meeting-audio/ancient.wav").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
