@@ -50,6 +50,11 @@ export function toast(text: string, isError = false) {
   else sonner(text);
 }
 
+/** A toast with one action (Undo). */
+export function toastUndo(text: string, label: string, onUndo: () => void) {
+  sonner(text, { duration: 7000, action: { label, onClick: onUndo } });
+}
+
 // Calls a backend command. The command name, its arguments and the result are all checked against api.ts.
 // Failures are shown to the user and rethrown so callers can stop.
 export async function call<K extends CommandName>(cmd: K, ...rest: CallArgs<K>): Promise<Result<K>> {

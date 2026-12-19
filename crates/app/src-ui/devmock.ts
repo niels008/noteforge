@@ -236,6 +236,7 @@ const handlers: Handlers = {
   products_set_active: ({ id }) => { activeProductId = id; return { products: products.map((x) => ({ ...x })), active: activeProductId }; },
   // In the preview, notes are shared out between products in turn so the switch has a visible effect.
   products_members: ({ id }) => { if (id === "none") return { notes: notes.slice(0, 2).map((n) => n.id), tasks: [] }; const i = products.findIndex((x) => x.id === id); return { notes: notes.filter((_, k) => k % Math.max(products.length, 1) === i).map((n) => n.id), tasks: [] }; },
+  po_rollup: () => products.map((p, k) => ({ product_id: p.id, ideas: k === 0 && po.done ? (handlers.po_status as () => Result<"po_status">)().ideas : [] })),
   po_set_product: ({ name, about }) => { poProduct.name = name.trim(); poProduct.about = about.trim(); return (handlers.po_status as () => Result<"po_status">)(); },
   confluence_set_ideas: ({ enabled }) => { confluence.ideas = enabled; return confluenceState(); },
   po_set_status: ({ title, status }) => { poMarks[title.toLowerCase()] = status; },

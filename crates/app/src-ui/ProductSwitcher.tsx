@@ -33,7 +33,13 @@ let version = 0;
 subscribe(() => { version++; });
 const useStore = () => useSyncExternalStore((cb) => subscribe(() => cb()), () => version, () => 0);
 
+const RECENT_KEY = "nf.products.recent";
+const recents = (): string[] => { try { return JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]") as string[]; } catch { return []; } };
+/** The products with the ones you used last first. */
+export const byRecent = (products: Product[]): Product[] => { const r = recents(); return [...products].sort((a, b) => (r.indexOf(a.id) + 1 || 99) - (r.indexOf(b.id) + 1 || 99)); };
+
 export async function chooseProduct(id: string | null): Promise<void> {
+  if (id && id !== "none") localStorage.setItem(RECENT_KEY, JSON.stringify([id, ...recents().filter((x) => x !== id)].slice(0, 12)));
   try {
     S.products = await call("products_set_active", { id });
     await reload();
@@ -45,6 +51,8 @@ export async function addProduct(): Promise<void> {
   if (!name) return;
   try {
     S.products = await call("products_create", { name, about: "", book: null });
+    const made = S.products.products.find((p) => p.id === S.products.active);
+    if (made) localStorage.setItem(RECENT_KEY, JSON.stringify([made.id, ...recents().filter((x) => x !== made.id)].slice(0, 12)));
     await reload();
     toast(`${name} created and selected`);
   } catch (e) { toast(String(e), true); }
@@ -68,7 +76,7 @@ export function ProductSwitcher() {
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-60">
-        {products.map((p) => (
+        {byRecent(products).map((p) => (
           <DropdownMenuItem key={p.id} onSelect={() => void chooseProduct(p.id)} className={cn("gap-2", p.id === active && "font-semibold")}>
             <Monogram product={p} /><span className="grow truncate">{p.name}</span>{p.id === active && <span aria-hidden="true">✓</span>}
           </DropdownMenuItem>

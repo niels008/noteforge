@@ -37,7 +37,7 @@ export const SETTINGS: SettingEntry[] = [
 ];
 
 /** Keyboard shortcuts, shown on the Settings page and findable by what they do. */
-export const SHORTCUTS: [string, string][] = [["⌘K / Ctrl+K", "Search or create anything"], ["⌘N / Ctrl+N", "New task"], ["⇧⌘N / Ctrl+Shift+N", "New note"], ["⌘F / Ctrl+F", "Search notes"], ["⌘S / Ctrl+S", "Save now"], ["⌘L / Ctrl+L", "Lock Noteforge"], ["⌘J / Ctrl+J", "Assistant"], ["⌘B / ⌘I", "Bold / italic"], ["⌘Z / ⇧⌘Z", "Undo / redo"], ["⌘[ and ⌘]", "Back and forward"], ["⌘, / Ctrl+,", "Settings"], ["D W M 4 5", "Calendar: day, week, month, 4 days, work week"], ["T  J  K", "Calendar: today, next, previous"], ["C", "Calendar: new event"], ["Esc", "Close the side panel"]];
+export const SHORTCUTS: [string, string][] = [["⌘K / Ctrl+K", "Search or create anything"], ["⌘N / Ctrl+N", "New task"], ["⇧⌘N / Ctrl+Shift+N", "New note"], ["⌘F / Ctrl+F", "Search notes"], ["⌘S / Ctrl+S", "Save now"], ["⌘L / Ctrl+L", "Lock Noteforge"], ["⌘J / Ctrl+J", "Assistant"], ["⇧⌘P / Ctrl+Shift+P", "Choose product"], ["⌘B / ⌘I", "Bold / italic"], ["⌘Z / ⇧⌘Z", "Undo / redo"], ["⌘[ and ⌘]", "Back and forward"], ["⌘, / Ctrl+,", "Settings"], ["D W M 4 5", "Calendar: day, week, month, 4 days, work week"], ["T  J  K", "Calendar: today, next, previous"], ["C", "Calendar: new event"], ["Esc", "Close the side panel"]];
 
 const entries = (): { section: string; label: string; desc: string; text: string }[] => [
   ...SETTINGS.map((s) => ({ section: s.section, label: s.label, desc: s.desc, text: `${s.label} ${s.desc} ${s.words}` })),

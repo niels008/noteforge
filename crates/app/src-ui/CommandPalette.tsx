@@ -12,6 +12,7 @@ import { createNote, emptyTrash } from "./notes";
 import { rank, snippet } from "./palette";
 import { defaultEnd, parse } from "./quickadd";
 import { S, reload } from "./store";
+import { addProduct, byRecent, chooseProduct } from "./ProductSwitcher";
 import { createTaskFromText } from "./tasks";
 import type { Route } from "./types";
 import { call, dialogOpen, toast } from "./ui";
@@ -65,6 +66,9 @@ function groups(q: string, textHits: NoteSummary[], setTheme: (id: "ui" | "ui-da
   const note = (n: NoteSummary, sub?: string): Entry => ({ kind: "Note", label: n.title || "Untitled", sub: sub ?? (n.book ? S.bookById.get(n.book)?.name : undefined), run: () => { go({ page: "notes" }); openItem("note", n.id); } });
   const commands: Entry[] = [
     { kind: "Command", label: "New note", run: createNote },
+    ...byRecent(S.products.products).map((p) => ({ kind: "Command", label: `Switch to product: ${p.name}`, run: () => chooseProduct(p.id) })),
+    ...(S.products.products.length > 0 ? [{ kind: "Command", label: "Show all products", run: () => chooseProduct(null) }, { kind: "Command", label: "Show notes without a product", run: () => chooseProduct("none") }] : []),
+    { kind: "Command", label: "New product…", run: addProduct },
     { kind: "Command", label: "Lock Noteforge (Ctrl/Cmd+L)", run: lockApp },
     { kind: "Command", label: "Switch to light theme", run: () => setTheme("ui") },
     { kind: "Command", label: "Switch to dark theme", run: () => setTheme("ui-dark") },

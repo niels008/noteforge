@@ -342,7 +342,7 @@ impl Jira {
     }
 
     /// Creates one story in the project chosen in Settings. Only ever called after the user confirmed it.
-    pub fn create_story(&self, summary: &str, description: &str) -> Result<JiraCreated, String> {
+    pub fn create_story(&self, summary: &str, description: &str, product_project: Option<&str>) -> Result<JiraCreated, String> {
         let (creds, project) = {
             let i = self.inner.lock().unwrap();
             (i.creds.clone().ok_or("connect Jira first")?, i.prefs.create_project.clone())
@@ -350,6 +350,12 @@ impl Jira {
         if project.is_empty() {
             return Err("creating stories is switched off: choose a project in Settings > Atlassian".into());
         }
+        // With a product selected, the story goes to that product's own Jira project (checked by the caller), but only while creating is switched on.
+        let project = match product_project {
+            Some(p) if valid_project_key(p) => p.to_string(),
+            Some(_) => return Err("a project key is capital letters and digits, such as PAY".into()),
+            None => project,
+        };
         let summary: String = summary.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(250).collect();
         if summary.is_empty() {
             return Err("the story needs a title".into());
@@ -559,9 +565,14 @@ pub fn jira_set_create_project(j: JiraState, key: String) -> Result<JiraStatus, 
 
 /// Creates a story from a feature idea. The window asks the user to confirm the text first; this only works for the project chosen in Settings.
 #[tauri::command]
-pub async fn jira_create_story(j: JiraState<'_>, summary: String, description: String) -> Result<JiraCreated, String> {
+pub async fn jira_create_story(j: JiraState<'_>, products: crate::products::ProductsShared<'_>, summary: String, description: String, project: Option<String>) -> Result<JiraCreated, String> {
+    // A project other than the one in Settings is only accepted when it is one of the selected product's Jira projects.
+    let target = match project.map(|p| p.trim().to_ascii_uppercase()) {
+        Some(p) if !products.active().is_some_and(|a| a.jira_projects.contains(&p)) => return Err("that project is not one of this product's Jira projects".into()),
+        other => other,
+    };
     let jc = j.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || jc.create_story(&summary, &description)).await.map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || jc.create_story(&summary, &description, target.as_deref())).await.map_err(|e| e.to_string())?
 }
 
 /// The card for a Jira link written in a note (read-only; the link must be on the connected site).
@@ -748,7 +759,7 @@ mod tests {
         let (site, server) = fake_jira(vec![(201, "", r#"{"id":"1","key":"PAY-77"}"#.into())]);
         let j = jira_for(&site);
         j.set_create_project("PAY").unwrap();
-        let made = j.create_story("Bulk  PDF export", "Why: HR wants it\n\nEvidence: \"one by one\"").unwrap();
+        let made = j.create_story("Bulk  PDF export", "Why: HR wants it\n\nEvidence: \"one by one\"", None).unwrap();
         assert_eq!(made.key, "PAY-77");
         assert_eq!(made.url, format!("{site}/browse/PAY-77"));
         let seen = server.join().unwrap();

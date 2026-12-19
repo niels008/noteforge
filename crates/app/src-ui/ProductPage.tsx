@@ -30,6 +30,9 @@ import { ResearchOverview } from "./ResearchOverview";
 import { S, activeProduct, noProductLens, productsKnown, reload, subscribe } from "./store";
 import { Monogram } from "./ProductSwitcher";
 import { ProductsSetup } from "./ProductsSetup";
+import { chooseProduct } from "./ProductSwitcher";
+import type { Product } from "./bindings/Product";
+import type { PoRollupItem } from "./bindings/PoRollupItem";
 
 /** The idea as text for a Jira story or an email; copied to the clipboard on request. */
 export function ideaText(i: PoIdea, mask = false): string {
@@ -53,7 +56,26 @@ function ProductLine() {
   );
 }
 
-function Idea({ i, mask, project, onStatus }: { i: PoIdea; mask: boolean; project: string; onStatus: (s: PoStatus) => void }) {
+/** All products: the last saved ideas of each product in one table. Selecting an idea switches to its product. */
+function Rollup({ items }: { items: PoRollupItem[] }) {
+  const byProduct = new Map<PoIdea, Product>();
+  for (const it of items) { const p = S.products.products.find((x) => x.id === it.product_id); if (p) for (const i of it.ideas) byProduct.set(i, p); }
+  const ideas = [...byProduct.keys()].filter((i) => i.status !== "done" && i.status !== "rejected");
+  return (
+    <div className="mx-auto mt-10 flex max-w-5xl flex-col gap-3">
+      <h2 className="text-lg font-semibold">Across your products</h2>
+      <p className="m-0 text-sm text-muted-foreground">The last saved ideas of each product, side by side. Choose a product in the top bar to find new ideas or to see the proof behind one.</p>
+      {ideas.length === 0
+        ? <div className="text-sm text-muted-foreground">No saved ideas yet. Choose a product and press “Find ideas”.</div>
+        : <ResearchOverview ideas={ideas} productOf={byProduct} onOpen={(i) => { const p = byProduct.get(i); if (p) void chooseProduct(p.id); }} />}
+    </div>
+  );
+}
+
+function Idea({ i, mask, project: settingsProject, onStatus }: { i: PoIdea; mask: boolean; project: string; onStatus: (s: PoStatus) => void }) {
+  // With a product selected that has its own Jira project, stories go there (only while creating is switched on in Settings).
+  const productProject = settingsProject ? activeProduct()?.jira_projects[0] ?? null : null;
+  const project = productProject ?? settingsProject;
   const [made, setMade] = useState(false);
   const [showEvidence, setShowEvidence] = useState(false);
   const now = Date.now();
@@ -84,7 +106,7 @@ function Idea({ i, mask, project, onStatus }: { i: PoIdea; mask: boolean; projec
     const ok = await ask({ title: `Create a story in ${project}?`, text: `This writes to Jira (project ${project}):\n\n${text.slice(0, 600)}`, ok: "Create story" });
     if (!ok) return;
     try {
-      const made = await call("jira_create_story", { summary: i.title, description: text });
+      const made = await call("jira_create_story", { summary: i.title, description: text, project: productProject });
       await call("po_set_status", { title: i.title, status: "planned" });
       onStatus(await call("po_status"));
       toast(`Created ${made.key}`);
@@ -217,6 +239,10 @@ export function ProductPage() {
   const setup = useRef(false);
   if (productsKnown() && S.products.products.length === 0) setup.current = true;
   const setupDone = productsKnown() && !setup.current;
+  // "All products": the saved ideas of every product side by side (a product is chosen to find new ones).
+  const rollupMode = setupDone && S.products.products.length > 0 && !S.products.active;
+  const [rollup, setRollup] = useState<PoRollupItem[]>([]);
+  useEffect(() => { if (rollupMode) void call("po_rollup").then(setRollup).catch(() => {}); }, [rollupMode, S.products.products.length]);
   return (
     <>
       <PageHeader title="Product" sub="Feature ideas from your calls and customer notes, with the proof behind each one. Read on this computer; nothing is sent anywhere.">
@@ -224,11 +250,12 @@ export function ProductPage() {
           <option value="7">Last 7 days</option><option value="14">Last 14 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option>
         </Select>
         <Button variant="secondary" disabled={running} title="Adds three made-up meeting notes tagged “sample” so you can try this page" onClick={() => void addSampleMeetings().then(async (n) => { await reload(); toast(`${n} sample meetings added (tag: sample)`); }).catch((e) => toast(String(e), true))}>Add sample meetings</Button>
-        {running ? <Button onClick={() => void call("po_cancel")}>Stop</Button> : <Button variant="default" disabled={ready === false} onClick={() => void start()}><Icon name="lightbulb" /> Find ideas</Button>}
+        {running ? <Button onClick={() => void call("po_cancel")}>Stop</Button> : <Button variant="default" disabled={ready === false || rollupMode} title={rollupMode ? "Choose a product in the top bar to find new ideas for it" : undefined} onClick={() => void start()}><Icon name="lightbulb" /> Find ideas</Button>}
       </PageHeader>
       {setupDone && <AskChat home examples={RECIPES} placeholder="What are customers asking for?" />}
       {productsKnown() && setup.current && <ProductsSetup onDone={() => { setup.current = false; bump((n) => n + 1); void start(); }} />}
-      {setupDone && <div className={"mx-auto mt-10 flex flex-col gap-3 " + (view === "overview" ? "max-w-5xl" : "max-w-3xl")}>
+      {rollupMode && <Rollup items={rollup} />}
+      {setupDone && !rollupMode && <div className={"mx-auto mt-10 flex flex-col gap-3 " + (view === "overview" ? "max-w-5xl" : "max-w-3xl")}>
         <h2 className="text-lg font-semibold">Feature ideas</h2>
         {st && S.products.products.length > 0 && <ProductLine />}
         {ready === false && (

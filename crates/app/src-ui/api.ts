@@ -18,6 +18,7 @@ import type { GcalStatus } from "./bindings/GcalStatus";
 import type { GraphView } from "./bindings/GraphView";
 import type { JiraCard } from "./bindings/JiraCard";
 import type { JiraStatus } from "./bindings/JiraStatus";
+import type { PoRollupItem } from "./bindings/PoRollupItem";
 import type { ProductMembers } from "./bindings/ProductMembers";
 import type { ProductsStatus } from "./bindings/ProductsStatus";
 import type { ConfluenceSpace } from "./bindings/ConfluenceSpace";
@@ -147,6 +148,7 @@ export interface Commands {
   products_delete: Cmd<{ id: string }, ProductsStatus>;
   products_set_active: Cmd<{ id: string | null }, ProductsStatus>;
   products_members: Cmd<{ id: string }, ProductMembers>;
+  po_rollup: Cmd<{}, PoRollupItem[]>;
   po_set_product: Cmd<{ name: string; about: string }, PoStatus>;
   confluence_set_ideas: Cmd<{ enabled: boolean }, ConfluenceStatus>;
   po_set_status: Cmd<{ title: string; status: string }, void>;
@@ -173,7 +175,7 @@ export interface Commands {
   jira_set_search: Cmd<{ jql: string }, JiraStatus>;
   jira_open: Cmd<{ id: string }, void>;
   jira_set_create_project: Cmd<{ key: string }, JiraStatus>;
-  jira_create_story: Cmd<{ summary: string; description: string }, JiraCreated>;
+  jira_create_story: Cmd<{ summary: string; description: string; project: string | null }, JiraCreated>;
   jira_issue: Cmd<{ url: string }, JiraCard>;
   meet_stop: Cmd<{ title: string; notes: string }, NoteView>;
   meet_discard: Cmd<{}, void>;

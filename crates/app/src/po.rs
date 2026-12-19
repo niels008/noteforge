@@ -314,7 +314,11 @@ fn load_saved(path: &PathBuf) -> Option<Saved> {
 
 /// The last saved run for other parts of the app (the MCP server): ideas with your decisions applied, and when it was saved.
 pub fn saved_run(dir: &std::path::Path) -> Option<(u64, Vec<PoIdea>)> {
-    let s = load_saved(&dir.join("po-ideas.json"))?;
+    saved_run_file(&dir.join("po-ideas.json"))
+}
+
+fn saved_run_file(path: &PathBuf) -> Option<(u64, Vec<PoIdea>)> {
+    let s = load_saved(path)?;
     let mut ideas = s.ideas;
     apply_marks(&mut ideas, &s.marks);
     Some((s.saved_ms, ideas))
@@ -536,6 +540,25 @@ pub fn po_set_status(p: PoShared, title: String, status: String) -> Result<(), S
 pub fn po_set_product(p: PoShared, name: String, about: String) -> Result<PoStatus, String> {
     p.set_product(&name, &about)?;
     Ok(p.status())
+}
+
+/// The saved ideas of one product, for the roll-up across products.
+#[derive(Serialize, TS)]
+#[ts(export)]
+pub struct PoRollupItem {
+    pub product_id: String,
+    pub ideas: Vec<PoIdea>,
+}
+
+/// The last saved ideas of every product (with decisions applied), so they can be compared side by side.
+#[tauri::command]
+pub fn po_rollup(po: PoShared, products: crate::products::ProductsShared) -> Vec<PoRollupItem> {
+    products
+        .status()
+        .products
+        .into_iter()
+        .filter_map(|p| saved_run_file(&po.dir.join(format!("po-ideas-{}.json", p.id))).map(|(_, ideas)| PoRollupItem { product_id: p.id, ideas }))
+        .collect()
 }
 
 #[tauri::command]

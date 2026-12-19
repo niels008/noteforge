@@ -188,6 +188,7 @@ document.addEventListener("keydown", (e) => {
   else if (mod && !e.shiftKey && e.key.toLowerCase() === "l") { e.preventDefault(); void lockApp(); }
   else if (mod && e.key === ",") { e.preventDefault(); go({ page: "settings" }); }
   else if (mod && e.key.toLowerCase() === "j") { e.preventDefault(); toggleAssistant(); }
+  else if (mod && e.shiftKey && e.key.toLowerCase() === "p") { e.preventDefault(); const chip = document.querySelector<HTMLElement>(".product-chip"); chip?.focus(); chip?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); }
   else if (mod && e.key.toLowerCase() === "f" && !dialogOpen() && !paletteOpen()) {
     e.preventDefault();
     if (nav.route.page !== "notes") go({ page: "notes" });

@@ -14,8 +14,8 @@ import { icon } from "./icons";
 import { wordCount } from "./editing";
 import { render as renderMarkdown } from "./markdown";
 import { closeItem, go, openItem, renameItem } from "./nav";
-import { S, productFiling, reload } from "./store";
-import { ask, call, h, toast } from "./ui";
+import { S, activeProduct, productFiling, reload } from "./store";
+import { ask, call, h, toast, toastUndo } from "./ui";
 import { openTaskPicker } from "./TasksFromNote";
 
 // ---- the table ----------------------------------------------------------------------------------
@@ -26,9 +26,16 @@ export const setNotesTab = (t: NotesTab) => { notesTab = t; };
 export const getNotesTab = (): NotesTab => notesTab;
 
 export async function createNote() {
-  const note = await call("create_note", { ...productFiling(), status: null }); // filed in the active product, if any
+  const filing = productFiling();
+  const note = await call("create_note", { ...filing, status: null }); // filed in the active product, if any
   await reload();
   openItem("note", note.id);
+  const product = activeProduct();
+  if (product && filing.book) {
+    toastUndo(`Filed in ${product.name}`, "Undo", () => {
+      void (async () => { try { const id = await call("set_note_book", { id: note.id, book: null }); await call("set_note_tags", { id, tags: [] }); await reload(); } catch (e) { toast(String(e), true); } })();
+    });
+  }
 }
 
 // ---- the editor ---------------------------------------------------------------------------------

@@ -6,6 +6,11 @@ When a feature is added, add a scenario to `scripts/whats-new/record.py`, record
 
 ## 2026-12-19
 
+### Across your products, and faster switching
+With **All products** selected, Product shows the last saved ideas of every product in one table with a Product column; pick an idea to jump to its product. Switching is quicker: the menu lists the products you used last first, the command palette has *Switch to product…*, *Show all products*, *Show notes without a product* and *New product…*, and **Shift+Cmd+P** (Ctrl+Shift+P) opens the menu. A new note made while a product is selected says "Filed in <product>" with an Undo, and **Create story** goes to the product's own Jira project when you listed one for it (and creating is switched on).
+
+![Across products](products-rollup.gif)
+
 ### Notes without a product, and everything filed for you
 The product menu has a new **No product** view that shows only notes and tasks that belong to no product, with a banner to give them all to one product in a click (they get its tag and are not moved). Meeting recordings and tasks you add while a product is selected are filed in it too, the Briefing follows the selected product, and the first-time setup can adopt one of your existing notebooks as a product's notebook.
 
