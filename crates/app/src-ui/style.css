@@ -244,10 +244,6 @@ body.note-wide #page { display: none; }
 .theme-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .theme-card { text-align: left; background: var(--row); border: 2px solid transparent; border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 4px; color: var(--text); }
 .theme-card.on { border-color: var(--accent); }
-.swatch { display: flex; gap: 6px; padding: 8px; height: 66px; border-radius: 8px; margin-bottom: 6px; }
-.swatch i { border-radius: 8px; display: block; }
-.swatch i:first-child { width: 24%; background: rgba(255,255,255,.12); }
-.swatch i:last-child { flex: 1; }
 .setting-card { display: flex; gap: 14px; align-items: center; background: var(--row); border-radius: 10px; padding: 16px 20px; margin-bottom: 10px; }
 .setting-card .ico { width: 40px; height: 40px; border-radius: 8px; background: var(--card); display: grid; place-items: center; font-size: 18px; flex: none; }
 .shortcuts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 20px; }
@@ -437,10 +433,7 @@ button.more:hover { text-decoration: underline; }
 :root[data-theme^="ui"] .theme-card { border-width: 1px; }
 :root[data-theme^="ui"] .theme-card.on { border-color: var(--text); box-shadow: 0 0 0 1px var(--text); }
 :root[data-theme^="ui"] .setting-card .ico { border-radius: var(--radius); background: var(--row); }
-:root[data-theme^="ui"] .swatch { border-radius: var(--radius); }
 :root[data-theme^="ui"] .vault-row input, :root[data-theme^="ui"] .secret-field input, :root[data-theme^="ui"] .secret-field select, :root[data-theme^="ui"] .secret-field textarea { border-radius: var(--radius); background: var(--card); border: 1px solid var(--line); }
-.sw-ui { background: oklch(0.985 0 0); border: 1px solid oklch(0.922 0 0); } .sw-ui i:first-child { background: oklch(0.93 0 0); } .sw-ui i:last-child { background: #fff; border: 1px solid oklch(0.922 0 0); }
-.sw-ui-dark { background: oklch(0.255 0.006 49.25); border: 1px solid oklch(1 0 0 / 10%); } .sw-ui-dark i:first-child { background: oklch(0.345 0.008 34); } .sw-ui-dark i:last-child { background: oklch(0.295 0.007 56); }
 
 /* ---- Lucide icons (all themes) ---------------------------------------------------------------------- */
 .icon { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; vertical-align: -0.125em; pointer-events: none; }
@@ -922,3 +915,18 @@ body.sidebar-hidden #sidebar { display: none; }
 .pal-row .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pal-row .enter { opacity: 0; font-size: 12px; color: var(--muted); }
 .pal-row.active .enter { opacity: 1; }
+
+/* Theme preview: a tiny copy of the real layout (strip, sidebar island, page island) in the theme's own colours. */
+.swatch { --f: #fff; --c: #fff; --sel: #eee; --ln: #ddd; --tx: #333; --ac: #333; display: flex; gap: 5px; padding: 6px; height: 84px; border-radius: 10px; margin-bottom: 6px; background: var(--f); border: 1px solid var(--ln); }
+.swatch > i { border-radius: 6px; display: flex; flex-direction: column; gap: 4px; padding: 6px 5px; background: var(--c); }
+.swatch > i:nth-child(1) { width: 8%; background: transparent; padding: 4px 0; align-items: center; }
+.swatch > i:nth-child(2) { width: 26%; }
+.swatch > i:nth-child(3) { flex: 1; }
+.swatch b { display: block; height: 5px; border-radius: 3px; background: var(--ln); }
+.swatch > i:nth-child(1) b { width: 8px; height: 8px; border-radius: 3px; }
+.swatch > i:nth-child(1) b:first-child { background: var(--sel); }
+.swatch > i:nth-child(2) b:first-child { background: var(--sel); height: 7px; }
+.swatch > i:nth-child(3) b:first-child { width: 45%; height: 7px; background: var(--tx); opacity: .8; }
+.swatch > i:nth-child(3) b:last-child { width: 22%; background: var(--ac); }
+.sw-ui { --f: oklch(0.985 0.001 106.423); --c: #fff; --sel: oklch(0.923 0.003 48.717); --ln: oklch(0.922 0.003 48.717); --tx: oklch(0.147 0.004 49.25); --ac: oklch(0.216 0.006 56.043); }
+.sw-ui-dark { --f: #1e1f22; --c: #2b2d30; --sel: #2e436e; --ln: #3e4045; --tx: #dfe1e5; --ac: #5b94f7; }

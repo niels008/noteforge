@@ -58,7 +58,7 @@ export function SettingsPage({ theme, setTheme }: { theme: () => string; setThem
         <div className="theme-grid">
           {THEMES.map(([id, label, text]) => (
             <button key={id} className={"theme-card" + (current === id ? " on" : "")} aria-pressed={current === id} onClick={() => { setTheme(id); setCurrent(id); }}>
-              <span className={`swatch sw-${id}`}><i /><i /></span><b>{label}</b><span className="muted">{text}</span>
+              <span className={`swatch sw-${id}`} aria-hidden="true"><i><b /><b /><b /></i><i><b /><b /><b /><b /></i><i><b /><b /><b /><b /><b /></i></span><b>{label}</b><span className="muted">{text}</span>
             </button>
           ))}
         </div>
