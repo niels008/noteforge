@@ -11,7 +11,7 @@ import { go, nav, openItem } from "./nav";
 import { createNote, emptyTrash } from "./notes";
 import { rank, snippet } from "./palette";
 import { defaultEnd, parse } from "./quickadd";
-import { S, reload } from "./store";
+import { S, productFiling, reload } from "./store";
 import { addProduct, byRecent, chooseProduct } from "./ProductSwitcher";
 import { createTaskFromText } from "./tasks";
 import type { Route } from "./types";
@@ -44,13 +44,13 @@ async function createFrom(text: string): Promise<void> {
   } else if (p.kind === "event") {
     if (!p.date) { toast("Say when it is, for example “tomorrow 10:00”", true); return; }
     const tags = await ensureTags(p.tags);
-    const id = await call("create_event", { input: { title: p.title, notes: "", date: p.date, start: p.time, end: p.end ?? defaultEnd(p.time), book: null, tags, done: false } });
+    const id = await call("create_event", { input: { title: p.title, notes: "", date: p.date, start: p.time, end: p.end ?? defaultEnd(p.time), book: productFiling().book, tags: productFiling().tag && !tags.includes(productFiling().tag!) ? [...tags, productFiling().tag!] : tags, done: false } });
     await reload();
     openItem("event", id);
   } else {
-    const n = await call("create_note", { book: null, tag: null, status: null });
+    const n = await call("create_note", { ...productFiling(), status: null }); // filed in the selected product
     const id = await call("update_note", { id: n.id, title: p.title, body: "", pinned: false }); // the file is named after the title
-    if (p.tags.length) await call("set_note_tags", { id, tags: await ensureTags(p.tags) });
+    if (p.tags.length) { const mine = productFiling().tag; const ids = await ensureTags(p.tags); await call("set_note_tags", { id, tags: mine && !ids.includes(mine) ? [...ids, mine] : ids }); } // keeps the product tag
     await reload();
     go({ page: "notes" });
     openItem("note", id);

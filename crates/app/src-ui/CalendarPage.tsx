@@ -12,7 +12,7 @@ import { DAY_MIN, clickRange, dragRange, moveRange, resizeEnd, shownEnd } from "
 import { addDays, fromMinutes, monthGrid, monthTitle, shortDate, startOfWeek, timeLabel, toMinutes, weekdayShort } from "./dates";
 import { isoWeek, layoutDay } from "./layout";
 import { openItem } from "./nav";
-import { S, eventsOn, reload, tasksOn } from "./store";
+import { S, eventsOn, productFiling, reload, tasksOn } from "./store";
 import { call, toast } from "./ui";
 import { Button } from "./components/ui/button";
 import { DatePicker } from "./components/ui/date-picker";
@@ -129,7 +129,8 @@ function QuickCreate({ q, onClose }: { q: Quick; onClose: () => void }) {
     const input = build();
     onClose();
     try {
-      const id = await call("create_event", { input });
+      const filing = productFiling(); // an event made while a product is selected belongs to it
+      const id = await call("create_event", { input: filing.tag ? { ...input, book: input.book ?? filing.book, tags: input.tags.includes(filing.tag) ? input.tags : [...input.tags, filing.tag] } : input });
       await reload();
       if (andOpen) openItem("event", id);
     } catch (err) { toast(String(err), true); await reload("page"); }
