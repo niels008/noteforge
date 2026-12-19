@@ -288,6 +288,20 @@ def privacy_controls():
     click('button[aria-label="Delete saved audio after"]'); wait(.5); click_text("30 days", "[role=option]"); wait(.6); shot(2600)
 
 
+def atlassian_in_ask():
+    start("/?mock#/settings"); wait(.6)
+    click_text("Jira", "nav button"); wait(.8)
+    type_into('input[aria-label="Jira site"]', "acme.atlassian.net")
+    type_into('input[aria-label="Atlassian account email"]', "sam@example.test")
+    type_into('input[aria-label="Jira API token"]', "mock-token-only")
+    wait(.4); click_text("Connect", "button"); wait(1.0)
+    click_text("Choose spaces", "button"); wait(.8)
+    js('document.querySelector("fieldset[aria-label=\\"Confluence spaces\\"]")?.scrollIntoView({block:"center"}); 1'); wait(.4); shot(1500)
+    click('button[aria-label="Let Ask search Customer research"]'); wait(.8); shot(2800)
+    click_text("Ask with Claude (optional)", "nav button"); wait(.8)
+    js('document.querySelector("button[aria-label=\\"Include my Jira issues when Claude answers\\"]")?.scrollIntoView({block:"center"}); 1'); wait(.4); shot(2000)
+
+
 # ---- screenshots for the README (docs/images) ---------------------------------------------------------
 
 def png(name: str, width: int = 1280) -> None:
@@ -327,7 +341,7 @@ def img_briefing():
 
 IMAGES = {"notes": img_notes, "board": img_board, "calendar": img_calendar, "meeting": img_meeting, "product": img_product, "briefing": img_briefing}
 
-SCENARIOS = {"sidebar-groups": sidebar_groups, "board-done": board_done, "calendar-views": calendar_views, "trash-lid": trash_lid, "trash-restore": trash_restore, "event-done": event_done, "meeting-widget": widget, "ask-bar": ask_bar, "transcript-view": transcript, "action-items": action_items, "product-ideas": product_ideas, "product-jira-story": product_jira, "weekly-recap": weekly_recap, "claude-ask": claude_ask, "islands": islands, "ask-agent": ask_agent, "assistant": assistant, "search-everything": search_everything, "claude-steps": claude_steps, "research-proof": research_proof, "research-overview": research_overview, "privacy-controls": privacy_controls}
+SCENARIOS = {"sidebar-groups": sidebar_groups, "board-done": board_done, "calendar-views": calendar_views, "trash-lid": trash_lid, "trash-restore": trash_restore, "event-done": event_done, "meeting-widget": widget, "ask-bar": ask_bar, "transcript-view": transcript, "action-items": action_items, "product-ideas": product_ideas, "product-jira-story": product_jira, "weekly-recap": weekly_recap, "claude-ask": claude_ask, "islands": islands, "ask-agent": ask_agent, "assistant": assistant, "search-everything": search_everything, "claude-steps": claude_steps, "research-proof": research_proof, "research-overview": research_overview, "privacy-controls": privacy_controls, "atlassian-in-ask": atlassian_in_ask}
 
 if __name__ == "__main__":
     if "--images" in sys.argv:

@@ -23,10 +23,10 @@ const MAX_ISSUES: usize = 300;
 pub const DEFAULT_JQL: &str = "assignee = currentUser() AND resolution = Unresolved ORDER BY duedate ASC, priority DESC";
 
 #[derive(Serialize, Deserialize, Clone, Default)]
-struct Creds {
-    site: String,
-    email: String,
-    token: String,
+pub(crate) struct Creds {
+    pub(crate) site: String,
+    pub(crate) email: String,
+    pub(crate) token: String,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -190,13 +190,13 @@ fn normalize_site(s: &str) -> Result<String, String> {
     Ok(format!("https://{}", host.to_ascii_lowercase()))
 }
 
-fn agent() -> ureq::Agent {
+pub(crate) fn agent() -> ureq::Agent {
     // (Tests talk to a fake Jira on this computer over plain http; real builds only ever use https.)
     // No redirects: the Authorization header must only ever go to the address that was entered.
     ureq::Agent::config_builder().https_only(!cfg!(test)).max_redirects(0).http_status_as_error(false).timeout_global(Some(Duration::from_secs(30))).build().into()
 }
 
-fn auth_header(c: &Creds) -> String {
+pub(crate) fn auth_header(c: &Creds) -> String {
     format!("Basic {}", base64::engine::general_purpose::STANDARD.encode(format!("{}:{}", c.email, c.token)))
 }
 
@@ -448,6 +448,11 @@ impl Jira {
                 readonly: true,
             })
             .collect()
+    }
+
+    /// The sign-in, for Confluence on the same Atlassian site. Stays in memory inside the app.
+    pub(crate) fn creds(&self) -> Option<Creds> {
+        self.inner.lock().unwrap().creds.clone()
     }
 
     pub fn url_of(&self, task_id: &str) -> Option<String> {

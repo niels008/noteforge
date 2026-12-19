@@ -189,6 +189,7 @@ export function AskChat({ noteId = null, examples, placeholder, onOpen, initial,
 function openSource(id: string): void {
   if (id === "@tasks") go({ page: "tasks" });
   else if (id.startsWith("j:")) void call("jira_open", { id }).catch((e) => toast(String(e), true));
+  else if (id.startsWith("c:")) void call("confluence_open", { id }).catch((e) => toast(String(e), true));
   else { go({ page: "notes" }); openItem("note", id); }
 }
 

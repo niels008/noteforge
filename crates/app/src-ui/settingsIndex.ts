@@ -23,6 +23,7 @@ export const SETTINGS: SettingEntry[] = [
   { section: "jira", label: "Jira", desc: "Show Jira issues assigned to you as tasks", words: "issues tickets atlassian connect site token jql" },
   { section: "claude", label: "Ask with Claude", desc: "Let Claude answer Ask and the assistant", words: "anthropic api key claude code sign in account model ai assistant answers" },
   { section: "claude", label: "Keep folders away from Claude", desc: "Notes in these folders are never sent to Claude", words: "private confidential privacy customers exclude block folder notebook" },
+  { section: "jira", label: "Confluence pages in Ask", desc: "Choose the spaces Ask may search", words: "confluence wiki spaces pages atlassian knowledge" },
   { section: "claude", label: "Include my Jira issues", desc: "Let Claude see your Jira issues when it answers", words: "jira share send issues tickets atlassian" },
   { section: "claude", label: "Claude model", desc: "Which Claude model answers", words: "sonnet opus haiku" },
   { section: "permissions", label: "Permissions", desc: "Microphone, screen recording and notifications", words: "microphone camera screen recording notifications access privacy" },

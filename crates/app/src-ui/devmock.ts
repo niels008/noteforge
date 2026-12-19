@@ -46,6 +46,8 @@ const events: EventView[] = [
   { id: "e5", title: "Dentist", notes: "", date: day(3), start: "09:00", end: "09:45", book: null, tags: [], done: false, readonly: false },
 ];
 const jira = { connected: false, site: "", email: "", jql: "assignee = currentUser() AND resolution = Unresolved", create_project: "" };
+const confluence = { spaces: [] as string[], share_claude: false };
+const confluenceState = (): Result<"confluence_status"> => ({ connected: jira.connected, ...confluence });
 const jiraState = (): Result<"jira_status"> => ({ ...jira, issues: jira.connected ? 2 : 0, synced_ms: Date.now(), error: null });
 const JTASKS: TaskView[] = [
   { id: "j:PAY-12", title: "PAY-12 Fix rounding in the payslip export", notes: "Jira · In Progress\nhttps://demo.atlassian.net/browse/PAY-12", status: "doing", priority: 3, due: day(1), time: null, parent: null, book: null, tags: [], readonly: true },
@@ -238,6 +240,11 @@ const handlers: Handlers = {
   claude_set_lookup: ({ enabled }) => { claude.lookup = enabled; return claudeState(); },
   claude_set_share_jira: ({ enabled }) => { claude.share_jira = enabled; return claudeState(); },
   claude_set_private_books: ({ books }) => { claude.private_books = [...new Set(books)]; return claudeState(); },
+  confluence_status: () => confluenceState(),
+  confluence_list_spaces: () => [{ key: "PAY", name: "Payroll product" }, { key: "RES", name: "Customer research" }, { key: "ENG", name: "Engineering handbook" }],
+  confluence_set_spaces: ({ spaces }) => { confluence.spaces = spaces; return confluenceState(); },
+  confluence_set_share_claude: ({ enabled }) => { confluence.share_claude = enabled; return confluenceState(); },
+  confluence_open: () => null,
   jira_status: () => jiraState(),
   jira_issue: ({ url }) => {
     if (!jira.connected) throw "connect Jira in Settings to see this issue";

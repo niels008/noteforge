@@ -6,6 +6,11 @@ When a feature is added, add a scenario to `scripts/whats-new/record.py`, record
 
 ## 2026-12-19
 
+### Jira issues and Confluence pages in Ask
+Ask now also knows your Jira issues, and Confluence pages from spaces you choose. Jira issues are always available to the model on this computer; for Claude, turn on **Include my Jira issues** (Settings > Ask with Claude). For Confluence, connect Jira first (same sign-in), then in Settings > Jira choose the spaces Ask may search. Each question makes one read-only search there and uses only page titles and a short excerpt; nothing is copied or saved. Claude sees Confluence pages only if you switch that on. Source chips open the issue or page in your browser.
+
+![Jira and Confluence in Ask](atlassian-in-ask.gif)
+
 ### Privacy controls for customer calls
 Two new controls. **Keep folders away from Claude** (Settings > Ask with Claude): tick a folder and its notes and tasks (and the folders inside it) are never sent to Claude; the local model can still use them, and Claude's own lookup in Noteforge is switched off while any folder is ticked. **Delete saved audio after** (Meetings > Models and recording settings, when you keep the audio): after 7 or 30 days, 90 days or a year the audio file is removed and the note with the transcript stays. Both are off until you choose.
 

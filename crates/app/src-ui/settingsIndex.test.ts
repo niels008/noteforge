@@ -15,7 +15,8 @@ describe("settings search", () => {
   });
   it("shows every section without a query and only the matching ones with one", () => {
     expect(visibleSections("")).toBeNull();
-    expect([...(visibleSections("jira") ?? [])]).toEqual(["jira"]);
+    expect([...(visibleSections("jql") ?? [])]).toEqual(["jira"]);
+    expect([...(visibleSections("jira") ?? [])].sort()).toEqual(["claude", "jira"]);
   });
   it("gives every result a description to read under its title", () => { for (const r of searchSettings("e")) expect(r.desc.length).toBeGreaterThan(3); });
   it("only points at sections that exist", () => { for (const s of SETTINGS) expect(SECTION_TITLES[s.section]).toBeDefined(); });

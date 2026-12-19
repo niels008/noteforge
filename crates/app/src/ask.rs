@@ -463,6 +463,16 @@ pub fn ask_start(app: tauri::AppHandle, a: AskShared, question: String, history:
                 docs.extend(jira_docs(&issues));
                 tasks.extend(issues);
             }
+            // Confluence pages from the spaces you chose: one search for this question, title and a short excerpt only. Claude only when you allowed it.
+            if all_notes && app2.state::<Arc<crate::confluence::Confluence>>().has_spaces() && (claude.is_none() || app2.state::<Arc<crate::confluence::Confluence>>().share_claude()) {
+                if let Some(creds) = app2.state::<Arc<crate::jira::Jira>>().creds() {
+                    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
+                    // A failed search never stops the answer: the notes are still used.
+                    for p in app2.state::<Arc<crate::confluence::Confluence>>().search(&creds, &question).unwrap_or_default() {
+                        docs.push(Doc { id: p.id, title: p.title, body: format!("Confluence page. {}", p.excerpt), modified: now });
+                    }
+                }
+            }
             // Notebooks kept away from Claude: their notes and tasks never go into what is sent. Only Claude is limited; the local model may read them.
             let keep_private = !app2.state::<Arc<crate::claude::ClaudeState>>().private_books().is_empty() && claude.is_some();
             if keep_private {
