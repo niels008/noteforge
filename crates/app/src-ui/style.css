@@ -936,3 +936,6 @@ body.sidebar-hidden #sidebar { display: none; }
 .swatch > i:nth-child(3) b:last-child { width: 22%; background: var(--ac); }
 .sw-ui { --f: #f7f8fa; --c: #fff; --sel: #d9e6ff; --ln: #e3e4e8; --tx: #27282c; --ac: #2f68de; }
 .sw-ui-dark { --f: #1e1f22; --c: #2b2d30; --sel: #2e436e; --ln: #3e4045; --tx: #dfe1e5; --ac: #73a5fa; }
+
+/* Settings replace the Library list in the sidebar */
+#side-panel.settings-mode .tool-head, #side-panel.settings-mode .side-foot { display: none; }

@@ -1,6 +1,6 @@
 // Settings: appearance, interface size, the notes vault, MCP access for AI assistants, example data, shortcuts.
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import type { Args, McpStatus, VaultInfo } from "./api";
 import { S, reload } from "./store";
 import { motionReduced, setMotionReduced } from "./motion";
@@ -9,18 +9,16 @@ import { addExamples, hasExamples, removeExamples } from "./examples";
 import { call, toast } from "./ui";
 import { Button } from "./components/ui/button";
 import { Input } from "./components/ui/input";
-import { SearchField } from "./components/search-field";
 import { SettingRow } from "./components/ui/card";
 import { Switch } from "./components/ui/switch";
 import { Kbd } from "./components/ui/kbd";
 import { CodeBlock } from "./components/ui/code-block";
 import { Icon } from "./components/ui/icon";
-import { PageHeader } from "./components/ui/page-header";
 import { GoogleCard } from "./GoogleSettings";
 import { JiraCard } from "./JiraSettings";
 import { ClaudeCard } from "./ClaudeSettings";
 import { SyncCard } from "./SyncSettings";
-import { SECTION_TITLES, SHORTCUTS, showSection, takePendingSection, visibleSections } from "./settingsIndex";
+import { SECTION_TITLES, SHORTCUTS, setSettingsQuery, setSettingsSection, settingsUi, showSection, subscribeSettingsUi, takePendingSection, visibleSections } from "./settingsIndex";
 import { PermissionRows, usePermissions } from "./PermissionRows";
 import { Card } from "./components/ui/card";
 
@@ -29,13 +27,6 @@ const THEMES: [string, string, string][] = [["ui", "Light", "Pale frame, white p
 const H = ({ children }: { children: string }) => <h3 className="settings-h">{children}</h3>;
 const errText = (e: unknown) => String(e);
 
-// The settings are grouped so the list on the left stays short; one section is open at a time (or every match while searching).
-const GROUPS: [string, string[]][] = [
-  ["General", ["appearance", "vault", "shortcuts"]],
-  ["Connections", ["google", "jira", "sync"]],
-  ["AI and privacy", ["claude", "mcp", "permissions"]],
-  ["Data", ["examples"]],
-];
 const ABOUT: Record<string, string> = {
   appearance: "How Noteforge looks: theme, size and motion.",
   vault: "Where your notes live on this computer.",
@@ -48,13 +39,12 @@ const ABOUT: Record<string, string> = {
   permissions: "What macOS, Windows or Linux lets Noteforge use.",
   examples: "Try the planner with sample items, and see where your data is stored.",
 };
-const ICONS: Record<string, string> = { appearance: "sparkles", vault: "folder", shortcuts: "square-pen", google: "calendar", jira: "square-check-big", sync: "refresh-cw", claude: "bot", mcp: "key-round", permissions: "lock-keyhole", examples: "file-text" };
 
 function Section({ id, shown, active, children }: { id: string; shown: Set<string> | null; active: string; children: React.ReactNode }) {
   if (shown ? !shown.has(id) : id !== active) return null;
   return (
     <section id={`set-${id}`} className="flex flex-col gap-4 rounded-lg">
-      <header className="flex flex-col gap-1"><H>{SECTION_TITLES[id] ?? id}</H>{ABOUT[id] && <p className="m-0 text-sm text-muted-foreground">{ABOUT[id]}</p>}</header>
+      <header className="flex flex-col gap-1">{shown && <H>{SECTION_TITLES[id] ?? id}</H>}{ABOUT[id] && <p className="m-0 text-sm text-muted-foreground">{ABOUT[id]}</p>}</header>
       {children}
     </section>
   );
@@ -62,70 +52,52 @@ function Section({ id, shown, active, children }: { id: string; shown: Set<strin
 
 export function SettingsPage({ theme, setTheme }: { theme: () => string; setTheme: (id: string) => void }) {
   const [current, setCurrent] = useState(theme());
-  const [q, setQ] = useState("");
-  const [active, setActive] = useState("appearance");
+  const { active, q } = useSyncExternalStore(subscribeSettingsUi, settingsUi, settingsUi);
   const shown = visibleSections(q);
   // Jumping here from the palette: clear any filter, then scroll to the section and flash it.
   useEffect(() => {
-    const jump = (id: string) => { setQ(""); setActive(id); requestAnimationFrame(() => showSection(id)); };
+    const jump = (id: string) => { setSettingsSection(id); requestAnimationFrame(() => showSection(id)); };
     const first = takePendingSection();
     if (first) jump(first);
     const on = (e: Event) => jump(String((e as CustomEvent).detail));
     window.addEventListener("nf:settings-section", on);
-    return () => window.removeEventListener("nf:settings-section", on);
+    return () => { window.removeEventListener("nf:settings-section", on); setSettingsQuery(""); };
   }, []);
   return (
-    <div className="flex flex-col gap-3">
-      <PageHeader title="Settings" />
-      <div className="grid gap-8 md:grid-cols-[210px_minmax(0,1fr)]">
-        <nav aria-label="Settings sections" className="flex flex-col gap-4 md:sticky md:top-2 md:self-start">
-          {GROUPS.map(([group, ids]) => (
-            <div key={group} className="flex flex-col gap-0.5">
-              <div className="px-2 pb-1 text-xs font-medium text-muted-foreground">{group}</div>
-              {ids.map((id) => {
-                const on = shown ? shown.has(id) : id === active;
-                return (
-                  <button key={id} type="button" aria-current={on ? "page" : undefined} onClick={() => { setQ(""); setActive(id); }}
-                    className={"flex cursor-pointer items-center gap-2 rounded-md border-0 px-2 py-1.5 text-left text-sm " + (on ? "bg-[var(--frame-active)] font-medium text-foreground" : "bg-transparent text-foreground hover:bg-muted")}>
-                    <Icon name={ICONS[id] ?? "circle"} className="size-4 text-muted-foreground" />{SECTION_TITLES[id]}
-                  </button>
-                );
-              })}
-            </div>
-          ))}
-        </nav>
-        <div className="flex max-w-3xl flex-col gap-8">
-        <SearchField aria-label="Search settings" placeholder="Search settings"
-        value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape" && q) { e.stopPropagation(); setQ(""); } }} />
-      {shown && shown.size === 0 && <div className="text-sm text-muted-foreground">No setting matches “{q}”. Try another word, or search everything with Cmd/Ctrl+K.</div>}
-      <Section active={active} shown={shown} id="appearance">
-        <div className="theme-grid">
-          {THEMES.map(([id, label, text]) => (
-            <button key={id} className={"theme-card" + (current === id ? " on" : "")} aria-pressed={current === id} onClick={() => { setTheme(id); setCurrent(id); }}>
-              <span className={`swatch sw-${id}`} aria-hidden="true"><i><b /><b /><b /></i><i><b /><b /><b /><b /></i><i><b /><b /><b /><b /><b /></i></span><b>{label}</b><span className="muted">{text}</span>
-            </button>
-          ))}
-        </div>
-        <SizeCard />
-        <MotionCard />
-      </Section>
-      <Section active={active} shown={shown} id="vault"><VaultCard /></Section>
-      <Section active={active} shown={shown} id="google"><GoogleCard /></Section>
-      <Section active={active} shown={shown} id="jira"><JiraCard /></Section>
-      <Section active={active} shown={shown} id="claude"><ClaudeCard /></Section>
-      <Section active={active} shown={shown} id="permissions"><PermissionsCard /></Section>
-      <Section active={active} shown={shown} id="sync"><SyncCard /></Section>
-      <Section active={active} shown={shown} id="mcp"><McpCard /></Section>
-      <Section active={active} shown={shown} id="examples">
-        <ExamplesCard />
-        <SettingRow icon="folder" title="Stored on this computer" text="Tasks and events live in a local database. Notes are plain Markdown files in your vault. Neither is encrypted by Noteforge, so use full-disk encryption (FileVault, BitLocker, LUKS)." />
-      </Section>
-      <Section active={active} shown={shown} id="shortcuts">
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-2">
-          {SHORTCUTS.map(([k, t]) => <div key={k} className="flex items-center gap-3 text-sm"><Kbd>{k}</Kbd><span>{t}</span></div>)}
-        </div>
-      </Section>
-        </div>
+    <div className="flex flex-col gap-6">
+      <header className="flex items-center gap-2 text-[15px]" aria-label="Where you are">
+        <h1 className="m-0 text-[15px] font-normal text-muted-foreground">Settings</h1><span aria-hidden="true" className="text-muted-foreground">/</span>
+        <span className="font-medium">{q.trim() ? `Search: ${q.trim()}` : SECTION_TITLES[active]}</span>
+      </header>
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-8">
+        {shown && shown.size === 0 && <div className="text-sm text-muted-foreground">No setting matches “{q}”. Try another word, or search everything with Cmd/Ctrl+K.</div>}
+        <Section active={active} shown={shown} id="appearance">
+          <div className="theme-grid">
+            {THEMES.map(([id, label, text]) => (
+              <button key={id} className={"theme-card" + (current === id ? " on" : "")} aria-pressed={current === id} onClick={() => { setTheme(id); setCurrent(id); }}>
+                <span className={`swatch sw-${id}`} aria-hidden="true"><i><b /><b /><b /></i><i><b /><b /><b /><b /></i><i><b /><b /><b /><b /><b /></i></span><b>{label}</b><span className="muted">{text}</span>
+              </button>
+            ))}
+          </div>
+          <SizeCard />
+          <MotionCard />
+        </Section>
+        <Section active={active} shown={shown} id="vault"><VaultCard /></Section>
+        <Section active={active} shown={shown} id="google"><GoogleCard /></Section>
+        <Section active={active} shown={shown} id="jira"><JiraCard /></Section>
+        <Section active={active} shown={shown} id="claude"><ClaudeCard /></Section>
+        <Section active={active} shown={shown} id="permissions"><PermissionsCard /></Section>
+        <Section active={active} shown={shown} id="sync"><SyncCard /></Section>
+        <Section active={active} shown={shown} id="mcp"><McpCard /></Section>
+        <Section active={active} shown={shown} id="examples">
+          <ExamplesCard />
+          <SettingRow icon="folder" title="Stored on this computer" text="Tasks and events live in a local database. Notes are plain Markdown files in your vault. Neither is encrypted by Noteforge, so use full-disk encryption (FileVault, BitLocker, LUKS)." />
+        </Section>
+        <Section active={active} shown={shown} id="shortcuts">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-2">
+            {SHORTCUTS.map(([k, t]) => <div key={k} className="flex items-center gap-3 text-sm"><Kbd>{k}</Kbd><span>{t}</span></div>)}
+          </div>
+        </Section>
       </div>
     </div>
   );

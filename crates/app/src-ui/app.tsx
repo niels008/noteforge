@@ -75,6 +75,7 @@ const stripRoot = createRoot($("strip"));
 const statusRoot = createRoot($("statusbar"));
 
 function renderSidebar() {
+  $("side-panel").classList.toggle("settings-mode", nav.route.page === "settings");
   navRoot.render(<Sidebar />);
   stripRoot.render(<Strip />);
   statusRoot.render(<StatusBar />);

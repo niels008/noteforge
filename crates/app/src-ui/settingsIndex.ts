@@ -76,3 +76,22 @@ export function showSection(id: string): void {
   void el.offsetWidth;
   el.classList.add("flash");
 }
+
+
+// ---- what the Settings sidebar and the Settings page share: the open section and the search text --------------------------
+
+export const GROUPS: [string, string[]][] = [
+  ["General", ["appearance", "vault", "shortcuts"]],
+  ["Connections", ["google", "jira", "sync"]],
+  ["AI and privacy", ["claude", "mcp", "permissions"]],
+  ["Data", ["examples"]],
+];
+export const ICONS: Record<string, string> = { appearance: "sparkles", vault: "folder", shortcuts: "square-pen", google: "calendar", jira: "square-check-big", sync: "refresh-cw", claude: "bot", mcp: "key-round", permissions: "lock-keyhole", examples: "file-text" };
+
+let ui: { active: string; q: string } = { active: "appearance", q: "" }; // replaced, never changed in place, so React sees each change
+const listeners = new Set<() => void>();
+const emit = () => listeners.forEach((f) => f());
+export const settingsUi = (): Readonly<typeof ui> => ui;
+export const subscribeSettingsUi = (f: () => void): (() => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
+export function setSettingsSection(id: string): void { ui = { active: id, q: "" }; emit(); }
+export function setSettingsQuery(q: string): void { ui = { ...ui, q }; emit(); }

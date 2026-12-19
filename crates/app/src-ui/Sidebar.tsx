@@ -1,8 +1,10 @@
 // The left sidebar: main pages, favourites, recent notes, folders and tags.
 
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { BookView, TagView } from "./api";
-import { go, nav, openItem } from "./nav";
+import { back, canBack, go, nav, openItem } from "./nav";
+import { GROUPS, ICONS, SECTION_TITLES, searchSettings, setSettingsQuery, setSettingsSection, settingsUi, subscribeSettingsUi } from "./settingsIndex";
+import { SearchField } from "./components/search-field";
 import { emptyTrash, setNotesTab } from "./notes";
 import { S, reload } from "./store";
 import type { Page, Route } from "./types";
@@ -126,7 +128,7 @@ function Folders({ parent, depth, kids }: { parent: string | null; depth: number
 const FOLDED_KEY = "noteforge.sidebar.folded";
 const loadFolded = (): string[] => { try { return JSON.parse(localStorage.getItem(FOLDED_KEY) ?? "[]"); } catch { return []; } };
 
-export function Sidebar() {
+function LibraryNav() {
   const [folded, setFolded] = useState<string[]>(loadFolded);
   const isOpen = (k: string) => !folded.includes(k);
   const toggle = (k: string) => setFolded((f) => {
@@ -172,3 +174,36 @@ export function Sidebar() {
     </>
   );
 }
+
+
+/** Settings take over the sidebar: a way back, a search box and the sections in groups (the page shows the open one). */
+function SettingsNav() {
+  const { active, q } = useSyncExternalStore(subscribeSettingsUi, settingsUi, settingsUi);
+  const hits = q.trim() ? new Set(searchSettings(q).map((r) => r.section)) : null;
+  return (
+    <div className="flex flex-col gap-4 px-2 pb-4 pt-2">
+      <button type="button" className="flex w-fit cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent px-2 py-1.5 text-sm text-[var(--frame-text)] hover:bg-[var(--frame-hover,rgba(127,127,127,.12))]"
+        onClick={() => (canBack() ? back() : go({ page: "today" }))}><Icon name="arrow-left" className="size-4" />Back to app</button>
+      <SearchField aria-label="Search settings" placeholder="Search settings" value={q} onChange={(e) => setSettingsQuery(e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Escape" && q) { e.stopPropagation(); setSettingsQuery(""); } }} />
+      <nav aria-label="Settings sections" className="flex flex-col gap-4">
+        {GROUPS.map(([group, ids]) => (
+          <div key={group} className="flex flex-col gap-0.5">
+            <div className="px-2 pb-1 text-xs font-medium text-[var(--frame-muted)]">{group}</div>
+            {ids.map((id) => {
+              const on = hits ? hits.has(id) : id === active;
+              return (
+                <button key={id} type="button" aria-current={on ? "page" : undefined} onClick={() => setSettingsSection(id)}
+                  className={"flex cursor-pointer items-center gap-2 rounded-md border-0 px-2 py-1.5 text-left text-sm text-[var(--frame-text)] " + (on ? "bg-[var(--frame-active)] font-medium" : "bg-transparent hover:bg-[var(--frame-hover,rgba(127,127,127,.12))]")}>
+                  <Icon name={ICONS[id] ?? "circle-dot"} className="size-4 shrink-0 opacity-70" />{SECTION_TITLES[id]}
+                </button>
+              );
+            })}
+          </div>
+        ))}
+      </nav>
+    </div>
+  );
+}
+
+export function Sidebar() { return nav.route.page === "settings" ? <SettingsNav /> : <LibraryNav />; }
