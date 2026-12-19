@@ -182,8 +182,9 @@ function SettingsNav() {
   const hits = q.trim() ? new Set(searchSettings(q).map((r) => r.section)) : null;
   return (
     <div className="flex flex-col gap-4 px-2 pb-4 pt-2">
-      <button type="button" className="flex w-fit cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent px-2 py-1.5 text-sm text-[var(--frame-text)] hover:bg-[var(--frame-hover,rgba(127,127,127,.12))]"
-        onClick={() => (canBack() ? back() : go({ page: "today" }))}><Icon name="arrow-left" className="size-4" />Back to app</button>
+      <button type="button" className="nav-row w-full border-0 bg-transparent text-left font-[inherit] text-[inherit]" onClick={() => (canBack() ? back() : go({ page: "today" }))}>
+        <Icon name="arrow-left" className="size-4 shrink-0 opacity-70" />Back to app
+      </button>
       <SearchField aria-label="Search settings" placeholder="Search settings" value={q} onChange={(e) => setSettingsQuery(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Escape" && q) { e.stopPropagation(); setSettingsQuery(""); } }} />
       <nav aria-label="Settings sections" className="flex flex-col gap-4">
@@ -194,7 +195,7 @@ function SettingsNav() {
               const on = hits ? hits.has(id) : id === active;
               return (
                 <button key={id} type="button" aria-current={on ? "page" : undefined} onClick={() => setSettingsSection(id)}
-                  className={"flex cursor-pointer items-center gap-2 rounded-md border-0 px-2 py-1.5 text-left text-sm text-[var(--frame-text)] " + (on ? "bg-[var(--frame-active)] font-medium" : "bg-transparent hover:bg-[var(--frame-hover,rgba(127,127,127,.12))]")}>
+                  className={"nav-row w-full border-0 bg-transparent text-left font-[inherit] text-[inherit]" + (on ? " active" : "")}>
                   <Icon name={ICONS[id] ?? "circle-dot"} className="size-4 shrink-0 opacity-70" />{SECTION_TITLES[id]}
                 </button>
               );
