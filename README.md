@@ -106,6 +106,7 @@ Device-to-device sync over Noise-encrypted connections with pinned keys. No clou
 | **Claude for Ask (optional)** | Off by default. With your Claude account (through Claude Code) or your own API key, Ask can answer with Claude for better results: only the question and the matching passages are sent, with personal details masked, and the screen says so. Claude Code can also look things up in your notes itself, read-only and masked, unless you turn that off. You can keep chosen folders away from Claude completely. [Details](docs/REFERENCE.md#data-flows-and-network-connections) |
 | **Secrets** | Passwords and keys live in an AES-256-GCM vault; the key is in the system keychain. |
 | **Encrypted data files** | The task and event database, the customer list and product ideas are encrypted with keys in the system keychain. |
+| **Lock when idle** | The app opens on a lock page (Touch ID or the Mac password) and locks itself again after 15 idle minutes (changeable, or off). Locking restarts the app, so nothing stays in memory. A recording is never interrupted. |
 | **Notes: encryption is optional** | By default they are plain Markdown files: use full-disk encryption (FileVault, BitLocker, LUKS). Turn on **Encrypt vault** in Settings to encrypt every note and attachment with a key in the keychain and a recovery key you keep. |
 
 Details: [where data lives and every connection](docs/REFERENCE.md#where-data-lives).

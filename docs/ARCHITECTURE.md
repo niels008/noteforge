@@ -123,7 +123,7 @@ Nothing is sent to an external service; the model runs on the user's machine.
 
 ## Security and privacy notes
 
-- Secrets live in `secrets.vault` (AES-256-GCM, key only in the OS keychain), not in notes or the repository. The app can be locked (`applock.rs`).
+- Secrets live in `secrets.vault` (AES-256-GCM, key only in the OS keychain), not in notes or the repository. The app can be locked (`applock.rs`): on demand, and automatically after an idle time (Settings, default 15 minutes; `autolock.ts` in the UI restarts the app onto the lock page, and a running recording postpones it).
 - Notes are plain `.md` files in the vault folder and are not encrypted by Noteforge: use full-disk encryption.
 - Jira, Google Calendar and iCal access is read only; credentials are in the OS keychain, never in files.
 - Sync uses Noise-encrypted connections with pinned keys, only while sync is on.

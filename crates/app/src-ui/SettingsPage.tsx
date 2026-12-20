@@ -13,6 +13,8 @@ import { Button } from "./components/ui/button";
 import { Input } from "./components/ui/input";
 import { SettingRow } from "./components/ui/card";
 import { Switch } from "./components/ui/switch";
+import { Select } from "./components/ui/select";
+import { AUTOLOCK_CHOICES, getAutolock, setAutolock } from "./autolock";
 import { Kbd } from "./components/ui/kbd";
 import { CodeBlock } from "./components/ui/code-block";
 import { Icon } from "./components/ui/icon";
@@ -101,7 +103,7 @@ export function SettingsPage({ theme, setTheme }: { theme: () => string; setThem
         <Section active={active} shown={shown} id="mcp"><McpCard /></Section>
         <Section active={active} shown={shown} id="examples">
           <ExamplesCard />
-          <SettingRow icon="folder" title="Stored on this computer" text="Tasks and events live in a local database that Noteforge encrypts with a key from the system keychain. Notes are plain Markdown files in your vault and are not encrypted by Noteforge, so use full-disk encryption (FileVault, BitLocker, LUKS)." />
+          <SettingRow icon="folder" title="Stored on this computer" text="Tasks and events live in a local database that Noteforge encrypts with a key from the system keychain. Notes are plain Markdown files unless you turn on vault encryption; either way use full-disk encryption (FileVault, BitLocker, LUKS)." />
         </Section>
         <Section active={active} shown={shown} id="shortcuts">
           <Card className="flex flex-col divide-y divide-border p-0">
@@ -168,8 +170,21 @@ function VaultCard() {
       {sealed && sealed.active && sealed.plain_files === 0 && sealed.unreadable_files === 0 && sealed.database !== "plain" && <div className="text-sm text-muted-foreground">The customer list, product ideas and the task and event database are encrypted with keys kept in the system keychain. The notes themselves are encrypted only if you turn that on below; otherwise they are plain Markdown files and disk encryption protects them.</div>}
       {encrypted === true && <div className="text-sm text-muted-foreground">FileVault is on, so the vault is encrypted on this disk.</div>}
       <VaultEncryption />
+      <AutoLockRow />
       <div className="text-sm text-muted-foreground">Your notes are plain Markdown files in this folder. Point it at another folder of Markdown notes to use those here, or at a new empty folder to start fresh (it gets the tutorial). Files are never deleted when you switch.</div>
     </div>
+  );
+}
+
+// Locks the app after some idle minutes (Touch ID needed again). Never while a call is being recorded.
+function AutoLockRow() {
+  const [min, setMin] = useState(getAutolock());
+  return (
+    <SettingRow icon="lock-keyhole" title="Lock when idle" text="Noteforge locks itself after this long without use, so an unattended computer does not show your notes. A recording is never interrupted.">
+      <Select aria-label="Lock when idle" className="w-40" value={String(min)} onChange={(e) => { const n = Number(e.target.value); setAutolock(n); setMin(n); }}>
+        {AUTOLOCK_CHOICES.map((m) => <option key={m} value={m}>{m === 0 ? "Never" : `After ${m} minutes`}</option>)}
+      </Select>
+    </SettingRow>
   );
 }
 

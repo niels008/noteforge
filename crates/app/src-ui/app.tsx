@@ -17,6 +17,7 @@ import { Toaster } from "./components/ui/sonner";
 import { createRoot } from "react-dom/client";
 import { ProductSwitcher } from "./ProductSwitcher";
 import { lockApp } from "./lock";
+import { startAutolock } from "./autolock";
 import { initResize, showPane, syncPanes, togglePane } from "./resize";
 import { LockScreen } from "./LockScreen";
 import { DialogHost } from "./DialogHost";
@@ -251,6 +252,7 @@ async function onboardFirst() {
 (async function init() {
   await unlockFirst();
   await onboardFirst();
+  startAutolock(() => void lockApp(), async () => (await call("meet_status")).phase !== "idle"); // a recording is never interrupted
   createRoot($("prompt-root")).render(<><MeetPromptHost /><TaskPickerHost /></>); // only now: it needs the opened data
   const p = pageFromHash(), it = itemFromHash();
   if (p) nav.route = { page: p };

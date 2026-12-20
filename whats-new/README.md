@@ -6,6 +6,11 @@ When a feature is added, add a scenario to `scripts/whats-new/record.py`, record
 
 ## 2026-12-20
 
+### Lock when idle
+**Settings > Your vault > Lock when idle** locks Noteforge after 5, 15 (the default), 30 or 60 idle minutes, or never. Touch ID is needed again. A call that is being recorded is never interrupted.
+
+![Lock when idle](auto-lock.gif)
+
 ### First run offers to encrypt your notes
 On a new installation the first screen after unlocking asks whether to encrypt the notes vault, while there is nothing to convert yet. "Encrypt my notes" shows the recovery key once; "Keep them as plain files" skips it. Existing installations are not asked.
 
