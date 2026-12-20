@@ -1,21 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
   <defs>
-    <linearGradient id="plate" x1="0" y1="92" x2="0" y2="932" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fffdf8"/><stop offset="1" stop-color="#ffe9cf"/></linearGradient>
-    <linearGradient id="stem" x1="0" y1="260" x2="0" y2="790" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffd23f"/><stop offset="1" stop-color="#ff9a2e"/></linearGradient>
-    <linearGradient id="flame" x1="250" y1="250" x2="770" y2="780" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffb21f"/><stop offset=".55" stop-color="#ff7a24"/><stop offset="1" stop-color="#f03a1c"/></linearGradient>
-    <linearGradient id="lick" x1="240" y1="200" x2="420" y2="420" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffe066"/><stop offset="1" stop-color="#ff9a2e"/></linearGradient>
+    <linearGradient id="plate" x1="0" y1="92" x2="0" y2="932" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#ffeedb"/></linearGradient>
+    <linearGradient id="body" x1="300" y1="270" x2="740" y2="760" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffc800"/><stop offset=".5" stop-color="#ff9a1a"/><stop offset="1" stop-color="#ff3d2e"/></linearGradient>
+    <linearGradient id="left" x1="0" y1="470" x2="0" y2="760" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#e8352a"/><stop offset=".6" stop-color="#ff7424"/><stop offset="1" stop-color="#ffc21a"/></linearGradient>
+    <linearGradient id="right" x1="0" y1="262" x2="0" y2="600" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffa21a"/><stop offset=".6" stop-color="#ff6a28"/><stop offset="1" stop-color="#d82a22"/></linearGradient>
+    <linearGradient id="sliver" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff9a1a"/><stop offset="1" stop-color="#ff4a2a"/></linearGradient>
   </defs>
   <rect x="92" y="92" width="840" height="840" rx="230" fill="url(#plate)"/>
   <rect x="96" y="96" width="832" height="832" rx="226" fill="none" stroke="#c8965a" stroke-opacity=".25" stroke-width="4"/>
-  <!-- left stem: rounded foot, top tucked under the ribbon -->
-  <path d="M286 330 V732 A57 57 0 0 0 400 732 V470 Z" fill="url(#stem)"/>
-  <!-- right stem: rounded head, foot tucked under the ribbon -->
-  <path d="M624 300 A55 55 0 0 1 734 300 V640 L624 540 Z" fill="url(#stem)"/>
-  <!-- the flame-like ribbon: a curl at the top left sweeping down to the right foot -->
-  <g transform="translate(66 40) scale(.9)">
-  <path d="M212 262 C262 232 330 222 392 282 L744 636 C778 672 776 724 740 752 C704 776 660 764 630 734 L292 410 C258 378 246 330 212 262 Z"
-        fill="url(#flame)" stroke="#fffaf0" stroke-width="10" stroke-linejoin="round" paint-order="stroke"/>
-  <!-- a lighter lick along the upper edge of the ribbon -->
-  <path d="M236 286 C290 262 340 268 384 310 L700 628 C660 620 620 590 588 560 L300 330 C272 312 254 300 236 286 Z" fill="url(#lick)" opacity=".75"/>
-  </g>
+  <!-- left stem, a red flame ending in a tip at the bottom -->
+  <path d="M298 540 C306 480 372 455 416 492 V606 C416 684 366 734 284 762 C326 706 304 626 298 540 Z" fill="url(#left)"/>
+  <!-- right stem: a flame leaning in from the top right, with a flick on its outer side -->
+  <path d="M740 264 C672 292 610 340 610 440 V590 H724 C730 480 696 440 696 380 C696 330 716 290 740 264 Z" fill="url(#right)"/>
+  <path d="M727 424 C768 470 774 540 742 604 L712 606 C742 560 744 480 727 424 Z" fill="url(#right)"/>
+  <!-- the diagonal, one sweep from the top-left flame to the bottom-right tip -->
+  <path d="M284 264 C376 258 448 306 500 388 C540 452 572 526 642 570 C690 596 716 590 724 604 C712 650 722 706 742 762 C640 744 556 690 498 618 C474 588 452 556 424 500 C380 470 330 486 312 520 C292 566 300 600 296 610 C262 560 264 500 290 452 C300 430 304 410 296 384 C320 380 334 410 316 430 C326 380 320 310 284 264 Z" fill="url(#body)"/>
+  <!-- thin flame slivers beside the diagonal -->
+  <path d="M446 302 C500 318 540 350 556 400 C560 430 562 458 570 480 C520 440 500 380 446 302 Z" fill="url(#sliver)"/>
+  <path d="M456 560 C500 600 530 640 560 690 C570 706 580 718 580 732 C520 700 480 640 456 560 Z" fill="url(#sliver)"/>
 </svg>
