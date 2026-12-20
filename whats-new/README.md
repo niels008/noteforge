@@ -6,6 +6,11 @@ When a feature is added, add a scenario to `scripts/whats-new/record.py`, record
 
 ## 2026-12-20
 
+### Example products with their folders
+**Settings > Example data > Add example products** adds two made-up products, *Payslip portal* and *Rota planner*, so you can see how products, folders and customers fit together. Each has its notebook under **Products**, a **Meetings** folder inside it with made-up customer calls (tagged with the customer and segment), an overview note and a task. Pick a product in the top bar to see only its notes; **All products** shows everything and the folder tree always lists every folder. Examples that belong to no product stay visible in every product, but the ones inside an example product stay in that product. **Remove examples** takes the example products, their notes (to the trash) and their folders away again; your own notes are never touched.
+
+![Example products](example-products.gif)
+
 ### Examples are visible in every product
 The example notes, tasks and events (tag `sample`, the Examples folder) now stay visible while a product is selected, so they no longer disappear when you choose a product. **Add sample meetings** on the Product page files them in the selected product's notebook (in its Meetings folder) with its tag, so Find ideas for that product can read them. **Remove examples** in Settings removes them everywhere, as before.
 

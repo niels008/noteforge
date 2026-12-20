@@ -65,6 +65,13 @@ export async function reload(from = ""): Promise<void> {
   ]);
   S.products = products;
   productsLoaded = true;
+  // A notebook and everything below it; whether an item is filed in a product (by its tag or its notebook).
+  const within = (root: string | null): Set<string> => {
+    const out = new Set<string>(root ? [root] : []);
+    for (let grew = true; grew;) { grew = false; for (const b of side.books) if (b.parent && out.has(b.parent) && !out.has(b.id)) { out.add(b.id); grew = true; } }
+    return out;
+  };
+  const mine = (p: Product, e: { book?: string | null; tags: string[] }) => (p.tag !== null && e.tags.includes(p.tag)) || (p.book !== null && !!e.book && within(p.book).has(e.book));
   // With a product as the context, only its notes and tasks are shown (everything else is one click away under "All products").
   let notes = allNotes, tasks = allTasks;
   const product = activeProduct();
@@ -73,18 +80,12 @@ export async function reload(from = ""): Promise<void> {
     const noteIds = new Set(m.notes), taskIds = new Set(m.tasks);
     // The examples (tag "sample", the Examples folder) stay visible in a product: they are there to learn from, and removing them is one click.
     const sample = product ? side.tags.find((t) => t.name.toLowerCase() === "sample")?.id : undefined;
-    const isExample = (tags: string[]) => sample !== undefined && tags.includes(sample);
-    notes = allNotes.filter((n) => noteIds.has(n.id) || isExample(n.tags));
-    tasks = allTasks.filter((t) => (t.id.startsWith("j:") ? !product || inProject(t.id, product) : taskIds.has(t.id) || isExample(t.tags)));
+    const isExample = (e: { book?: string | null; tags: string[] }) => sample !== undefined && e.tags.includes(sample) && !products.products.some((p) => mine(p, e)); // examples that belong to no product
+    notes = allNotes.filter((n) => noteIds.has(n.id) || isExample(n));
+    tasks = allTasks.filter((t) => (t.id.startsWith("j:") ? !product || inProject(t.id, product) : taskIds.has(t.id) || isExample(t)));
   }
   let shownEvents = events, shownSide = side;
   if (products.active) {
-    const within = (root: string | null): Set<string> => { // a notebook and everything below it
-      const out = new Set<string>(root ? [root] : []);
-      for (let grew = true; grew;) { grew = false; for (const b of side.books) if (b.parent && out.has(b.parent) && !out.has(b.id)) { out.add(b.id); grew = true; } }
-      return out;
-    };
-    const mine = (p: Product, e: { book?: string | null; tags: string[] }) => (p.tag !== null && e.tags.includes(p.tag)) || (p.book !== null && !!e.book && within(p.book).has(e.book));
     // The calendar shows every event (it is a map of your time) and labels the ones filed in a product. With "Only this product" on, events
     // that belong to another product are hidden; events without a product and Google events always stay.
     const ofAny = (e: { book?: string | null; tags: string[] }) => products.products.some((p) => mine(p, e));

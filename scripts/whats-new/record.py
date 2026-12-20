@@ -447,6 +447,16 @@ def calendar_products():
     click('button[aria-label="Only this product"]'); wait(1.0); shot(2800)
 
 
+def example_products():
+    start("/?mock#/settings"); wait(.6)
+    click_text("Tasks and events", "nav button"); wait(.9)
+    click_text("Add example products", "button"); wait(1.8)
+    js('location.hash="#/notes"; 1'); wait(1.2)
+    js('document.querySelector("#nav-folders, .nav-folders")?.scrollIntoView(); 1'); shot(2800)
+    click(".product-chip"); wait(.5); js('[...document.querySelectorAll("[role=menuitem]")].find((e)=>e.textContent.includes("Payslip portal"))?.click(); 1'); wait(1.4); shot(2800)
+    click(".product-chip"); wait(.5); js('[...document.querySelectorAll("[role=menuitem]")].find((e)=>e.textContent.includes("All products"))?.click(); 1'); wait(1.4); shot(2800)
+
+
 # ---- screenshots for the README (docs/images) ---------------------------------------------------------
 
 def png(name: str, width: int = 1280) -> None:
@@ -486,7 +496,7 @@ def img_briefing():
 
 IMAGES = {"notes": img_notes, "board": img_board, "calendar": img_calendar, "meeting": img_meeting, "product": img_product, "briefing": img_briefing}
 
-SCENARIOS = {"sidebar-groups": sidebar_groups, "board-done": board_done, "calendar-views": calendar_views, "trash-lid": trash_lid, "trash-restore": trash_restore, "event-done": event_done, "meeting-widget": widget, "ask-bar": ask_bar, "transcript-view": transcript, "action-items": action_items, "product-ideas": product_ideas, "product-jira-story": product_jira, "weekly-recap": weekly_recap, "claude-ask": claude_ask, "islands": islands, "ask-agent": ask_agent, "assistant": assistant, "search-everything": search_everything, "claude-steps": claude_steps, "research-proof": research_proof, "research-overview": research_overview, "privacy-controls": privacy_controls, "atlassian-in-ask": atlassian_in_ask, "research-digest": research_digest, "confluence-on-ideas": confluence_on_ideas, "products-context": products_context, "products-assign": products_assign, "products-rollup": products_rollup, "research-weights": research_weights, "close-the-loop": close_the_loop, "email-source": email_source, "customer-list": customer_list, "customer-import": customer_import, "calendar-products": calendar_products}
+SCENARIOS = {"sidebar-groups": sidebar_groups, "board-done": board_done, "calendar-views": calendar_views, "trash-lid": trash_lid, "trash-restore": trash_restore, "event-done": event_done, "meeting-widget": widget, "ask-bar": ask_bar, "transcript-view": transcript, "action-items": action_items, "product-ideas": product_ideas, "product-jira-story": product_jira, "weekly-recap": weekly_recap, "claude-ask": claude_ask, "islands": islands, "ask-agent": ask_agent, "assistant": assistant, "search-everything": search_everything, "claude-steps": claude_steps, "research-proof": research_proof, "research-overview": research_overview, "privacy-controls": privacy_controls, "atlassian-in-ask": atlassian_in_ask, "research-digest": research_digest, "confluence-on-ideas": confluence_on_ideas, "products-context": products_context, "products-assign": products_assign, "products-rollup": products_rollup, "research-weights": research_weights, "close-the-loop": close_the_loop, "email-source": email_source, "customer-list": customer_list, "customer-import": customer_import, "calendar-products": calendar_products, "example-products": example_products}
 
 if __name__ == "__main__":
     if "--images" in sys.argv:

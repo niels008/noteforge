@@ -5,7 +5,7 @@ import type { Args, McpStatus, VaultInfo } from "./api";
 import { S, reload } from "./store";
 import { motionReduced, setMotionReduced } from "./motion";
 import { DEFAULT_ZOOM, getZoom, setZoom, stepZoom } from "./zoom";
-import { addExamples, hasExamples, removeExamples } from "./examples";
+import { addExampleProducts, addExamples, hasExamples, removeExamples } from "./examples";
 import { call, toast } from "./ui";
 import { Button } from "./components/ui/button";
 import { Input } from "./components/ui/input";
@@ -173,11 +173,17 @@ function ExamplesCard() {
     } catch (e) { toast(errText(e), true); }
     setBusy(false);
   }
+  async function addProducts() {
+    setBusy(true);
+    try { const n = await addExampleProducts(); toast(n ? `Added ${n} example product${n === 1 ? "" : "s"}; see Notes > Products` : "The example products are already there"); setHas(true); } catch (e) { toast(errText(e), true); }
+    setBusy(false);
+  }
   return (
     <SettingRow icon="sparkles" title="Example data"
       text={has ? "Examples are in your planner, and linked notes are in the Examples folder (start with “How linking works”). Removing them touches only items tagged “sample”; the notes go to the trash."
-        : "Adds sample tasks and events around today, plus a few linked notes that show how linking works, all tagged “sample”."}>
+        : "Adds sample tasks and events around today, plus a few linked notes that show how linking works, all tagged “sample”. Example products add two made-up products with their folders, calls and customers."}>
       <Button disabled={busy} onClick={() => void run(false)}>Remove examples</Button>
+      <Button disabled={busy} title="Two made-up products with their folders, calls and customers" onClick={() => void addProducts()}>Add example products</Button>
       <Button variant="default" disabled={busy} onClick={() => void run(true)}>Add examples</Button>
     </SettingRow>
   );

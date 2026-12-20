@@ -232,7 +232,13 @@ const handlers: Handlers = {
   products_status: () => ({ products: products.map((p) => ({ ...p })), active: activeProductId }),
   products_assign: ({ ids }) => ids.length,
   products_create: ({ name, about }) => {
-    const p = { id: "p" + (products.length + 1), name: name.trim(), about, color: ["blue", "green", "amber", "red"][products.length % 4]!, book: null, tag: "product/" + name.trim().split(/\s+/).join("-"), jira_projects: [] as string[], confluence_spaces: [] as string[] };
+    // like the real backend, an example product gets a notebook under "Products"
+    let book: string | null = null;
+    if (about.startsWith("Example product.")) {
+      const root = books.find((b) => b.name === "Products" && b.parent === null)?.id ?? (() => { const id = newId("b"); books.push({ id, name: "Products", parent: null }); return id; })();
+      book = newId("b"); books.push({ id: book, name: name.trim(), parent: root });
+    }
+    const p = { id: "p" + (products.length + 1), name: name.trim(), about, color: ["blue", "green", "amber", "red"][products.length % 4]!, book, tag: "product/" + name.trim().split(/\s+/).join("-"), jira_projects: [] as string[], confluence_spaces: [] as string[] };
     products.push(p); activeProductId = p.id;
     return { products: products.map((x) => ({ ...x })), active: activeProductId };
   },
@@ -244,7 +250,17 @@ const handlers: Handlers = {
   products_delete: ({ id }) => { const i = products.findIndex((x) => x.id === id); if (i >= 0) products.splice(i, 1); if (activeProductId === id) activeProductId = null; return { products: products.map((x) => ({ ...x })), active: activeProductId }; },
   products_set_active: ({ id }) => { activeProductId = id; return { products: products.map((x) => ({ ...x })), active: activeProductId }; },
   // In the preview, notes are shared out between products in turn so the switch has a visible effect.
-  products_members: ({ id }) => { if (id === "none") return { notes: notes.slice(0, 2).map((n) => n.id), tasks: [] }; const i = products.findIndex((x) => x.id === id); return { notes: notes.filter((_, k) => k % Math.max(products.length, 1) === i).map((n) => n.id), tasks: [] }; },
+  products_members: ({ id }) => {
+    if (id === "none") return { notes: notes.slice(0, 2).map((n) => n.id), tasks: [] };
+    const i = products.findIndex((x) => x.id === id);
+    const own = products[i];
+    if (own?.book) { // a product with a notebook: its notes are the ones in it (or below it) or carrying its tag
+      const under = new Set<string>([own.book]);
+      for (let grew = true; grew;) { grew = false; for (const b of books) if (b.parent && under.has(b.parent) && !under.has(b.id)) { under.add(b.id); grew = true; } }
+      return { notes: notes.filter((n) => !n.trashed && ((n.book && under.has(n.book)) || n.tags.includes(own.tag!))).map((n) => n.id), tasks: tasks.filter((t) => (t.book && under.has(t.book)) || t.tags.includes(own.tag!)).map((t) => t.id) };
+    }
+    return { notes: notes.filter((_, k) => k % Math.max(products.length, 1) === i).map((n) => n.id), tasks: [] };
+  },
   po_rollup: () => products.map((p, k) => ({ product_id: p.id, ideas: k === 0 && po.done ? (handlers.po_status as () => Result<"po_status">)().ideas : [] })),
   po_set_product: ({ name, about }) => { poProduct.name = name.trim(); poProduct.about = about.trim(); return (handlers.po_status as () => Result<"po_status">)(); },
   confluence_set_ideas: ({ enabled }) => { confluence.ideas = enabled; return confluenceState(); },

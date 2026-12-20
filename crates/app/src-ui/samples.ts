@@ -3,7 +3,7 @@
 
 import { CUSTOMER, SEGMENT } from "./research";
 
-interface Sample { title: string; summary: string; lines: string[]; customer?: string; segment?: string }
+export interface Sample { title: string; summary: string; lines: string[]; customer?: string; segment?: string }
 
 const SAMPLES: Sample[] = [
   { title: "Sample meeting – Customer call, Harbor Logistics", customer: "Harbor Logistics", segment: "Logistics",
@@ -32,6 +32,20 @@ const SAMPLES: Sample[] = [
       "Them: Most mid-size retail prospects ask for SSO. I would say it is raised in almost every second call.",
       "Me: Action item: Sam writes up SSO and API requests for the roadmap review." ] },
 ];
+
+/** A made-up call for the example "Payslip portal" product. */
+export const PAYSLIP_SAMPLE: Sample = { title: "Sample meeting – Customer call, Northwind Care", customer: "Northwind Care", segment: "Healthcare",
+  summary: "Northwind Care wants payslips published in bulk and an audit trail of who published what.",
+  lines: [
+    "Me: How is the payslip portal working for your HR team?",
+    "Them: The employees like it, but publishing is slow. We have 900 payslips every month and have to upload them one by one. A bulk upload would save us a day.",
+    "Them: Our auditors also ask who published or changed a payslip. Right now we cannot show that anywhere.",
+    "Me: A bulk upload and an audit trail, noted.",
+    "Them: And employees on the night shift would like a notification on their phone when a new payslip is there.",
+    "Me: I will take these to the roadmap review." ] };
+
+/** The made-up calls of the example "Rota planner" product (the first and the third sample). */
+export const ROTA_SAMPLES = (): Sample[] => [SAMPLES[0]!, SAMPLES[2]!];
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
