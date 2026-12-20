@@ -26,6 +26,7 @@ mod claude;
 mod mcp_server;
 mod samples;
 mod sealed;
+mod keybundle;
 mod secrets;
 mod service;
 mod syncapp;

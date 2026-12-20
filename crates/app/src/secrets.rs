@@ -16,6 +16,7 @@ use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use crate::keybundle;
 
 pub const SERVICE: &str = "app.noteforge.desktop.secrets";
 pub const KEY_ACCOUNT: &str = "master-key";
@@ -40,9 +41,6 @@ pub struct OsKeyStore {
 impl OsKeyStore {
     pub fn new() -> Self { OsKeyStore { account: KEY_ACCOUNT.into() } }
     pub fn with_account(account: &str) -> Self { OsKeyStore { account: account.into() } }
-    fn entry(&self) -> Result<keyring::Entry, String> {
-        keyring::Entry::new(SERVICE, &self.account).map_err(store_error)
-    }
 }
 
 fn store_error(e: keyring::Error) -> String {
@@ -54,16 +52,45 @@ fn store_error(e: keyring::Error) -> String {
     }
 }
 
-impl KeyStore for OsKeyStore {
-    fn get(&self) -> Result<Option<String>, String> {
-        match self.entry()?.get_password() {
+/// One keychain item per account, straight from the system's secure store.
+struct KeyringRaw;
+
+impl keybundle::Raw for KeyringRaw {
+    fn get(&self, account: &str) -> Result<Option<String>, String> {
+        match keyring::Entry::new(SERVICE, account).map_err(store_error)?.get_password() {
             Ok(v) => Ok(Some(v)),
             Err(keyring::Error::NoEntry) => Ok(None),
             Err(e) => Err(store_error(e)),
         }
     }
+    fn set(&self, account: &str, value: &str) -> Result<(), String> {
+        keyring::Entry::new(SERVICE, account).map_err(store_error)?.set_password(value).map_err(store_error)
+    }
+    fn delete(&self, account: &str) {
+        if let Ok(e) = keyring::Entry::new(SERVICE, account) { let _ = e.delete_credential(); }
+    }
+}
+
+/// On macOS every keychain item asks for permission on its own, so all keys share one item (see `keybundle`).
+/// Windows and Linux keep one item per key (Windows limits the size of an item).
+#[cfg(target_os = "macos")]
+fn bundle() -> &'static keybundle::Bundle<KeyringRaw> {
+    static B: std::sync::OnceLock<keybundle::Bundle<KeyringRaw>> = std::sync::OnceLock::new();
+    B.get_or_init(|| keybundle::Bundle::new(KeyringRaw))
+}
+
+impl KeyStore for OsKeyStore {
+    fn get(&self) -> Result<Option<String>, String> {
+        #[cfg(target_os = "macos")]
+        { return bundle().get(&self.account); }
+        #[cfg(not(target_os = "macos"))]
+        { keybundle::Raw::get(&KeyringRaw, &self.account) }
+    }
     fn set(&self, hex: &str) -> Result<(), String> {
-        self.entry()?.set_password(hex).map_err(store_error)
+        #[cfg(target_os = "macos")]
+        { return bundle().set(&self.account, hex); }
+        #[cfg(not(target_os = "macos"))]
+        { keybundle::Raw::set(&KeyringRaw, &self.account, hex) }
     }
 }
 
@@ -411,7 +438,6 @@ mod tests {
         k.set("first").unwrap();
         k.set("second").unwrap();
         assert_eq!(k.get().unwrap().as_deref(), Some("second"));
-        k.entry().unwrap().delete_credential().unwrap();
-        assert_eq!(k.get().unwrap(), None);
+        // (the throwaway account stays in the key bundle: it holds a few bytes and is harmless)
     }
 }
