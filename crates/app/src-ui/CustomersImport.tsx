@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import type { CustomersStatus } from "./bindings/CustomersStatus";
 import type { ImportPlan } from "./bindings/ImportPlan";
 import { Alert } from "./components/ui/alert";
+import { PlainNotesHint } from "./VaultEncryption";
 import { Badge } from "./components/ui/badge";
 import { Button } from "./components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "./components/ui/dialog";
@@ -56,6 +57,7 @@ export function ImportButton({ onDone }: { onDone: (s: CustomersStatus) => void 
             <DialogTitle>Import customers from {file?.name}</DialogTitle>
             <DialogDescription>Read on this computer. Columns are recognised from their headings and every row is sorted for you. Rows about the same company are merged, and customers already on the list only get new people and domains; nothing is overwritten.</DialogDescription>
             <p className="m-0 text-sm font-medium" role="status">{total === 0 ? "Nothing to import yet." : summaryText(plan)}</p>
+            <PlainNotesHint what="customer notes you add later are readable by any program (the customer list itself is always encrypted)" />
             {plan.notes.map((t) => <Alert key={t}>{t}</Alert>)}
             <div className="flex flex-col gap-1.5">
               <div className="text-sm text-muted-foreground">What each column is (change it if a guess is wrong)</div>

@@ -6,6 +6,11 @@ When a feature is added, add a scenario to `scripts/whats-new/record.py`, record
 
 ## 2026-12-20
 
+### A reminder to encrypt before recording or importing
+While the notes vault is still plain files, the Meetings page and the customer import say so and offer a button to the vault settings, because call transcripts and customer notes end up in the vault.
+
+![Encryption reminder on the Meetings page](encrypt-nudge.gif)
+
 ### Lock when idle
 **Settings > Your vault > Lock when idle** locks Noteforge after 5, 15 (the default), 30 or 60 idle minutes, or never. Touch ID is needed again. A call that is being recorded is never interrupted.
 

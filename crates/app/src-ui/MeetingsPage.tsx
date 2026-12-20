@@ -19,6 +19,7 @@ import { PageHeader } from "./components/ui/page-header";
 import { Select } from "./components/ui/select";
 import { Switch } from "./components/ui/switch";
 import { Alert } from "./components/ui/alert";
+import { PlainNotesHint } from "./VaultEncryption";
 import { Progress } from "./components/ui/progress";
 import { Label } from "./components/ui/label";
 
@@ -115,6 +116,7 @@ export function MeetingsPage() {
               <div className="flex items-center gap-2"><Icon name="mic" className="size-5" /><b>New meeting</b></div>
               <Input aria-label="Meeting title" placeholder="Title (optional)" value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} />
               <div className="text-sm text-muted-foreground">Records your microphone, so the other people on a call are heard when their voices come out of your speakers. <b>Tell everyone on the call that you are recording.</b> Audio is not kept unless you turn that on below, and nothing is sent anywhere.</div>
+              <PlainNotesHint what="a transcript is saved as a note, so what is said in meetings is readable by any program" />
               {!ready && <div className="text-sm">Download the speech model first ({speech ? size(Number(speech.bytes)) : ""}, once).</div>}
               <div><Button variant="default" disabled={busy || !ready} onClick={() => void start()}><Icon name="mic" />Start recording</Button></div>
             </>

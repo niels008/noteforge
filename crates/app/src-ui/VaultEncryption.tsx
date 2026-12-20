@@ -7,6 +7,8 @@ import { Button } from "./components/ui/button";
 import { Checkbox } from "./components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "./components/ui/dialog";
 import { SettingRow } from "./components/ui/card";
+import { go } from "./nav";
+import { setSettingsSection } from "./settingsIndex";
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -19,6 +21,21 @@ export function RecoveryKeyBox({ recovery, saved, setSaved }: { recovery: string
       <div><Button onClick={() => { void navigator.clipboard.writeText(recovery).then(() => toast("Recovery key copied"), () => toast("Copy failed: select the key and copy it by hand", true)); }}>Copy key</Button></div>
       <label className="flex items-center gap-2"><Checkbox aria-label="I saved the recovery key" checked={saved} onCheckedChange={(v) => setSaved(v === true)} />I saved the recovery key</label>
     </div>
+  );
+}
+
+/** Shown where sensitive material is about to be written into the vault (call transcripts, customer lists) while the notes are plain files. */
+export function PlainNotesHint({ what }: { what: string }) {
+  const [plain, setPlain] = useState(false);
+  useEffect(() => { call("vault_encryption_status").then((on) => setPlain(on === false)).catch(() => {}); }, []);
+  if (!plain) return null;
+  return (
+    <Alert>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="min-w-0 grow">Your notes are stored as plain files, and {what}. Encrypt the vault to protect them.</span>
+        <Button onClick={() => { setSettingsSection("vault"); go({ page: "settings" }); }}>Open vault settings</Button>
+      </div>
+    </Alert>
   );
 }
 
