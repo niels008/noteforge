@@ -72,6 +72,8 @@ and `list_product_ideas` (the last saved Product run with your decisions). With 
 `create_folder`, `rename_folder`, `create_tag`, `rename_tag` and `set_tag_color`. Folders and tags cannot be deleted from here. Not available on purpose: the secrets vault, sync, app lock, starting or stopping a meeting,
 the local Ask model, Jira writes, emptying the trash and deleting notes for good.
 
+**Limit to folders** (Settings > AI assistants, stored in `mcp.json`): tick folders and the assistant can reach only those and the folders below them, with the tasks and events filed in them. Everything else is not found, as if it did not exist: other notes (also their titles in backlinks), tags used only elsewhere, other folders, unfiled tasks and events, and Google or Jira items. These tools are refused because they span the whole vault: the trash and `restore_note`, `list_jira_issues`, `get_briefing`, `list_product_ideas`, `set_idea_status`, `rename_tag` and `set_tag_color`. New notes, tasks and events it creates go into the first ticked folder (a task or event needs a notebook to stay visible), and it cannot move a note out of the chosen folders or create folders outside them. It is read on every request, so changes apply at once. The folder limit is separate from "Keep folders away from Claude", which only governs Ask with Claude. **What assistants did lately** (same page) shows the newest 25 lines of the audit log.
+
 ## Architecture
 
 Noteforge is a local-first desktop app. Everything runs on the user's computer; there is no Noteforge server.

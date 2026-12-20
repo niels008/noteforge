@@ -27,6 +27,82 @@ Prefer small, targeted reads, and only change things the user asked for.";
 
 pub struct Policy {
     pub allow_write: bool,
+    /// Folders (notebook ids) the assistant is limited to, with everything below them. Empty means the whole vault.
+    /// With a limit, everything outside the folders is invisible and untouchable: other notes, tasks and events that
+    /// are not filed in them, the trash, Jira issues, the briefing and the product ideas (these span all notes).
+    pub folders: Vec<String>,
+}
+
+impl Policy {
+    #[cfg(test)]
+    pub fn new(allow_write: bool) -> Policy {
+        Policy { allow_write, folders: Vec::new() }
+    }
+}
+
+/// The part of the vault an assistant may see, worked out per call from the current folders.
+struct Scope {
+    on: bool,
+    /// Folder paths of the chosen folders.
+    roots: Vec<String>,
+    /// Ids of the chosen notebooks and every notebook below them.
+    books: std::collections::HashSet<String>,
+    /// Where new tasks and events go (they need a notebook to stay visible).
+    home_book: Option<String>,
+}
+
+impl Scope {
+    fn of(notes: &Notes, policy: &Policy) -> Scope {
+        if policy.folders.is_empty() {
+            return Scope { on: false, roots: Vec::new(), books: Default::default(), home_book: None };
+        }
+        let all = notes.sidebar().books;
+        let mut books: std::collections::HashSet<String> = policy.folders.iter().filter(|f| all.iter().any(|b| &b.id == *f)).cloned().collect();
+        loop {
+            let before = books.len();
+            for b in &all {
+                if b.parent.as_ref().is_some_and(|p| books.contains(p)) {
+                    books.insert(b.id.clone());
+                }
+            }
+            if books.len() == before {
+                break;
+            }
+        }
+        let roots = policy.folders.iter().filter_map(|f| notes.book_path(f)).collect();
+        let home_book = policy.folders.iter().find(|f| books.contains(*f)).cloned();
+        Scope { on: true, roots, books, home_book }
+    }
+
+    /// A vault path (a note id or a folder) inside the chosen folders.
+    fn path_ok(&self, path: &str) -> bool {
+        !self.on || self.roots.iter().any(|r| path == r || path.strip_prefix(r.as_str()).is_some_and(|rest| rest.starts_with('/')))
+    }
+
+    /// A task or event filed in one of the chosen notebooks.
+    fn book_ok(&self, book: Option<&str>) -> bool {
+        !self.on || book.is_some_and(|b| self.books.contains(b))
+    }
+
+    /// Where a new note goes when the call names no folder (or a root one).
+    fn folder_or_home(&self, asked: &str) -> Result<String, String> {
+        let asked = asked.trim().trim_matches('/');
+        if !self.on {
+            return Ok(asked.to_string());
+        }
+        if asked.is_empty() {
+            return self.roots.first().cloned().ok_or_else(|| "the folders this assistant may use no longer exist".to_string());
+        }
+        if self.path_ok(asked) { Ok(asked.to_string()) } else { Err(format!("this assistant may only use the folders chosen in Noteforge's settings; {asked} is outside them")) }
+    }
+
+    fn only_all(&self, what: &str) -> Result<(), String> {
+        if self.on { Err(format!("{what} is not available while this assistant is limited to some folders")) } else { Ok(()) }
+    }
+}
+
+fn missing(what: &str, id: &str) -> String {
+    format!("{what} {id} not found")
 }
 
 /// Things outside the notes service that some tools read.
@@ -256,7 +332,7 @@ pub fn handle_with(notes: &mut Notes, policy: &Policy, ext: &Ext, request: &Valu
             let (result, detail) = if tool.write && !policy.allow_write {
                 (Err("changing data is switched off in Noteforge's settings; this tool is read-only right now".to_string()), "blocked: read-only".to_string())
             } else {
-                run(notes, ext, &name, &args)
+                { let scope = Scope::of(notes, policy); run(notes, ext, &scope, &name, &args) }
             };
             let ok = result.is_ok();
             let (text, is_error) = match result {
@@ -333,10 +409,20 @@ fn tag_ids(notes: &mut Notes, names: &[String]) -> Result<Vec<String>, String> {
 // ---- tools -------------------------------------------------------------------------------------------
 
 /// Returns the result and a short detail for the audit log (ids and counts only).
-fn run(notes: &mut Notes, ext: &Ext, name: &str, a: &Value) -> (Result<Value, String>, String) {
+fn run(notes: &mut Notes, ext: &Ext, scope: &Scope, name: &str, a: &Value) -> (Result<Value, String>, String) {
     let mut detail = String::new();
     let result = (|| -> Result<Value, String> {
         match name {
+            "get_overview" if scope.on => {
+                let visible = notes.list(&Filter { kind: "all".into(), id: None }, None).into_iter().filter(|n| scope.path_ok(&n.id)).count();
+                let tasks: Vec<_> = notes.list_tasks().into_iter().filter(|t| scope.book_ok(t.book.as_deref())).collect();
+                let events = notes.list_events().into_iter().filter(|e| scope.book_ok(e.book.as_deref())).count();
+                Ok(json!({
+                    "limited_to_folders": scope.roots, "notes": visible,
+                    "folders": notes.sidebar().books.iter().filter(|b| scope.books.contains(&b.id)).count(),
+                    "tasks": tasks.len(), "open_tasks": tasks.iter().filter(|t| t.status != "done").count(), "events": events,
+                }))
+            }
             "get_overview" => {
                 let side = notes.sidebar();
                 let tasks = notes.list_tasks();
@@ -350,8 +436,11 @@ fn run(notes: &mut Notes, ext: &Ext, name: &str, a: &Value) -> (Result<Value, St
             }
             "search_notes" => {
                 let kind = if arg_bool(a, "trash") { "trash" } else { "all" };
+                if kind == "trash" {
+                    scope.only_all("The trash")?;
+                }
                 let filter = Filter { kind: kind.to_string(), id: None };
-                let list = notes.list(&filter, arg_str(a, "query")?);
+                let list: Vec<_> = notes.list(&filter, arg_str(a, "query")?).into_iter().filter(|n| scope.path_ok(&n.id)).collect();
                 let total = list.len();
                 let items: Vec<Value> = list.into_iter().take(arg_limit(a)).collect::<Vec<_>>().iter().map(to_json).collect();
                 detail = format!("{} of {total} notes", items.len());
@@ -359,13 +448,33 @@ fn run(notes: &mut Notes, ext: &Ext, name: &str, a: &Value) -> (Result<Value, St
             }
             "read_note" => {
                 let id = req_str(a, "id")?;
+                if !scope.path_ok(id) {
+                    return Err(missing("note", id));
+                }
                 let note = notes.get(id)?;
                 detail = format!("id={id}");
                 let (body, truncated) = cut(&note.body);
                 let mut v = to_json(&note);
+                if scope.on {
+                    // links from notes outside the chosen folders would reveal their titles
+                    if let Some(l) = v.get_mut("backlinks").and_then(Value::as_array_mut) {
+                        l.retain(|b| b.get("id").and_then(Value::as_str).is_some_and(|i| scope.path_ok(i)));
+                    }
+                }
                 v["body"] = body.into();
                 v["body_truncated"] = truncated.into();
                 Ok(v)
+            }
+            "list_tags_and_folders" if scope.on => {
+                let side = notes.sidebar();
+                let mut used: std::collections::HashMap<String, usize> = Default::default();
+                let mut tally = |tags: &[String]| for t in tags { *used.entry(t.clone()).or_default() += 1 };
+                for n in notes.list(&Filter { kind: "all".into(), id: None }, None).iter().filter(|n| scope.path_ok(&n.id)) { tally(&n.tags); }
+                for t in notes.list_tasks().iter().filter(|t| scope.book_ok(t.book.as_deref())) { tally(&t.tags); }
+                for e in notes.list_events().iter().filter(|e| scope.book_ok(e.book.as_deref())) { tally(&e.tags); }
+                let folders: Vec<_> = side.books.iter().filter(|b| scope.books.contains(&b.id)).collect();
+                let tags: Vec<Value> = side.tags.iter().filter_map(|t| used.get(&t.id).map(|n| json!({ "id": t.id, "name": t.name, "color": t.color, "count": n }))).collect();
+                Ok(json!({ "folders": to_json(&folders), "tags": tags }))
             }
             "list_tags_and_folders" => {
                 let side = notes.sidebar();
@@ -378,6 +487,7 @@ fn run(notes: &mut Notes, ext: &Ext, name: &str, a: &Value) -> (Result<Value, St
                 let all = notes.list_tasks();
                 let list: Vec<_> = all
                     .iter()
+                    .filter(|t| scope.book_ok(t.book.as_deref()))
                     .filter(|t| include_done || t.status != "done")
                     .filter(|t| status.is_none_or(|s| t.status == s))
                     .filter(|t| from.is_none_or(|f| t.due.as_deref().is_some_and(|d| d >= f)))
@@ -390,6 +500,7 @@ fn run(notes: &mut Notes, ext: &Ext, name: &str, a: &Value) -> (Result<Value, St
                 Ok(json!({ "total": total, "tasks": items }))
             }
             "list_jira_issues" => {
+                scope.only_all("Jira")?;
                 let jira = ext.jira.ok_or("Jira issues are not shared with this access")?;
                 let all = jira.task_views();
                 let total = all.len();
@@ -404,7 +515,7 @@ fn run(notes: &mut Notes, ext: &Ext, name: &str, a: &Value) -> (Result<Value, St
             "list_events" => {
                 let (from, to) = (arg_str(a, "from")?, arg_str(a, "to")?);
                 let all = notes.list_events();
-                let list: Vec<_> = all.iter().filter(|e| from.is_none_or(|f| e.date.as_str() >= f)).filter(|e| to.is_none_or(|t| e.date.as_str() <= t)).collect();
+                let list: Vec<_> = all.iter().filter(|e| scope.book_ok(e.book.as_deref())).filter(|e| from.is_none_or(|f| e.date.as_str() >= f)).filter(|e| to.is_none_or(|t| e.date.as_str() <= t)).collect();
                 let total = list.len();
                 detail = format!("{} of {total} events", total.min(arg_limit(a)));
                 let tags = tag_names(notes);
@@ -414,12 +525,19 @@ fn run(notes: &mut Notes, ext: &Ext, name: &str, a: &Value) -> (Result<Value, St
             "create_note" => {
                 let title = req_str(a, "title")?;
                 let tags = arg_strings(a, "tags")?.unwrap_or_default();
-                let note = notes.create_note_in(arg_str(a, "folder")?.unwrap_or(""), title, arg_str(a, "body")?.unwrap_or(""), &tags)?;
+                let folder = scope.folder_or_home(arg_str(a, "folder")?.unwrap_or(""))?;
+                let note = notes.create_note_in(&folder, title, arg_str(a, "body")?.unwrap_or(""), &tags)?;
                 detail = format!("created id={}", note.id);
                 Ok(json!({ "id": note.id, "title": note.title }))
             }
             "update_note" => {
                 let id = req_str(a, "id")?;
+                if !scope.path_ok(id) {
+                    return Err(missing("note", id));
+                }
+                if let Some(folder) = arg_str(a, "folder")? {
+                    scope.folder_or_home(folder)?;
+                }
                 let cur = notes.get(id)?;
                 let mut body = arg_str(a, "body")?.map_or(cur.body.clone(), str::to_string);
                 if let Some(extra) = arg_str(a, "append")? {
@@ -439,13 +557,16 @@ fn run(notes: &mut Notes, ext: &Ext, name: &str, a: &Value) -> (Result<Value, St
                     notes.set_status(&new_id, status)?;
                 }
                 if let Some(folder) = arg_str(a, "folder")? {
-                    new_id = notes.move_to_folder(&new_id, folder)?;
+                    new_id = notes.move_to_folder(&new_id, &scope.folder_or_home(folder)?)?;
                 }
                 detail = format!("id={id}");
                 Ok(json!({ "id": new_id }))
             }
             "trash_note" => {
                 let id = req_str(a, "id")?;
+                if !scope.path_ok(id) {
+                    return Err(missing("note", id));
+                }
                 notes.trash(id)?;
                 detail = format!("id={id}");
                 Ok(json!({ "trashed": id }))
@@ -460,7 +581,7 @@ fn run(notes: &mut Notes, ext: &Ext, name: &str, a: &Value) -> (Result<Value, St
                     due: arg_str(a, "due")?.map(str::to_string),
                     time: arg_str(a, "time")?.map(str::to_string),
                     parent: arg_str(a, "parent")?.map(str::to_string),
-                    book: None,
+                    book: scope.home_book.clone(),
                     tags,
                 };
                 let id = notes.create_task(input)?;
@@ -469,7 +590,7 @@ fn run(notes: &mut Notes, ext: &Ext, name: &str, a: &Value) -> (Result<Value, St
             }
             "update_task" => {
                 let id = req_str(a, "id")?;
-                let cur = notes.list_tasks().into_iter().find(|t| t.id == id).ok_or_else(|| format!("task {id} not found"))?;
+                let cur = notes.list_tasks().into_iter().find(|t| t.id == id && scope.book_ok(t.book.as_deref())).ok_or_else(|| format!("task {id} not found"))?;
                 let tags = match arg_strings(a, "tags")? {
                     Some(names) => tag_ids(notes, &names)?,
                     None => cur.tags.clone(),
@@ -497,7 +618,7 @@ fn run(notes: &mut Notes, ext: &Ext, name: &str, a: &Value) -> (Result<Value, St
                     date: req_str(a, "date")?.to_string(),
                     start: arg_str(a, "start")?.map(str::to_string),
                     end: arg_str(a, "end")?.map(str::to_string),
-                    book: None,
+                    book: scope.home_book.clone(),
                     tags,
                     done: arg_bool(a, "done"),
                 };
@@ -507,7 +628,7 @@ fn run(notes: &mut Notes, ext: &Ext, name: &str, a: &Value) -> (Result<Value, St
             }
             "update_event" => {
                 let id = req_str(a, "id")?;
-                let cur = notes.list_events().into_iter().find(|e| e.id == id).ok_or_else(|| format!("event {id} not found"))?;
+                let cur = notes.list_events().into_iter().find(|e| e.id == id && scope.book_ok(e.book.as_deref())).ok_or_else(|| format!("event {id} not found"))?;
                 let tags = match arg_strings(a, "tags")? {
                     Some(names) => tag_ids(notes, &names)?,
                     None => cur.tags.clone(),
@@ -527,6 +648,7 @@ fn run(notes: &mut Notes, ext: &Ext, name: &str, a: &Value) -> (Result<Value, St
                 Ok(json!({ "updated": id }))
             }
             "restore_note" => {
+                scope.only_all("Restoring from the trash")?;
                 let id = req_str(a, "id")?;
                 let new_id = notes.restore(id)?;
                 detail = format!("id={id}");
@@ -538,7 +660,7 @@ fn run(notes: &mut Notes, ext: &Ext, name: &str, a: &Value) -> (Result<Value, St
                 if id.starts_with("j:") {
                     return Err("Jira issues are changed in Jira".into());
                 }
-                if !notes.list_tasks().iter().any(|t| t.id == id) {
+                if !notes.list_tasks().iter().any(|t| t.id == id && scope.book_ok(t.book.as_deref())) {
                     return Err(format!("task {id} not found"));
                 }
                 notes.delete_task(id)?;
@@ -551,7 +673,7 @@ fn run(notes: &mut Notes, ext: &Ext, name: &str, a: &Value) -> (Result<Value, St
                 if id.starts_with("g:") {
                     return Err("Google Calendar events cannot be deleted here".into());
                 }
-                if !notes.list_events().iter().any(|e| e.id == id) {
+                if !notes.list_events().iter().any(|e| e.id == id && scope.book_ok(e.book.as_deref())) {
                     return Err(format!("event {id} not found"));
                 }
                 notes.delete_event(id)?;
@@ -560,6 +682,9 @@ fn run(notes: &mut Notes, ext: &Ext, name: &str, a: &Value) -> (Result<Value, St
             }
             "note_action_items" => {
                 let id = req_str(a, "id")?;
+                if !scope.path_ok(id) {
+                    return Err(missing("note", id));
+                }
                 let note = notes.get(id)?;
                 let items = crate::ask::action_items(&note.body);
                 detail = format!("id={id}, {} items", items.len());
@@ -567,13 +692,17 @@ fn run(notes: &mut Notes, ext: &Ext, name: &str, a: &Value) -> (Result<Value, St
             }
             "tasks_for_note" => {
                 let id = req_str(a, "id")?;
+                if !scope.path_ok(id) {
+                    return Err(missing("note", id));
+                }
                 let ids = notes.tasks_for_note(id);
                 let tags = tag_names(notes);
-                let tasks: Vec<Value> = notes.list_tasks().iter().filter(|t| ids.contains(&t.id)).map(|t| with_tag_names(to_json(t), &tags)).collect();
+                let tasks: Vec<Value> = notes.list_tasks().iter().filter(|t| ids.contains(&t.id) && scope.book_ok(t.book.as_deref())).map(|t| with_tag_names(to_json(t), &tags)).collect();
                 detail = format!("id={id}, {} tasks", tasks.len());
                 Ok(json!({ "tasks": tasks }))
             }
             "get_briefing" => {
+                scope.only_all("The briefing")?;
                 let (tasks, events, docs) = (notes.list_tasks(), notes.list_events(), notes.search_docs());
                 let now = chrono::Local::now();
                 let brief = crate::brief::build(now.date_naive(), &tasks, &events, &docs, now.timestamp_millis().max(0) as u64);
@@ -581,6 +710,7 @@ fn run(notes: &mut Notes, ext: &Ext, name: &str, a: &Value) -> (Result<Value, St
                 Ok(to_json(&brief))
             }
             "set_idea_status" => {
+                scope.only_all("Product ideas")?;
                 let (title, status) = (req_str(a, "title")?, arg_str(a, "status")?.ok_or("`status` is required")?);
                 let po = ext.po.ok_or("Product ideas are not available here")?;
                 po.set_mark(title, status)?;
@@ -589,6 +719,9 @@ fn run(notes: &mut Notes, ext: &Ext, name: &str, a: &Value) -> (Result<Value, St
             }
             "tasks_from_action_items" => {
                 let id = req_str(a, "id")?;
+                if !scope.path_ok(id) {
+                    return Err(missing("note", id));
+                }
                 let note = notes.get(id)?;
                 let only = arg_strings(a, "only")?;
                 let due = arg_str(a, "due")?.map(str::to_string);
@@ -605,7 +738,7 @@ fn run(notes: &mut Notes, ext: &Ext, name: &str, a: &Value) -> (Result<Value, St
                     }
                     let input = TaskInput {
                         title: item.clone(), notes: format!("From [[{}]]", note.title), status: "todo".into(), priority: 0,
-                        due: due.clone(), time: None, parent: None, book: None, tags: vec![],
+                        due: due.clone(), time: None, parent: None, book: scope.home_book.clone(), tags: vec![],
                     };
                     made.push(json!({ "id": notes.create_task(input)?, "title": item }));
                 }
@@ -613,12 +746,18 @@ fn run(notes: &mut Notes, ext: &Ext, name: &str, a: &Value) -> (Result<Value, St
                 Ok(json!({ "created": made, "already_open": skipped }))
             }
             "create_folder" => {
+                if scope.on && !arg_str(a, "parent")?.is_some_and(|p| scope.books.contains(p)) {
+                    return Err("this assistant may only create folders inside the folders chosen in Noteforge's settings: give a `parent` inside them".into());
+                }
                 let id = notes.create_book(req_str(a, "name")?, arg_str(a, "parent")?)?;
                 detail = format!("created folder {id}");
                 Ok(json!({ "id": id }))
             }
             "rename_folder" => {
                 let id = req_str(a, "id")?;
+                if scope.on && !scope.books.contains(id) {
+                    return Err(missing("folder", id));
+                }
                 notes.rename_book(id, req_str(a, "name")?)?;
                 detail = format!("id={id}");
                 Ok(json!({ "renamed": id }))
@@ -629,18 +768,21 @@ fn run(notes: &mut Notes, ext: &Ext, name: &str, a: &Value) -> (Result<Value, St
                 Ok(json!({ "id": id }))
             }
             "rename_tag" => {
+                scope.only_all("Renaming a tag (tags are shared by all notes)")?;
                 let id = req_str(a, "id")?;
                 notes.rename_tag(id, req_str(a, "name")?)?;
                 detail = format!("id={id}");
                 Ok(json!({ "renamed": id }))
             }
             "set_tag_color" => {
+                scope.only_all("Changing a tag's colour (tags are shared by all notes)")?;
                 let id = req_str(a, "id")?;
                 notes.set_tag_color(id, arg_str(a, "color")?)?;
                 detail = format!("id={id}");
                 Ok(json!({ "updated": id }))
             }
             "list_product_ideas" => {
+                scope.only_all("Product ideas")?;
                 let wanted = arg_str(a, "status")?;
                 let live = ext.po.map(|p| p.status()).filter(|s| s.done).map(|s| (s.saved_ms.unwrap_or(0), s.ideas));
                 let Some((saved_ms, ideas)) = live.or_else(|| ext.data_dir.and_then(crate::po::saved_run)) else {
@@ -696,7 +838,7 @@ mod tests {
 
     fn call(n: &mut Notes, write: bool, tool: &str, args: Value) -> (Value, Option<Audit>, bool) {
         let req = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": tool, "arguments": args } });
-        let out = handle(n, &Policy { allow_write: write }, &req);
+        let out = handle(n, &Policy::new(write), &req);
         (out.response.unwrap(), out.audit, out.changed)
     }
     fn text(resp: &Value) -> Value {
@@ -709,18 +851,18 @@ mod tests {
     #[test]
     fn handshake_lists_only_read_tools_until_writing_is_allowed() {
         let mut n = notes("hs");
-        let init = handle(&mut n, &Policy { allow_write: false }, &json!({ "jsonrpc": "2.0", "id": 0, "method": "initialize", "params": { "protocolVersion": "2025-03-26" } }));
+        let init = handle(&mut n, &Policy::new(false), &json!({ "jsonrpc": "2.0", "id": 0, "method": "initialize", "params": { "protocolVersion": "2025-03-26" } }));
         let r = init.response.unwrap();
         assert_eq!(r["result"]["protocolVersion"], "2025-03-26");
         assert_eq!(r["result"]["serverInfo"]["name"], "noteforge");
-        let unknown = handle(&mut n, &Policy { allow_write: false }, &json!({ "jsonrpc": "2.0", "id": 0, "method": "initialize", "params": { "protocolVersion": "1999-01-01" } }));
+        let unknown = handle(&mut n, &Policy::new(false), &json!({ "jsonrpc": "2.0", "id": 0, "method": "initialize", "params": { "protocolVersion": "1999-01-01" } }));
         assert_eq!(unknown.response.unwrap()["result"]["protocolVersion"], "2025-06-18");
 
-        assert!(handle(&mut n, &Policy { allow_write: false }, &json!({ "jsonrpc": "2.0", "method": "notifications/initialized" })).response.is_none());
-        assert_eq!(handle(&mut n, &Policy { allow_write: false }, &json!({ "jsonrpc": "2.0", "id": 2, "method": "ping" })).response.unwrap()["result"], json!({}));
+        assert!(handle(&mut n, &Policy::new(false), &json!({ "jsonrpc": "2.0", "method": "notifications/initialized" })).response.is_none());
+        assert_eq!(handle(&mut n, &Policy::new(false), &json!({ "jsonrpc": "2.0", "id": 2, "method": "ping" })).response.unwrap()["result"], json!({}));
 
         let names = |write| {
-            let o = handle(&mut notes("hs2"), &Policy { allow_write: write }, &json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/list" }));
+            let o = handle(&mut notes("hs2"), &Policy::new(write), &json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/list" }));
             o.response.unwrap()["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap().to_string()).collect::<Vec<_>>()
         };
         let (ro, rw) = (names(false), names(true));
@@ -731,11 +873,11 @@ mod tests {
         assert_eq!(deleting, ["delete_task", "delete_event"]); // no delete for folders, tags or notes
         assert!(!ro.iter().any(|t| t.contains("delete")));
         // stored secrets are never reachable from here: no tool, name or description mentions them
-        let o = handle(&mut n, &Policy { allow_write: true }, &json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/list" }));
+        let o = handle(&mut n, &Policy::new(true), &json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/list" }));
         let listing = o.response.unwrap()["result"]["tools"].to_string().to_lowercase();
         assert!(!listing.contains("secret") && !listing.contains("keychain") && !listing.contains("password"));
         // every tool has an object schema and a read-only hint
-        let o = handle(&mut n, &Policy { allow_write: true }, &json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/list" }));
+        let o = handle(&mut n, &Policy::new(true), &json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/list" }));
         for t in o.response.unwrap()["result"]["tools"].as_array().unwrap() {
             assert_eq!(t["inputSchema"]["type"], "object");
             assert!(t["annotations"]["readOnlyHint"].is_boolean());
@@ -746,7 +888,7 @@ mod tests {
     #[test]
     fn protocol_errors() {
         let mut n = notes("err");
-        let p = Policy { allow_write: true };
+        let p = Policy::new(true);
         assert_eq!(handle(&mut n, &p, &json!({ "jsonrpc": "2.0", "id": 1, "method": "nope" })).response.unwrap()["error"]["code"], -32601);
         assert_eq!(handle(&mut n, &p, &json!({ "jsonrpc": "2.0", "id": 1 })).response.unwrap()["error"]["code"], -32600);
         let bad = handle(&mut n, &p, &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "rm_rf" } }));
@@ -924,7 +1066,7 @@ mod tests {
         assert_eq!((n.list_tasks().len(), n.list_events().len()), (0, 0));
         assert!(is_error(&call(&mut n, true, "delete_task", json!({ "id": "j:ABC-1", "confirm": true })).0));
         assert!(is_error(&call(&mut n, true, "delete_event", json!({ "id": "g:1", "confirm": true })).0));
-        let listed = tool_list(&Policy { allow_write: true });
+        let listed = tool_list(&Policy::new(true));
         let hint = |name: &str| listed.as_array().unwrap().iter().find(|t| t["name"] == name).unwrap()["annotations"]["destructiveHint"].clone();
         assert_eq!((hint("delete_task"), hint("delete_event"), hint("update_task")), (json!(true), json!(true), json!(false)));
     }
@@ -966,7 +1108,7 @@ mod tests {
         let ext = Ext { data_dir: Some(&dir), po: None, jira: None };
         let ask = |args: Value, n: &mut Notes| {
             let req = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "list_product_ideas", "arguments": args } });
-            text(&handle_with(n, &Policy { allow_write: false }, &ext, &req).response.unwrap())
+            text(&handle_with(n, &Policy::new(false), &ext, &req).response.unwrap())
         };
         assert_eq!(ask(json!({}), &mut n)["total"], 2);
         let planned = ask(json!({ "status": "planned" }), &mut n);
@@ -985,7 +1127,7 @@ mod tests {
         let ext = Ext { data_dir: Some(&dir), po: Some(&po), jira: None };
         let go = |tool: &str, args: Value, write: bool, n: &mut Notes| {
             let req = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": tool, "arguments": args } });
-            handle_with(n, &Policy { allow_write: write }, &ext, &req).response.unwrap()
+            handle_with(n, &Policy::new(write), &ext, &req).response.unwrap()
         };
         assert!(is_error(&go("set_idea_status", json!({ "title": "Dark mode", "status": "planned" }), false, &mut n)), "read-only refuses");
         assert!(!is_error(&go("set_idea_status", json!({ "title": "Dark mode", "status": "planned" }), true, &mut n)));
@@ -1018,4 +1160,126 @@ mod tests {
         assert!(l["folders"].as_array().unwrap().iter().any(|f| f["name"] == "Acme BV" && f["parent"] == folder.as_str()));
         assert!(l["tags"].as_array().unwrap().iter().any(|t| t["name"] == "asap" && t["color"] == "#ff8800"));
     }
+
+    // ---- limiting the assistant to some folders ---------------------------------------------------------
+
+    fn scoped(n: &mut Notes, folders: Vec<String>, tool: &str, args: Value) -> Value {
+        let req = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": tool, "arguments": args } });
+        let out = handle(n, &Policy { allow_write: true, folders }, &req);
+        let r = out.response.unwrap();
+        let t = r["result"]["content"][0]["text"].as_str().unwrap().to_string();
+        serde_json::from_str(&t).unwrap_or(json!({ "error": t }))
+    }
+
+    /// A vault with notes, a task and an event in "Open" and in "Private", and the id of "Open".
+    fn two_folders(name: &str) -> (Notes, String, String) {
+        let mut n = notes(name);
+        let open = n.create_book("Open", None).unwrap();
+        let private = n.create_book("Private", None).unwrap();
+        n.create_note_in("Open", "Public note", "Hello [[Secret note]]", &[]).unwrap();
+        n.create_note_in("Private", "Secret note", "Salary talk with [[Public note]]", &["customer-acme".to_string()]).unwrap();
+        for (book, title) in [(&open, "Open task"), (&private, "Private task")] {
+            n.create_task(TaskInput { title: title.into(), notes: String::new(), status: "todo".into(), priority: 0, due: None, time: None, parent: None, book: Some(book.clone()), tags: vec![] }).unwrap();
+        }
+        n.create_task(TaskInput { title: "Unfiled task".into(), notes: String::new(), status: "todo".into(), priority: 0, due: None, time: None, parent: None, book: None, tags: vec![] }).unwrap();
+        (n, open, private)
+    }
+
+    #[test]
+    fn a_limited_assistant_sees_only_the_chosen_folder() {
+        let (mut n, open, _) = two_folders("scope-read");
+        let found = scoped(&mut n, vec![open.clone()], "search_notes", json!({}));
+        let titles: Vec<&str> = found["notes"].as_array().unwrap().iter().map(|x| x["title"].as_str().unwrap()).collect();
+        assert_eq!(titles, vec!["Public note"]);
+        let tasks = scoped(&mut n, vec![open.clone()], "list_tasks", json!({}));
+        let t: Vec<&str> = tasks["tasks"].as_array().unwrap().iter().map(|x| x["title"].as_str().unwrap()).collect();
+        assert_eq!(t, vec!["Open task"], "tasks of other folders and unfiled tasks are hidden");
+        let all = scoped(&mut n, vec![], "list_tasks", json!({}));
+        assert_eq!(all["total"], 3, "without a limit everything is visible");
+    }
+
+    #[test]
+    fn a_limited_assistant_cannot_read_or_change_notes_outside_the_folder() {
+        let (mut n, open, _) = two_folders("scope-note");
+        let id = "Private/Secret note.md";
+        for (tool, args) in [
+            ("read_note", json!({ "id": id })),
+            ("update_note", json!({ "id": id, "append": "x" })),
+            ("trash_note", json!({ "id": id })),
+            ("note_action_items", json!({ "id": id })),
+            ("tasks_for_note", json!({ "id": id })),
+        ] {
+            let r = scoped(&mut n, vec![open.clone()], tool, args);
+            assert!(r["error"].as_str().unwrap_or("").contains("not found"), "{tool}: {r}");
+        }
+        assert!(n.get(id).unwrap().body.contains("Salary"), "nothing was changed");
+        // a note inside is readable, and links back from outside are not revealed
+        let r = scoped(&mut n, vec![open.clone()], "read_note", json!({ "id": "Open/Public note.md" }));
+        assert_eq!(r["title"], "Public note");
+        let r = scoped(&mut n, vec![open], "read_note", json!({ "id": "Open/Public note.md" }));
+        assert!(r["backlinks"].as_array().unwrap().is_empty(), "the Private note links here but must not be named: {r}");
+    }
+
+    #[test]
+    fn a_limited_assistant_writes_only_inside_the_folder() {
+        let (mut n, open, _) = two_folders("scope-write");
+        let r = scoped(&mut n, vec![open.clone()], "create_note", json!({ "title": "Elsewhere", "folder": "Private" }));
+        assert!(r["error"].as_str().unwrap().contains("outside"), "{r}");
+        let r = scoped(&mut n, vec![open.clone()], "create_note", json!({ "title": "Mine" }));
+        assert_eq!(r["id"], "Open/Mine.md", "a note without a folder goes into the chosen folder");
+        let r = scoped(&mut n, vec![open.clone()], "update_note", json!({ "id": "Open/Mine.md", "folder": "Private" }));
+        assert!(r["error"].as_str().unwrap().contains("outside"), "moving out is refused: {r}");
+        let r = scoped(&mut n, vec![open.clone()], "create_task", json!({ "title": "From assistant" }));
+        let id = r["id"].as_str().unwrap().to_string();
+        assert_eq!(n.list_tasks().into_iter().find(|t| t.id == id).unwrap().book.as_deref(), Some(open.as_str()), "new tasks land in the folder so they stay visible");
+        let private_task = n.list_tasks().into_iter().find(|t| t.title == "Private task").unwrap().id;
+        let r = scoped(&mut n, vec![open.clone()], "update_task", json!({ "id": private_task, "title": "changed" }));
+        assert!(r["error"].as_str().unwrap().contains("not found"));
+        let r = scoped(&mut n, vec![open], "delete_task", json!({ "id": private_task, "confirm": true }));
+        assert!(r["error"].as_str().unwrap().contains("not found"));
+        assert!(n.list_tasks().iter().any(|t| t.title == "Private task"));
+    }
+
+    #[test]
+    fn things_that_span_the_whole_vault_are_off_when_limited() {
+        let (mut n, open, _) = two_folders("scope-wide");
+        for (tool, args) in [
+            ("search_notes", json!({ "trash": true })),
+            ("get_briefing", json!({})),
+            ("list_product_ideas", json!({})),
+            ("list_jira_issues", json!({})),
+            ("restore_note", json!({ "id": "x.md" })),
+            ("rename_tag", json!({ "id": "x", "name": "y" })),
+        ] {
+            let r = scoped(&mut n, vec![open.clone()], tool, args);
+            assert!(r["error"].as_str().unwrap_or("").contains("limited to some folders"), "{tool}: {r}");
+        }
+    }
+
+    #[test]
+    fn a_limited_assistant_sees_only_the_folders_and_tags_it_can_use() {
+        let (mut n, open, _) = two_folders("scope-meta");
+        let r = scoped(&mut n, vec![open.clone()], "list_tags_and_folders", json!({}));
+        let names: Vec<&str> = r["folders"].as_array().unwrap().iter().map(|f| f["name"].as_str().unwrap()).collect();
+        assert_eq!(names, vec!["Open"]);
+        assert!(r["tags"].as_array().unwrap().is_empty(), "a tag used only in Private (a customer name) is not revealed: {r}");
+        let o = scoped(&mut n, vec![open], "get_overview", json!({}));
+        assert_eq!(o["notes"], 1);
+        assert_eq!(o["tasks"], 1);
+        assert!(o.get("vault").is_none(), "the vault path is not given");
+    }
+
+    #[test]
+    fn folders_below_a_chosen_folder_are_included_and_a_deleted_folder_shows_nothing() {
+        let (mut n, open, _) = two_folders("scope-nested");
+        let sub = n.create_book("Sub", Some(&open)).unwrap();
+        n.create_note_in("Open/Sub", "Deep note", "x", &[]).unwrap();
+        let r = scoped(&mut n, vec![open.clone()], "search_notes", json!({ "query": "Deep" }));
+        assert_eq!(r["total"], 1);
+        let r = scoped(&mut n, vec![sub], "search_notes", json!({}));
+        assert_eq!(r["total"], 1, "a limit to the sub folder does not include its parent");
+        let r = scoped(&mut n, vec!["no-such-folder".to_string()], "search_notes", json!({}));
+        assert_eq!(r["total"], 0);
+    }
+
 }

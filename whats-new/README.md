@@ -6,6 +6,11 @@ When a feature is added, add a scenario to `scripts/whats-new/record.py`, record
 
 ## 2026-12-20
 
+### Limit an assistant to some folders, and see what it did
+**Settings > AI assistants** has a new "Limit the assistant to some folders" list. Tick a folder and the assistant sees and changes only that folder (and the folders inside it) with its tasks and events. Other notes, the trash, Jira issues, the briefing and the product ideas stay out of its reach, and it cannot even tell that other notes link to the ones it can read. Below it, "What assistants did lately" shows the audit log: which tool, read or change, and whether it was refused.
+
+![Limit assistants to folders](mcp-folders.gif)
+
 ### Page headers wrap instead of squeezing the title
 On narrow windows the Product page title and its description were squeezed into a thin column next to the buttons. The buttons now drop below the title. All GIFs on this page were re-recorded with the current app.
 

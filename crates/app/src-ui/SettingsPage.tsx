@@ -17,6 +17,7 @@ import { CodeBlock } from "./components/ui/code-block";
 import { Icon } from "./components/ui/icon";
 import { GoogleCard } from "./GoogleSettings";
 import { JiraCard } from "./JiraSettings";
+import { McpActivity, McpFolders } from "./McpExtras";
 import { CustomersSettings } from "./CustomersSettings";
 import { ProductsSettings } from "./ProductsSetup";
 import { ClaudeCard } from "./ClaudeSettings";
@@ -226,6 +227,8 @@ function McpCard() {
         <Button onClick={async () => { try { setToken(await call("mcp_new_token")); setSt(await call("mcp_status")); } catch (e) { toast(errText(e), true); } }}>{st.token_set ? "Create new token" : "Create token"}</Button>
       </SettingRow>
       {token && <TokenBox token={token} url={st.url} />}
+      <McpFolders st={st} onChange={setSt} />
+      <McpActivity />
       <div className="muted mcp-foot">{`Everything the assistant does is logged (tool, read or write, ids; never note text) in ${st.audit_log}. Only programs on this computer that have the token can connect. Treat the token like a password.`}</div>
     </div>
   );

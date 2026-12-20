@@ -35,6 +35,7 @@ import type { MeetPrompt } from "./bindings/MeetPrompt";
 import type { MeetSettings } from "./bindings/MeetSettings";
 import type { MeetStatus } from "./bindings/MeetStatus";
 import type { McpStatus } from "./bindings/McpStatus";
+import type { AuditLine } from "./bindings/AuditLine";
 import type { Permissions } from "./bindings/Permissions";
 import type { NoteSummary } from "./bindings/NoteSummary";
 import type { NoteView } from "./bindings/NoteView";
@@ -200,6 +201,8 @@ export interface Commands {
   meet_regenerate: Cmd<{ id: string }, NoteView>;
   mcp_status: Cmd<{}, McpStatus>;
   mcp_set: Cmd<{ enabled?: boolean | null; allowWrite?: boolean | null }, McpStatus>;
+  mcp_set_folders: Cmd<{ folders: string[] }, McpStatus>;
+  mcp_audit: Cmd<{ limit?: number | null }, AuditLine[]>;
   mcp_new_token: Cmd<{}, string>;
   secrets_list: Cmd<{}, SecretItem[]>;
   secret_get: Cmd<{ id: string }, SecretFull>;

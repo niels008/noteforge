@@ -732,7 +732,7 @@ mod tests {
         assert_eq!(crate::mcp::tool_flags(JIRA_TOOL), Some((false, false)));
         assert!(!READ_TOOLS.contains(&JIRA_TOOL), "never part of the always-allowed list");
         let mut n = crate::service::Notes::open_with_vault(std::env::temp_dir().join(format!("nf-jt-{}.db", std::process::id())), &std::env::temp_dir().join(format!("nf-jt-v-{}", std::process::id()))).unwrap();
-        let o = crate::mcp::handle(&mut n, &crate::mcp::Policy { allow_write: false }, &serde_json::json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": JIRA_TOOL, "arguments": {} } }));
+        let o = crate::mcp::handle(&mut n, &crate::mcp::Policy::new(false), &serde_json::json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": JIRA_TOOL, "arguments": {} } }));
         let r = o.response.unwrap().to_string();
         assert!(r.contains("not shared") && r.contains("isError"), "without the grant the tool refuses: {r}");
     }

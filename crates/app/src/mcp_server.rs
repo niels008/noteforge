@@ -38,6 +38,9 @@ pub struct Config {
     pub port: u16,
     /// Hex SHA-256 of the access token. Empty until a token has been created.
     pub token_hash: String,
+    /// Notebook ids the assistant is limited to (with what is below them). Empty: the whole vault.
+    #[serde(default)]
+    pub folders: Vec<String>,
     /// Mask e-mail addresses, IBANs and phone numbers in what tools return (for an assistant that runs outside this computer). Never saved.
     #[serde(skip)]
     pub mask: bool,
@@ -45,7 +48,7 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Config { enabled: false, allow_write: false, port: DEFAULT_PORT, token_hash: String::new(), mask: false }
+        Config { enabled: false, allow_write: false, port: DEFAULT_PORT, token_hash: String::new(), folders: Vec::new(), mask: false }
     }
 }
 
@@ -90,6 +93,30 @@ fn same(a: &str, b: &str) -> bool {
 
 pub fn audit_path(dir: &Path) -> PathBuf {
     dir.join("mcp-audit.log")
+}
+
+/// One line of the audit log, as shown in Settings.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[derive(ts_rs::TS)]
+#[ts(export)]
+pub struct AuditLine {
+    #[ts(type = "number")]
+    pub ts_ms: u64,
+    pub tool: String,
+    pub write: bool,
+    pub ok: bool,
+    pub detail: String,
+}
+
+/// The newest `limit` lines of the audit log, newest first. Lines that cannot be read are skipped.
+pub fn read_audit(dir: &Path, limit: usize) -> Vec<AuditLine> {
+    let text = fs::read_to_string(audit_path(dir)).unwrap_or_default();
+    text.lines()
+        .rev()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .filter_map(|v| Some(AuditLine { ts_ms: v.get("ts_ms")?.as_u64()?, tool: v.get("tool")?.as_str()?.to_string(), write: v.get("write")?.as_bool()?, ok: v.get("ok")?.as_bool()?, detail: v.get("detail")?.as_str().unwrap_or("").to_string() }))
+        .take(limit)
+        .collect()
 }
 
 pub fn write_audit(dir: &Path, a: &Audit) {
@@ -209,7 +236,7 @@ fn route(req: &Request, cfg: &Config, port: u16, notes: &Mutex<Notes>, po: Optio
         return (200, json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32600, "message": "batches are not supported" } }).to_string(), false);
     }
     let Ok(mut guard) = notes.lock() else { return err(500, "internal state is unavailable") };
-    let out = mcp::handle_with(&mut guard, &Policy { allow_write: cfg.allow_write }, &mcp::Ext { data_dir: Some(dir), po, jira }, &msg);
+    let out = mcp::handle_with(&mut guard, &Policy { allow_write: cfg.allow_write, folders: cfg.folders.clone() }, &mcp::Ext { data_dir: Some(dir), po, jira }, &msg);
     drop(guard);
     if let Some(a) = &out.audit {
         audit(a);
@@ -310,7 +337,7 @@ impl Drop for ReadOnlyAccess {
 
 pub fn start_read_only(notes: Arc<Mutex<Notes>>, po: Arc<PoState>, dir: PathBuf, observer: Option<Arc<dyn Fn(&Audit) + Send + Sync>>, jira: Option<Arc<crate::jira::Jira>>) -> Result<ReadOnlyAccess, String> {
     let token = new_token()?;
-    let cfg = Arc::new(Mutex::new(Config { enabled: true, allow_write: false, port: 0, token_hash: hash_token(&token), mask: true }));
+    let cfg = Arc::new(Mutex::new(Config { enabled: true, allow_write: false, port: 0, token_hash: hash_token(&token), folders: Vec::new(), mask: true }));
     let running = start(cfg.clone(), notes, po, dir, Arc::new(|| {}), observer, jira)?;
     let port = cfg.lock().map_err(|_| "settings are unavailable")?.port;
     Ok(ReadOnlyAccess { url: format!("http://127.0.0.1:{port}/mcp"), token, running: Some(running) })
@@ -328,7 +355,7 @@ mod tests {
     }
 
     fn cfg(token: &str, write: bool) -> Config {
-        Config { enabled: true, allow_write: write, port: 4000, token_hash: hash_token(token), mask: false }
+        Config { enabled: true, allow_write: write, port: 4000, token_hash: hash_token(token), folders: Vec::new(), mask: false }
     }
 
     fn req(method: &str, path: &str, headers: &[(&str, &str)], body: &str) -> Request {
@@ -473,7 +500,7 @@ mod tests {
         assert_eq!(h.len(), 64);
         assert!(!h.contains(&a));
         let (_, dir) = setup("cfg");
-        let c = Config { enabled: true, allow_write: false, port: 5000, token_hash: h.clone(), mask: false };
+        let c = Config { enabled: true, allow_write: false, port: 5000, token_hash: h.clone(), folders: Vec::new(), mask: false };
         c.save(&dir).unwrap();
         let on_disk = fs::read_to_string(dir.join("mcp.json")).unwrap();
         assert!(on_disk.contains(&h) && !on_disk.contains(&a), "the token itself is never written");
@@ -524,4 +551,19 @@ mod tests {
         running.stop();
         assert!(TcpListener::bind(("127.0.0.1", port)).is_ok(), "the port is free again after stopping");
     }
+
+    #[test]
+    fn the_audit_log_is_read_newest_first_and_bad_lines_are_skipped() {
+        let dir = std::env::temp_dir().join(format!("nf-audit-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        for tool in ["a", "b", "c"] {
+            write_audit(&dir, &Audit { tool: tool.into(), write: false, ok: true, detail: "d".into() });
+        }
+        fs::OpenOptions::new().append(true).open(audit_path(&dir)).unwrap().write_all(b"not json\n").unwrap();
+        let rows = read_audit(&dir, 2);
+        assert_eq!(rows.iter().map(|r| r.tool.as_str()).collect::<Vec<_>>(), vec!["c", "b"]);
+        assert!(read_audit(&dir.join("missing"), 5).is_empty());
+    }
+
 }

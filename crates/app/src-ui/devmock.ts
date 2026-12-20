@@ -106,7 +106,7 @@ const secrets: SecretFull[] = [
   { id: "s1", name: "Build server login", kind: "Password", username: "ci", secret: "demo-only-not-a-real-secret", url: "https://ci.example.com", notes: "", updated_ms: now() - 86_400_000 },
   { id: "s2", name: "Example API key", kind: "API key", username: "", secret: "demo-key-0000-1111", url: "", notes: "", updated_ms: now() - 5 * 86_400_000 },
 ];
-const mcp = { enabled: false, allow_write: false, running: false, port: 47821, url: "http://127.0.0.1:47821/mcp", token_set: true, audit_log: "/demo/mcp-audit.log" };
+const mcp = { enabled: false, allow_write: false, running: false, port: 47821, url: "http://127.0.0.1:47821/mcp", token_set: true, audit_log: "/demo/mcp-audit.log", folders: [] as string[] };
 
 // ---- helpers --------------------------------------------------------------------------------------
 
@@ -181,6 +181,12 @@ const handlers: Handlers = {
   attachment_url: ({ target }) => target,
   add_image: ({ name }) => name,
   mcp_status: () => ({ ...mcp }),
+  mcp_set_folders: ({ folders }) => { mcp.folders = folders; return { ...mcp }; },
+  mcp_audit: () => [
+    { ts_ms: Date.now() - 60_000, tool: "search_notes", write: false, ok: true, detail: "3 of 3 notes" },
+    { ts_ms: Date.now() - 45_000, tool: "read_note", write: false, ok: true, detail: "id=Projects/Roadmap.md" },
+    { ts_ms: Date.now() - 20_000, tool: "update_note", write: true, ok: false, detail: "blocked: read-only" },
+  ],
   mcp_set: ({ enabled, allowWrite }) => { if (enabled != null) { mcp.enabled = enabled; mcp.running = enabled; } if (allowWrite != null) mcp.allow_write = allowWrite; return { ...mcp }; },
   mcp_new_token: () => { mcp.token_set = true; return "nfmcp_DEMO-TOKEN-NOT-REAL"; },
   // Add &locked to the URL to see the lock page; "Unlock" then succeeds.
