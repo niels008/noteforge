@@ -34,7 +34,7 @@ const pairs: [string, string, number, string][] = [
   ["--text", "--card", TEXT, "text on cards"], ["--muted", "--card", TEXT, "muted text on cards"], ["--muted", "--row", TEXT, "muted text on rows"], ["--muted", "--chip", TEXT, "muted text in chips"],
   ["--frame-text", "--frame", TEXT, "sidebar text"], ["--frame-muted", "--frame", TEXT, "sidebar muted text"], ["--frame-text", "--frame-active", TEXT, "active sidebar item"], ["--frame-muted", "--frame-hover", TEXT, "muted text on hover"],
   ["--danger", "--card", TEXT, "danger text"], ["--event-text", "--event-bg", TEXT, "calendar event text"], ["--card", "--text", TEXT, "primary button"],
-  ["--on-accent", "--accent", TEXT, "selected day / today marker"], ["--on-danger", "--danger", TEXT, "delete confirmation / error"],
+  ["--on-accent-fill", "--accent-fill", TEXT, "selected day / today marker"], ["--on-danger", "--danger", TEXT, "delete confirmation / error"],
   ["--accent", "--card", TEXT, "links and blue text on cards"], ["--accent", "--frame", TEXT, "blue text on the frame"], ["--accent", "--row", TEXT, "blue text on rows"],
   ["--frame-muted", "--frame-active", TEXT, "muted text on the selected row"], ["--muted", "--frame", TEXT, "muted text on the frame"], ["--text", "--row", TEXT, "text on rows"], ["--text", "--chip", TEXT, "text in chips"],
   ["--danger", "--row", TEXT, "danger text on rows"], ["--danger", "--frame", TEXT, "danger text on the frame"], ["--text", "--event-bg", TEXT, "text on events"],

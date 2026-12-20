@@ -148,8 +148,8 @@ body.note-wide #page { display: none; }
 .day-pill b { font-size: 23px; line-height: 1.2; }
 .day-pill span { font-size: 13px; color: var(--muted); font-weight: 600; }
 .day-pill:hover { background: var(--row); }
-.day-pill.selected { background: var(--accent); color: var(--on-accent); }
-.day-pill.selected span { color: var(--on-accent); }
+.day-pill.selected { background: var(--accent-fill); color: var(--on-accent-fill); }
+.day-pill.selected span { color: var(--on-accent-fill); }
 .summary { margin: 4px 0 18px; padding: 0 0 14px; border-bottom: 1px solid var(--line); font-size: 15px; color: var(--muted); }
 
 /* ---- kanban -------------------------------------------------------------------------------------- */
@@ -190,7 +190,7 @@ body.note-wide #page { display: none; }
 .blk .b-time { width: 100%; opacity: .75; }
 .blk:hover { filter: brightness(.96); }
 .now-line { position: absolute; left: 52px; right: 0; height: 2px; background: var(--accent); pointer-events: none; z-index: 2; }
-.now-line span { position: absolute; left: -50px; top: -10px; background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 700; border-radius: 6px; padding: 1px 7px; }
+.now-line span { position: absolute; left: -50px; top: -10px; background: var(--accent-fill); color: var(--on-accent-fill); font-size: 11px; font-weight: 700; border-radius: 6px; padding: 1px 7px; }
 .month-head { display: grid; grid-template-columns: repeat(7, 1fr); color: var(--muted); font-weight: 600; font-size: 13px; padding: 0 4px 6px; }
 .month-body { flex: 1; min-height: 0; display: grid; grid-auto-rows: minmax(104px, 1fr); overflow-y: auto; }
 .month-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
@@ -198,7 +198,7 @@ body.note-wide #page { display: none; }
 .month-cell:first-child { border-left: none; }
 .month-cell.other { opacity: .5; }
 .month-num { align-self: flex-start; background: none; border: none; border-radius: 999px; width: 26px; height: 26px; font-weight: 600; color: var(--text); }
-.month-cell.today .month-num { background: var(--accent); color: var(--on-accent); }
+.month-cell.today .month-num { background: var(--accent-fill); color: var(--on-accent-fill); }
 .mini { border-radius: 8px; padding: 1px 7px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .mini.event { background: var(--event-bg); color: var(--event-text); font-weight: 600; }
 .mini.task { background: var(--task-bg); }
@@ -290,7 +290,7 @@ dialog input { width: 100%; border: none; border-radius: 8px; background: var(--
 .pal-row.none { color: #8e8e96; cursor: default; }
 .pal-row .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .pal-row .kind { color: #8e8e96; font-size: 12.5px; }
-.kind-pill { background: var(--accent); color: var(--on-accent); border-radius: 6px; padding: 3px 14px; font-weight: 700; font-size: 13px; }
+.kind-pill { background: var(--accent-fill); color: var(--on-accent-fill); border-radius: 6px; padding: 3px 14px; font-weight: 700; font-size: 13px; }
 .kind-pill.task { background: #3b64c9; } .kind-pill.note { background: #8a4fd0; }
 .pal-hint { padding: 10px 24px 14px; color: #8e8e96; font-size: 12.5px; }
 .pal-hint code { background: #26262b; border-radius: 6px; padding: 1px 6px; }
@@ -402,7 +402,7 @@ button.more:hover { text-decoration: underline; }
   --accent: #c2410c; --danger: #c4202f; /* flame orange (selection, links, focus, primary buttons), destructive */
   --event-bg: #ffe6d3; --event-text: #5c2308; --task-bg: #f2f3f5;
   --pr-0: #7b7f8a; --pr-1: #2563eb; --pr-2: #b45309; --pr-3: #c81e1e; /* task ring colours: at least 3:1 on white */
-  --ok: #15803d; --border-input: #868a95; --on-accent: #ffffff; --on-danger: #ffffff; /* text on a filled accent / danger background */
+  --ok: #15803d; --border-input: #868a95; --accent-fill: #ff8a1f; --on-accent-fill: #2a1203; --on-danger: #ffffff; /* text on a filled accent / danger background */
 }
 /* A dark palette like the JetBrains IDEs' new UI: a deep frame, lighter "islands", hairline borders and a blue selection. */
 :root[data-theme="ui-dark"] {
@@ -412,7 +412,7 @@ button.more:hover { text-decoration: underline; }
   --accent: #ff9a4d; --danger: #f2807f; /* flame orange (selection, links, focus), destructive */
   --event-bg: #54301c; --event-text: #fbeadd; --task-bg: #34363b;
   --pr-0: #b9b6b0; --pr-1: #6aa8f7; --pr-2: #f0a62b; --pr-3: #f58a8a;
-  --ok: #4ade80; --border-input: #7d8088; --on-accent: #1d0d03; --on-danger: #1c1011;
+  --ok: #4ade80; --border-input: #7d8088; --accent-fill: #ff9a4d; --on-accent-fill: #1d0d03; --on-danger: #1c1011;
 }
 :root[data-theme="ui-dark"] .chip.red { background: oklch(0.3 0.08 27); color: oklch(0.8 0.12 25); }
 :root[data-theme="ui-dark"] .chip.green { background: oklch(0.3 0.06 150); color: oklch(0.85 0.12 150); }
@@ -902,7 +902,7 @@ body.widget #widget-root { width: 100%; }
 .searchbar { height: 30px; border-radius: 8px; padding: 0 12px; }
 .vault-chip { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px 0 6px; border: 0; border-radius: 8px; background: transparent; color: var(--frame-text); font-weight: 600; }
 .vault-chip:hover { background: var(--frame-hover); }
-.vault-badge { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; background: var(--accent); color: var(--on-accent); font-size: 12px; font-weight: 700; }
+.vault-badge { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; background: var(--accent-fill); color: var(--on-accent-fill); font-size: 12px; font-weight: 700; }
 .tb-left { align-items: center; }
 
 /* the status bar */
@@ -921,7 +921,7 @@ body.sidebar-hidden #sidebar { display: none; }
 .nav-group { white-space: nowrap; }
 .nav-group span { overflow: hidden; text-overflow: ellipsis; }
 .strip-btn { position: relative; }
-.strip-badge { position: absolute; top: 1px; right: 0; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-size: 10px; font-weight: 700; line-height: 15px; text-align: center; }
+.strip-badge { position: absolute; top: 1px; right: 0; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px; background: var(--accent-fill); color: var(--on-accent-fill); font-size: 10px; font-weight: 700; line-height: 15px; text-align: center; }
 
 /* the assistant drawer */
 #assistant { position: fixed; z-index: 30; top: calc(48px / var(--zoom, 1)); bottom: 34px; right: 8px; width: min(440px, calc(100vw - 16px)); display: flex; flex-direction: column; padding: 0; overflow: hidden; box-shadow: 0 18px 50px rgba(0,0,0,.45); }
