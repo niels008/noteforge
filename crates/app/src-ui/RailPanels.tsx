@@ -12,6 +12,7 @@ import { saveEvent } from "./events";
 import { ask, call, toast } from "./ui";
 import { recordMeeting } from "./MeetPrompt";
 import { EventDone, EventRow, TaskRow } from "./components/task-row";
+import { joinLabel } from "./joinlink";
 import { TagEditor } from "./components/tag-editor";
 import { useAutosave } from "./components/use-autosave";
 import { Button } from "./components/ui/button";
@@ -225,7 +226,7 @@ export function EventDetail({ id }: { id: string }) {
 
 // An event from Google Calendar: read-only here (change it in Google Calendar). Meet events can be joined and recorded.
 function GoogleEventView({ e }: { e: EventView }) {
-  const meet = /https:\/\/meet\.google\.com\/\S+/.exec(e.notes)?.[0] ?? null;
+  const meet = e.link;
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-2"><Icon name="calendar" className="size-4" /><span className="grow text-sm text-muted-foreground">Google Calendar · read-only</span><CloseButton /></div>
@@ -233,7 +234,7 @@ function GoogleEventView({ e }: { e: EventView }) {
       <div className="text-sm">{e.date}{e.start ? ` · ${e.start}${e.end ? `–${e.end}` : ""}` : " · all day"}</div>
       {meet && (
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => void call("open_external", { url: meet }).catch((er) => toast(String(er), true))}>Join Meet</Button>
+          <Button onClick={() => void call("open_external", { url: meet }).catch((er) => toast(String(er), true))}>{joinLabel(meet)}</Button>
           <Button variant="default" onClick={() => void recordMeeting(e.id)}><Icon name="mic" />Record this meeting</Button>
         </div>
       )}
@@ -251,7 +252,7 @@ function EventForm({ e }: { e: EventView }) {
   useEffect(() => { call("note_names").then(setNames).catch(() => {}); }, []);
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-center gap-2">{e.readonly ? <span className="dot-red big" /> : <label className="flex cursor-pointer items-center gap-2 text-sm"><EventDone e={e} />Done</label>}<span className="grow" /><CloseButton /></div>
+      <div className="flex items-center gap-2">{e.readonly ? <span className="dot-red big" /> : <label className="flex cursor-pointer items-center gap-2 text-sm"><EventDone e={e} />Done</label>}<span className="grow" />{e.link && <Button size="sm" onClick={() => void call("open_external", { url: e.link! }).catch((er) => toast(String(er), true))}><Icon name="video" className="size-3.5" />{joinLabel(e.link)}</Button>}<CloseButton /></div>
       <Input className={TITLE} value={title} placeholder="Event title" aria-label="Title" onChange={(ev) => { setTitle(ev.target.value); text.schedule(); }} />
       <div className="flex flex-wrap gap-2">
         <DatePicker className="w-auto" aria-label="Date" value={e.date} onChange={(d) => { if (d) void save({ date: d }); }} />

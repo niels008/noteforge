@@ -139,6 +139,8 @@ pub struct EventView {
     pub done: bool,
     /// Comes from Google Calendar: shown, but not editable here.
     pub readonly: bool,
+    /// The online meeting (Google Meet, Zoom or Teams) of the event, to join with one click.
+    pub link: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1207,6 +1209,7 @@ impl Notes {
                 tags: e.tags.iter().cloned().collect(),
                 done: e.done,
                 readonly: false,
+                link: crate::gcal::meet_link(&e.notes),
             })
             .collect();
         out.sort_by(|a, b| (&a.date, &a.start, &a.id).cmp(&(&b.date, &b.start, &b.id)));

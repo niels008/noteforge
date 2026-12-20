@@ -9,6 +9,8 @@ import { Badge, TagBadge } from "./ui/badge";
 import { Icon } from "./ui/icon";
 import { Checkbox } from "./ui/checkbox";
 import { saveEvent } from "../events";
+import { call, toast } from "../ui";
+import { joinLabel } from "../joinlink";
 import { celebrate } from "../motion";
 import { FolderPick, PriorityPick, StatusLozenge } from "./task-parts";
 
@@ -54,6 +56,16 @@ export function EventDone({ e }: { e: EventView }) {
     onCheckedChange={(on) => { void saveEvent(e, { done: on }).then(() => { if (on) setTimeout(() => celebrate(e.id), 240); }); }} />;
 }
 
+/** A small video button that opens the meeting link without opening the event. */
+export function JoinIcon({ link, className = "" }: { link: string; className?: string }) {
+  return (
+    <button type="button" className={"join-icon " + className} title={joinLabel(link)} aria-label={joinLabel(link)}
+      onPointerDown={(ev) => ev.stopPropagation()} onClick={(ev) => { ev.stopPropagation(); void call("open_external", { url: link }).catch((er) => toast(String(er), true)); }}>
+      <Icon name="video" className="size-3.5" />
+    </button>
+  );
+}
+
 export function EventRow({ e, showDate = false, compact = false }: { e: EventView } & RowOpts) {
   const when = [showDate && shortDate(e.date), e.start ? timeLabel(e.start) + (e.end ? "–" + timeLabel(e.end) : "") : "All day"].filter(Boolean).join(" ");
   return (
@@ -65,6 +77,7 @@ export function EventRow({ e, showDate = false, compact = false }: { e: EventVie
         <div className="title">{e.title || "Untitled"}</div>
         <div className="meta"><span className="muted">{when}</span>{tagsOf(e.tags).slice(0, 3).map((tg) => <TagBadge key={tg.id} tag={tg} />)}</div>
       </div>
+      {e.link && <JoinIcon link={e.link} />}
     </div>
   );
 }

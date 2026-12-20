@@ -8,4 +8,8 @@ done: boolean,
 /**
  * Comes from Google Calendar: shown, but not editable here.
  */
-readonly: boolean, };
+readonly: boolean, 
+/**
+ * The online meeting (Google Meet, Zoom or Teams) of the event, to join with one click.
+ */
+link: string | null, };

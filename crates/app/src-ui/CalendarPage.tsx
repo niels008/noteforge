@@ -16,6 +16,7 @@ import { S, activeProduct, calendarOnlyProduct, eventsOn, productFiling, product
 import { Monogram } from "./ProductSwitcher";
 import { Switch } from "./components/ui/switch";
 import { call, toast } from "./ui";
+import { JoinIcon } from "./components/task-row";
 import { Button } from "./components/ui/button";
 import { DatePicker } from "./components/ui/date-picker";
 import { TimePicker } from "./components/ui/time-picker";
@@ -203,6 +204,7 @@ function EventBlockView({ b, style, dragging, onDrag }: { b: EventBlock; style: 
       <span className="dot-red" />
       <div className="b-title" title={`${e.title || "Untitled"}, ${label(e)}`}><ProductMark e={e} /> {e.title || "Untitled"}</div>
       <div className="b-time">{dragging ? `${timeLabel(hhmm(b.start))}–${timeLabel(hhmm(b.end))}` : label(e)}</div>
+      {e.link && <JoinIcon link={e.link} className="on-block" />}
       {!e.readonly && <div className="resize-handle" title="Drag to change the end time" onPointerDown={(ev) => onDrag(ev, e, "resize")} />}
     </div>
   );

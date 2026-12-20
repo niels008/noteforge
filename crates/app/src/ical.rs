@@ -109,9 +109,7 @@ fn parse_when(params: &str, value: &str) -> Option<When> {
 }
 
 fn find_meet(text: &str) -> Option<String> {
-    let i = text.find("https://meet.google.com/")?;
-    let url: String = text[i..].chars().take_while(|c| !c.is_whitespace() && !matches!(c, '<' | '>' | '"' | '\\' | ')')).collect();
-    meet_link(&url)
+    meet_link(text)
 }
 
 fn parse_raw(text: &str, me: &mut Option<String>) -> Vec<Raw> {

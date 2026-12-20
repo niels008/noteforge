@@ -238,7 +238,7 @@ fn query_of(request_line: &str) -> Vec<(String, String)> {
 
 /// Only these hosts may be opened from the window.
 pub fn allowed_external(url: &str) -> bool {
-    url.strip_prefix("https://").and_then(|r| r.split(['/', '?', '#']).next()).is_some_and(|host| ["meet.google.com", "calendar.google.com", "console.cloud.google.com"].contains(&host))
+    url.strip_prefix("https://").and_then(|r| r.split(['/', '?', '#']).next()).is_some_and(|host| ["meet.google.com", "calendar.google.com", "console.cloud.google.com", "zoom.us", "teams.microsoft.com", "teams.live.com"].contains(&host) || host.ends_with(".zoom.us"))
 }
 
 pub fn open_in_browser(url: &str) {
@@ -250,14 +250,41 @@ pub fn open_in_browser(url: &str) {
     let _ = std::process::Command::new("xdg-open").arg(url).spawn();
 }
 
-/// A Google Meet address, if the text has one (`https://meet.google.com/abc-defg-hij`).
+/// The address of an online meeting in some text: Google Meet, Zoom or Microsoft Teams. Nothing else is taken
+/// (so a random link in an event description is never shown as a "Join" button).
 pub fn meet_link(text: &str) -> Option<String> {
-    let i = text.find("https://meet.google.com/")?;
-    let rest = &text[i..];
-    let end = rest.find(|c: char| c.is_whitespace() || c == '"' || c == '<' || c == '>' || c == ')').unwrap_or(rest.len());
-    let url = &rest[..end];
-    let code = url.trim_start_matches("https://meet.google.com/").split(['?', '#']).next().unwrap_or("");
-    (!code.is_empty() && code.len() <= 40 && code.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')).then(|| format!("https://meet.google.com/{code}"))
+    let mut from = 0;
+    while let Some(i) = text[from..].find("https://") {
+        let start = from + i;
+        let rest = &text[start..];
+        let end = rest.find(|c: char| c.is_whitespace() || matches!(c, '"' | '<' | '>' | ')' | '\\' | '\'' | ',')).unwrap_or(rest.len());
+        if let Some(url) = call_url(&rest[..end]) {
+            return Some(url);
+        }
+        from = start + "https://".len();
+    }
+    None
+}
+
+fn call_url(url: &str) -> Option<String> {
+    let after = url.strip_prefix("https://")?;
+    let (host, path) = after.split_once('/').map(|(h, p)| (h, format!("/{p}"))).unwrap_or((after, String::new()));
+    let host = host.to_ascii_lowercase();
+    let no_frag = path.split('#').next().unwrap_or("");
+    let route = no_frag.split('?').next().unwrap_or("");
+    let plain = |s: &str| s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    if host == "meet.google.com" {
+        let code = route.trim_start_matches('/');
+        return (!code.is_empty() && code.len() <= 40 && plain(code)).then(|| format!("https://meet.google.com/{code}"));
+    }
+    let zoom = host == "zoom.us" || host.ends_with(".zoom.us");
+    let teams = host == "teams.microsoft.com" && (route.starts_with("/l/meetup-join/") || route.starts_with("/meet/"));
+    let teams_live = host == "teams.live.com" && route.starts_with("/meet/");
+    let zoom_ok = zoom && (route.starts_with("/j/") || route.starts_with("/my/") || route.starts_with("/wc/join/"));
+    if (zoom_ok || teams || teams_live) && url.len() <= 400 && !host.contains(['@', ':']) {
+        return Some(format!("https://{host}{no_frag}"));
+    }
+    None
 }
 
 /// Downloads the secret iCal address and reads the events from two weeks ago to three months ahead.
@@ -715,7 +742,7 @@ impl Gcal {
         self.inner.lock().unwrap().events.iter().map(|e| EventView {
             id: format!("g:{}", e.id),
             title: e.title.clone(),
-            notes: e.meet.as_ref().map(|m| format!("Google Meet: {m}")).unwrap_or_default(),
+            notes: e.meet.as_ref().map(|m| format!("Meeting link: {m}")).unwrap_or_default(),
             date: e.date.clone(),
             start: e.start.clone(),
             end: e.end.clone(),
@@ -723,6 +750,7 @@ impl Gcal {
             tags: vec![],
             done: false,
             readonly: true,
+            link: e.meet.clone(),
         }).collect()
     }
 
@@ -1094,7 +1122,13 @@ mod tests {
     fn meet_links_are_found_and_nothing_else() {
         assert_eq!(meet_link("join https://meet.google.com/abc-defg-hij?authuser=0 now").as_deref(), Some("https://meet.google.com/abc-defg-hij"));
         assert_eq!(meet_link("https://meet.google.com/lookup/abc").as_deref(), None);
-        assert_eq!(meet_link("https://zoom.us/j/123"), None);
+        assert_eq!(meet_link("https://zoom.us/j/123?pwd=abc").as_deref(), Some("https://zoom.us/j/123?pwd=abc"));
+        assert_eq!(meet_link("see https://acme.zoom.us/j/99, then").as_deref(), Some("https://acme.zoom.us/j/99"));
+        assert_eq!(meet_link("https://teams.microsoft.com/l/meetup-join/19%3ameeting_x/0?context=1").as_deref(), Some("https://teams.microsoft.com/l/meetup-join/19%3ameeting_x/0?context=1"));
+        assert_eq!(meet_link("https://zoom.us.evil.example/j/1"), None, "the host must be Zoom itself");
+        assert_eq!(meet_link("https://example.com/j/123"), None);
+        assert_eq!(meet_link("https://teams.microsoft.com/l/channel/x"), None, "only meeting links");
+        assert_eq!(meet_link("docs https://example.com/a then https://meet.google.com/abc-defg-hij").as_deref(), Some("https://meet.google.com/abc-defg-hij"));
         assert_eq!(meet_link("https://meet.google.com/"), None);
     }
 
