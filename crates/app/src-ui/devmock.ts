@@ -108,6 +108,8 @@ const secrets: SecretFull[] = [
   { id: "s2", name: "Example API key", kind: "API key", username: "", secret: "demo-key-0000-1111", url: "", notes: "", updated_ms: now() - 5 * 86_400_000 },
 ];
 let vaultEncrypted = false;
+let backupKey = false;
+let backups: { name: string; path: string; size: number; modified_ms: number }[] = [];
 const mcp = { enabled: false, allow_write: false, running: false, port: 47821, url: "http://127.0.0.1:47821/mcp", token_set: true, audit_log: "/demo/mcp-audit.log", folders: [] as string[] };
 
 // ---- helpers --------------------------------------------------------------------------------------
@@ -198,6 +200,15 @@ const handlers: Handlers = {
   vault_encryption_status: () => vaultEncrypted,
   vault_encrypt: () => { vaultEncrypted = true; return "3f2a9c1d-b7e04a55-9c3d12ef-0a8b6d71-e45c2f90-1b7a3d68-c0e9f512-84ad6b37"; },
   vault_decrypt: () => { vaultEncrypted = false; return 12; },
+  backup_status: () => ({ folder: "~/Documents/Noteforge Backups", has_key: backupKey, backups: backups.slice() }),
+  backup_create: () => {
+    const first = !backupKey;
+    backupKey = true;
+    const item = { name: "Noteforge 2026-12-20 093012.nfbackup", path: "~/Documents/Noteforge Backups/Noteforge 2026-12-20 093012.nfbackup", size: 184_320, modified_ms: Date.now() };
+    backups = [item, ...backups];
+    return { path: item.path, notes: 12, data_files: 3, recovery_key: first ? "9d41c7a2-5be08f13-a6c3d927-0e1b4f58-73c9a2d0-b8e615f4-2a7d90c3-e4f1b682" : null };
+  },
+  backup_restore: () => ({ notes_added: 2, notes_as_copy: 1, notes_unchanged: 9, planner_merged: true, data_added: 0, data_kept: 3 }),
   unlock: () => new Promise<void>((done) => setTimeout(() => { locked = false; done(); }, 4000)),
   permissions_status: () => ({ ...perms }),
   disk_encryption_status: () => (new URLSearchParams(location.search).has("nodisk") ? false : true),

@@ -21,6 +21,7 @@ import { Icon } from "./components/ui/icon";
 import { GoogleCard } from "./GoogleSettings";
 import { JiraCard } from "./JiraSettings";
 import { VaultEncryption } from "./VaultEncryption";
+import { Backup } from "./Backup";
 import { McpActivity, McpFolders } from "./McpExtras";
 import { CustomersSettings } from "./CustomersSettings";
 import { ProductsSettings } from "./ProductsSetup";
@@ -171,6 +172,7 @@ function VaultCard() {
       {encrypted === true && <div className="text-sm text-muted-foreground">FileVault is on, so the vault is encrypted on this disk.</div>}
       <VaultEncryption />
       <AutoLockRow />
+      <Backup />
       <div className="text-sm text-muted-foreground">Your notes are plain Markdown files in this folder. Point it at another folder of Markdown notes to use those here, or at a new empty folder to start fresh (it gets the tutorial). Files are never deleted when you switch.</div>
     </div>
   );

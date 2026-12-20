@@ -5,6 +5,9 @@
 //
 // Tauri turns Rust's snake_case argument names into camelCase on the JavaScript side (allow_write -> allowWrite).
 
+import type { BackupCreated } from "./bindings/BackupCreated";
+import type { BackupStatus } from "./bindings/BackupStatus";
+import type { RestoreReport } from "./bindings/RestoreReport";
 import type { BookView } from "./bindings/BookView";
 import type { BriefSettings } from "./bindings/BriefSettings";
 import type { BriefStatus } from "./bindings/BriefStatus";
@@ -101,6 +104,9 @@ export interface Commands {
   vault_encryption_status: Cmd<{}, boolean>;
   vault_encrypt: Cmd<{}, string>;
   vault_decrypt: Cmd<{}, number>;
+  backup_status: Cmd<{}, BackupStatus>;
+  backup_create: Cmd<{}, BackupCreated>;
+  backup_restore: Cmd<{ path: string; recoveryKey?: string | null }, RestoreReport>;
   lock_app: Cmd<{}, void>;
   permissions_status: Cmd<{}, Permissions>;
   disk_encryption_status: Cmd<{}, boolean | null>;

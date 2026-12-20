@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 
 // Commands live in main.rs and in feature modules (meetapp.rs), all registered in main.rs.
 const main = readFileSync(new URL("../src/main.rs", import.meta.url), "utf8");
-const rust = main + ["meetapp", "perms", "gcal", "jira", "confluence", "products", "discovery", "customers", "customer_import", "ask", "brief", "po", "recap", "claude", "widget", "snapshot"].map((m) => readFileSync(new URL(`../src/${m}.rs`, import.meta.url), "utf8")).join("\n");
+const rust = main + ["meetapp", "perms", "gcal", "jira", "confluence", "products", "discovery", "customers", "customer_import", "ask", "brief", "po", "recap", "claude", "widget", "snapshot", "backup"].map((m) => readFileSync(new URL(`../src/${m}.rs`, import.meta.url), "utf8")).join("\n");
 const api = readFileSync(new URL("./api.ts", import.meta.url), "utf8");
 
 const camel = (s: string) => s.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());

@@ -124,6 +124,7 @@ Nothing is sent to an external service; the model runs on the user's machine.
 ## Security and privacy notes
 
 - Secrets live in `secrets.vault` (AES-256-GCM, key only in the OS keychain), not in notes or the repository. The app can be locked (`applock.rs`): on demand, and automatically after an idle time (Settings, default 15 minutes; `autolock.ts` in the UI restarts the app onto the lock page, and a running recording postpones it).
+- Backups (`crates/app/src/backup.rs`): one `.nfbackup` file of chunked AES-256-GCM (64 KiB chunks, counter nonces, last chunk marked in the associated data) holding vault files, the planner as sync envelopes, and data files. Files are read and written through `AppHost`, the same path sync uses, so an encrypted vault backs up as plain content inside the archive and restores re-encrypted. The key (`backup-key` in the keychain bundle) is shown once as a recovery key. Restore never overwrites and reads the whole archive before changing anything.
 - Notes are plain `.md` files in the vault folder and are not encrypted by Noteforge: use full-disk encryption.
 - Jira, Google Calendar and iCal access is read only; credentials are in the OS keychain, never in files.
 - Sync uses Noise-encrypted connections with pinned keys, only while sync is on.

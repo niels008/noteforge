@@ -6,6 +6,11 @@ When a feature is added, add a scenario to `scripts/whats-new/record.py`, record
 
 ## 2026-12-20
 
+### Encrypted backup and restore
+**Settings > Your vault > Back up now** saves your notes, tasks, events and customer data in one encrypted file. The first time it shows the backup key once; keep it in a password manager. **Restore** never overwrites: a note you already have stays, and the backup's version is saved next to it as "(from backup)".
+
+![Backup and restore](backup.gif)
+
 ### The record prompt names the customer
 When a call starts, "Record this meeting?" now says which customer from your list it looks like, based on the title and the attendees' company (never their addresses). The note gets that customer after the recording, as before.
 

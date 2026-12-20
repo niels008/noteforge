@@ -13,10 +13,10 @@ import { setSettingsSection } from "./settingsIndex";
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** The recovery key, shown once, with a copy button and the "I saved it" tick that unlocks the next step. */
-export function RecoveryKeyBox({ recovery, saved, setSaved }: { recovery: string; saved: boolean; setSaved: (v: boolean) => void }) {
+export function RecoveryKeyBox({ recovery, saved, setSaved, intro }: { recovery: string; saved: boolean; setSaved: (v: boolean) => void; intro?: string }) {
   return (
     <div className="flex flex-col gap-3 text-sm">
-      <p className="m-0">The vault is encrypted. Save this key somewhere safe, for example in a password manager. It is shown only now and Noteforge does not keep it. You need it if the keychain on this computer is reset, or to open the vault on another computer.</p>
+      <p className="m-0">{intro ?? "The vault is encrypted. Save this key somewhere safe, for example in a password manager. It is shown only now and Noteforge does not keep it. You need it if the keychain on this computer is reset, or to open the vault on another computer."}</p>
       <code className="flex select-all flex-wrap gap-x-1 rounded-md border border-border bg-muted p-3 text-base" aria-label="Recovery key">{recovery.split("-").map((g, i, all) => <span key={i}>{i < all.length - 1 ? g + "-" : g}</span>)}</code>
       <div><Button onClick={() => { void navigator.clipboard.writeText(recovery).then(() => toast("Recovery key copied"), () => toast("Copy failed: select the key and copy it by hand", true)); }}>Copy key</Button></div>
       <label className="flex items-center gap-2"><Checkbox aria-label="I saved the recovery key" checked={saved} onCheckedChange={(v) => setSaved(v === true)} />I saved the recovery key</label>
