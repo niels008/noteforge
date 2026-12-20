@@ -30,7 +30,13 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Select } from "./components/ui/select";
 
 const TITLE = "h-auto rounded-none shadow-none w-full border-0 bg-transparent px-0 py-1.5 text-2xl font-bold tracking-tight outline-none placeholder:text-muted-foreground focus-visible:outline-0";
-const GroupTitle = ({ children }: { children: string }) => <div className="group-title">{children}</div>;
+/** One section of the Inbox list: its own bordered group with a title and how many items it holds. */
+const RailGroup = ({ title, count, tone, children }: { title: string; count: number; tone?: "alert"; children: React.ReactNode }) => (
+  <section className={`rail-group${tone ? " " + tone : ""}`} aria-label={title}>
+    <header className="rail-group-head"><h3>{title}</h3><span className="count">{count}</span></header>
+    {children}
+  </section>
+);
 
 function CloseButton() {
   return <Button variant="ghost" className="size-8 px-0" title="Close" aria-label="Close" onClick={closeItem}><Icon name="x" /></Button>;
@@ -45,6 +51,8 @@ export function InboxPanel() {
   const overdue = top.filter((t) => t.due && t.due < today);
   const inbox = top.filter((t) => !t.due);
   const todays = dayEntries(today);
+  const todayEvents = todays.flatMap((en) => (en.kind === "event" ? [en] : []));
+  const todayTasks = todays.flatMap((en) => (en.kind === "task" ? [en] : []));
   return (
     <>
       <header className="rail-head"><h2>Inbox</h2></header>
@@ -53,12 +61,10 @@ export function InboxPanel() {
           onKeyDown={(e) => { if (e.key === "Enter" && text.trim()) { const v = text; setText(""); void createTaskFromText(v); } }} />
       </div>
       <div className="list">
-        {overdue.length > 0 && <GroupTitle>Overdue</GroupTitle>}
-        {overdue.map((t) => <TaskRow key={t.id} t={t} showDate compact />)}
-        {inbox.length > 0 && <GroupTitle>Inbox</GroupTitle>}
-        {inbox.map((t) => <TaskRow key={t.id} t={t} compact />)}
-        {todays.length > 0 && <GroupTitle>Today</GroupTitle>}
-        {todays.map((en) => (en.kind === "task" ? <TaskRow key={en.key.id} t={en.t} compact /> : <EventRow key={en.key.id} e={en.e} compact />))}
+        {overdue.length > 0 && <RailGroup title="Overdue" count={overdue.length} tone="alert">{overdue.map((t) => <TaskRow key={t.id} t={t} showDate compact />)}</RailGroup>}
+        {inbox.length > 0 && <RailGroup title="Inbox" count={inbox.length}>{inbox.map((t) => <TaskRow key={t.id} t={t} compact />)}</RailGroup>}
+        {todayEvents.length > 0 && <RailGroup title="Today" count={todayEvents.length}>{todayEvents.map((en) => <EventRow key={en.key.id} e={en.e} compact />)}</RailGroup>}
+        {todayTasks.length > 0 && <RailGroup title="Due today" count={todayTasks.length}>{todayTasks.map((en) => <TaskRow key={en.key.id} t={en.t} compact />)}</RailGroup>}
         {!overdue.length && !inbox.length && !todays.length && <div className="empty-note small">All clear.</div>}
       </div>
     </>
