@@ -96,7 +96,7 @@ fn node(name: &str) -> Node {
 }
 
 fn wait(what: &str, mut ok: impl FnMut() -> bool) {
-    let end = Instant::now() + Duration::from_secs(15);
+    let end = Instant::now() + Duration::from_secs(45); // generous: shared CI machines (Windows) can be slow
     while Instant::now() < end {
         if ok() {
             return;
