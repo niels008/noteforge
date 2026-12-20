@@ -15,7 +15,6 @@ import { handOff, summarizeSteps, takeHandOff } from "../transfer";
 import { Button, Chip } from "./ui/button";
 import { Card } from "./ui/card";
 import { Icon } from "./ui/icon";
-import { Textarea } from "./ui/input";
 
 interface Turn extends AskTurn { sources?: AskSource[]; error?: string; /** The question this answers (assistant only). */ q?: string; /** What was open when this was asked (assistant only): drafts apply to that note. */ focus?: AskFocus | null; /** What Claude looked up in your notes while answering. */ steps?: string[] }
 
@@ -109,6 +108,8 @@ function useAskChat(noteId: string | null, initial?: string, getFocus?: () => As
 /** `noteId` limits the answers to that one note (a meeting); without it the chat looks through all notes. */
 export function AskChat({ noteId = null, examples, placeholder, onOpen, initial, home = false }: { noteId?: string | null; examples: string[]; placeholder: string; onOpen?: () => void; initial?: string; home?: boolean }) {
   const { turns, setTurns, input, setInput, live, ready, cloud, end, busy, send, retry } = useAskChat(noteId, initial);
+  const box = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { const el = box.current; if (el) { el.style.height = "auto"; el.style.height = Math.min(el.scrollHeight, 200) + "px"; } }, [input]);
 
   // The start screen: a greeting, one large rounded field, and recipes (ready-made questions) below it.
   if (home && turns.length === 0 && !busy) {
@@ -166,17 +167,15 @@ export function AskChat({ noteId = null, examples, placeholder, onOpen, initial,
       )}
       {cloud && turns.length > 0 && <div className="text-xs text-muted-foreground">Answered by Claude. Your question and the matching passages (personal details masked) were sent to Anthropic. Turn this off in Settings.</div>}
       <div ref={end} />
-      <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); void send(input); }}>
-        <Textarea aria-label={noteId ? "Ask about this note" : "Ask your notes"} rows={2} className="grow" maxLength={2000} placeholder={turns.length > 0 ? "Reply, or tell it what was wrong…" : placeholder} value={input} disabled={busy}
+      <form className="flex items-end gap-2 rounded-3xl border border-border bg-muted/50 p-2 pl-4 shadow-xs focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30" onSubmit={(e) => { e.preventDefault(); void send(input); }}>
+        <textarea ref={box} aria-label={noteId ? "Ask about this note" : "Ask your notes"} rows={1} maxLength={2000} disabled={busy}
+          className="max-h-[200px] min-h-9 grow resize-none self-center border-0 bg-transparent py-1.5 text-[15px] text-foreground outline-none composer-input placeholder:text-muted-foreground"
+          placeholder={turns.length > 0 ? "Reply, or tell it what was wrong…" : placeholder} value={input}
           onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(input); } }} />
-        <Button variant="default" type="submit" disabled={busy || !input.trim() || (ready === false && !cloud)}>Ask</Button>
+        {turns.length > 0 && <Button variant="ghost" size="icon" type="button" className="size-9 rounded-full text-muted-foreground" aria-label="Try again" title="Try again" disabled={busy} onClick={retry}><Icon name="refresh-cw" className="size-4" /></Button>}
+        {turns.length > 0 && <Button variant="ghost" size="icon" type="button" className="size-9 rounded-full text-muted-foreground" aria-label="New chat" title="New chat" disabled={busy} onClick={() => setTurns([])}><Icon name="square-pen" className="size-4" /></Button>}
+        <Button variant="default" type="submit" size="icon" className="size-9 rounded-full" aria-label="Ask" disabled={busy || !input.trim() || (ready === false && !cloud)}><Icon name="arrow-up" className="size-4" /></Button>
       </form>
-      {turns.length > 0 && (
-        <div className="flex gap-2">
-          <Button disabled={busy} onClick={retry}>Try again</Button>
-          <Button disabled={busy} onClick={() => setTurns([])}>New chat</Button>
-        </div>
-      )}
     </div>
   );
 }
