@@ -50,6 +50,8 @@ jobs:
     needs: test
     permissions:
       contents: write # needed to attach installers to a draft release on version tags
+      id-token: write # lets the build sign its provenance (no secrets or Apple ID needed)
+      attestations: write
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -88,6 +90,7 @@ jobs:
       - run: npm ci
         working-directory: crates/app
       - uses: tauri-apps/tauri-action@v0
+        id: tauri
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
@@ -98,6 +101,34 @@ jobs:
           tagName: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
           releaseName: Noteforge ${{ github.ref_name }}
           releaseDraft: true
+      # Checksums of every installer, so a download can be compared with what this build produced.
+      - name: Checksums of the installers
+        continue-on-error: true # never block a release because of this
+        shell: bash
+        run: |
+          mkdir -p checksums
+          find target -path '*release/bundle*' -type f \( -name '*.dmg' -o -name '*.app.tar.gz' -o -name '*.msi' -o -name '*.exe' -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' \) -print0 \
+            | xargs -0 sh -c 'if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi' _ > "checksums/SHA256SUMS-${{ matrix.os }}-${{ matrix.target || 'default' }}.txt"
+          cat checksums/*.txt || true
+      # A signed statement from GitHub that these files were built by this workflow from this commit.
+      # Verify a download with: gh attestation verify <file> --repo niels008/noteforge
+      - uses: actions/attest-build-provenance@v2
+        continue-on-error: true
+        with:
+          subject-path: |
+            target/**/release/bundle/**/*.dmg
+            target/**/release/bundle/**/*.app.tar.gz
+            target/**/release/bundle/**/*.msi
+            target/**/release/bundle/**/*.exe
+            target/**/release/bundle/**/*.deb
+            target/**/release/bundle/**/*.AppImage
+      - name: Attach checksums to the draft release
+        if: startsWith(github.ref, 'refs/tags/v')
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${{ github.ref_name }}" checksums/*.txt --clobber
       - uses: actions/upload-artifact@v4
         with:
           name: noteforge-${{ matrix.os }}-${{ matrix.target || 'default' }}

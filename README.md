@@ -111,7 +111,7 @@ Details: [where data lives and every connection](docs/REFERENCE.md#where-data-li
 
 ## Install
 
-Download the latest build from the [Releases page](https://github.com/niels008/noteforge/releases) (macOS, Apple silicon). It is ad-hoc signed, not notarized: unzip, move it to `/Applications` and the first time **right-click > Open**. On first run Noteforge explains which permissions it may ask for (microphone, calendars, system audio) and downloads the speech and summary models when you ask it to.
+Download the latest build from the [Releases page](https://github.com/niels008/noteforge/releases) (macOS, Apple silicon). It is ad-hoc signed, not notarized: unzip, move it to `/Applications` and the first time **right-click > Open**. To check that a download really came from this repository's build, run `gh attestation verify <file> --repo niels008/noteforge` (each release also lists SHA-256 checksums). On first run Noteforge explains which permissions it may ask for (microphone, calendars, system audio) and downloads the speech and summary models when you ask it to.
 
 ### Build from source
 
