@@ -556,7 +556,7 @@ button.more:hover { text-decoration: underline; }
 
 /* ---- lock screen: the first page, shown over everything until the app is unlocked ---------------------- */
 #lock-root:empty { display: none; }
-.lock-screen { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: var(--frame); color: var(--frame-text); padding: 24px; }
+.lock-screen { overflow: hidden; position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: var(--frame); color: var(--frame-text); padding: 24px; }
 .lock-card { width: min(360px, 100%); display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-card); padding: 32px 28px 24px; }
 .onboard-card { width: min(560px, 100%); }
 .lock-card h1 { margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -.02em; }
@@ -1004,3 +1004,21 @@ body.sidebar-hidden #sidebar { display: none; }
 .meeting-bar .seg button[aria-pressed="true"] { background: var(--card); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.25); }
 .meeting-bar .seg button:focus-visible { outline: 2px solid var(--ring-ui); outline-offset: 1px; }
 .meeting-pill { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; color: var(--muted); }
+
+/* The lock page: the logo, and when the vault opens, flames sweep out from it and burn the page away. */
+.lock-logo { width: 96px; height: 96px; background: url(./logo.svg) center / contain no-repeat; filter: drop-shadow(0 6px 20px rgb(255 122 30 / .35)); animation: nf-flicker 3.2s ease-in-out infinite; }
+.lock-card { position: relative; z-index: 1; }
+.lock-fire { position: absolute; left: 50%; top: 42%; width: 260vmax; height: 260vmax; margin: -130vmax 0 0 -130vmax; border-radius: 50%; pointer-events: none; opacity: 0; transform: scale(0);
+  background: radial-gradient(circle, #fff6c2 0, #ffd23a 4%, #ff9a1a 10%, #ff5a1f 20%, #d82a22 32%, rgb(216 42 34 / 0) 52%); }
+.lock-screen.opening .lock-fire { animation: nf-burn 1s cubic-bezier(.35, .05, .2, 1) forwards; }
+.lock-screen.opening .lock-card { animation: nf-lift 1s ease-in forwards; }
+.lock-screen.opening .lock-logo { animation: nf-flare 1s ease-out forwards; }
+.lock-screen.opening { animation: nf-lock-out .22s 780ms ease-in forwards; }
+@keyframes nf-flicker { 0%, 100% { filter: drop-shadow(0 6px 20px rgb(255 122 30 / .30)); } 50% { filter: drop-shadow(0 8px 28px rgb(255 122 30 / .55)); } }
+@keyframes nf-flare { 0% { transform: scale(1); filter: brightness(1) drop-shadow(0 0 0 rgb(255 140 30 / 0)); } 100% { transform: scale(1.7); filter: brightness(1.5) drop-shadow(0 0 40px rgb(255 160 40 / .95)); } }
+@keyframes nf-burn { 0% { transform: scale(0); opacity: 0; } 12% { opacity: 1; } 70% { opacity: 1; } 100% { transform: scale(1); opacity: .9; } }
+@keyframes nf-lift { 0% { transform: none; opacity: 1; } 100% { transform: translateY(-24px) scale(1.06); opacity: 0; } }
+@keyframes nf-lock-out { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .lock-logo, .lock-screen.opening, .lock-screen.opening .lock-fire, .lock-screen.opening .lock-card, .lock-screen.opening .lock-logo { animation: none; }
+}

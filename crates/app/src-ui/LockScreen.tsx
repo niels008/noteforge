@@ -7,6 +7,7 @@ import { Icon } from "./components/ui/icon";
 
 export function LockScreen({ onUnlocked }: { onUnlocked: () => void }) {
   const [busy, setBusy] = useState(false);
+  const [opening, setOpening] = useState(false); // the flames burn the lock away, then the app shows
   const [message, setMessage] = useState("");
   const started = useRef(false);
   // The notes vault is encrypted and its key is not in this computer's keychain: the recovery key opens it.
@@ -16,7 +17,12 @@ export function LockScreen({ onUnlocked }: { onUnlocked: () => void }) {
   async function unlock() {
     if (busy) return;
     setBusy(true); setMessage("");
-    try { await call("unlock", { recoveryKey: needsKey ? recovery : null }); onUnlocked(); }
+    try {
+      await call("unlock", { recoveryKey: needsKey ? recovery : null });
+      setOpening(true);
+      const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      setTimeout(onUnlocked, calm ? 120 : 1000);
+    }
     catch (e) {
       const text = e instanceof Error ? e.message : String(e);
       if (text.includes("vault-key-missing")) {
@@ -31,9 +37,10 @@ export function LockScreen({ onUnlocked }: { onUnlocked: () => void }) {
   useEffect(() => { if (!started.current) { started.current = true; void unlock(); } }, []);
 
   return (
-    <main className="lock-screen" aria-labelledby="lock-title">
+    <main className={opening ? "lock-screen opening" : "lock-screen"} aria-labelledby="lock-title">
+      <div className="lock-fire" aria-hidden="true" />
       <div className="lock-card">
-        <div className="lock-icon" aria-hidden="true"><Icon name="lock-keyhole" className="size-8" /></div>
+        <div className="lock-logo" aria-hidden="true" />
         <h1 id="lock-title">Noteforge is locked</h1>
         {needsKey ? (
           <>
@@ -41,8 +48,8 @@ export function LockScreen({ onUnlocked }: { onUnlocked: () => void }) {
             <Input aria-label="Recovery key" placeholder="xxxxxxxx-xxxxxxxx-xxxxxxxx-xxxxxxxx-…" spellCheck={false} autoComplete="off" value={recovery} onChange={(e) => setRecovery(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void unlock(); }} autoFocus />
           </>
         ) : <p className="muted">Use Touch ID or your Mac password to open your notes, tasks and secrets.</p>}
-        <Button variant="default" className="h-10 w-full" onClick={() => void unlock()} disabled={busy || (needsKey && recovery.trim() === "")} autoFocus={!needsKey}>
-          <Icon name="lock-keyhole" />{busy ? "Waiting for Touch ID…" : needsKey ? "Open with recovery key" : "Unlock"}
+        <Button variant="default" className="h-10 w-full" onClick={() => void unlock()} disabled={busy || opening || (needsKey && recovery.trim() === "")} autoFocus={!needsKey}>
+          <Icon name="lock-keyhole" />{opening ? "Opening…" : busy ? "Waiting for Touch ID…" : needsKey ? "Open with recovery key" : "Unlock"}
         </Button>
         <p role="status" className="lock-msg">{message}</p>
       </div>
