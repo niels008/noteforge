@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { MeetingRow } from "./bindings/MeetingRow";
 import { call, toast } from "./ui";
-import { go, openItem } from "./nav";
+import { openNoteFullscreen } from "./notes";
 import { S, reload } from "./store";
 import { openAskAbout } from "./AskAbout";
 import { openTaskPicker } from "./TasksFromNote";
@@ -49,7 +49,7 @@ function Row({ m, canSummarize, busy, onRegenerate }: { m: MeetingRow; canSummar
     ? [m.minutes ? `${m.minutes} min` : "", `${m.transcript_lines} lines`, m.has_summary ? "" : "no summary"].filter(Boolean).join(" · ")
     : "No transcript";
   const who = [customer || m.calendar_event, facts].filter(Boolean).join(" · ");
-  const open = () => { go({ page: "notes" }); openItem("note", m.id); };
+  const open = () => openNoteFullscreen(m.id);
   return (
     <div className="mtg-row">
       <span className={"mtg-tile" + (customer ? " has-customer" : "")} aria-hidden="true">{customer ? initials(customer) : <Icon name="file-text" className="size-[18px]" />}</span>

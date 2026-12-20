@@ -288,6 +288,13 @@ function setWide(on: boolean): void {
 }
 export const collapseNote = () => { if (ed.wide) setWide(false); };
 
+let openWide = false;
+/** Opens a note filling the window (the page and its list are hidden), like the Expand button. Close or Collapse brings them back. */
+export function openNoteFullscreen(id: string): void {
+  openWide = true;
+  openItem("note", id);
+}
+
 function schedule(): void {
   ed.dirty = true;
   clearTimeout(ed.timer);
@@ -434,6 +441,7 @@ function paintTranscript() {
 
 export function noteDetail(id: string): HTMLDivElement[] {
   const p = parts();
+  if (openWide) { openWide = false; setWide(true); }
   if (ed.id !== id) { ed.id = id; loadNote(id); } else { renderBookSelect(); renderTags(); paintTranscript(); }
   askRoot ??= createRoot(p.root.querySelector<HTMLElement>(".ask-dock")!);
   askRoot.render(createElement(AskBar, { key: id, noteId: id })); // "Ask anything" at the bottom of the note
