@@ -247,6 +247,11 @@ function McpCard() {
           <Switch aria-label="Allow changes" checked={st.allow_write} onCheckedChange={(v) => void apply({ allowWrite: v })} />
         </SettingRow>
       )}
+      {(on || st.enabled) && (
+        <SettingRow icon="user" title="Share the customer list" text="Lets the assistant read your customers and their contacts (names, roles, work email addresses) and mark a customer as contacted. Off by default, because it is personal data of other people. Not available when the assistant is limited to some folders.">
+          <Switch aria-label="Share the customer list" checked={st.share_customers} onCheckedChange={(v) => void apply({ shareCustomers: v })} />
+        </SettingRow>
+      )}
       <SettingRow icon="key-round" title="Access token"
         text={st.token_set ? "A token exists. It is not stored, only a hash, so it cannot be shown again. Create a new one to replace it; the old one stops working at once." : "No token yet. Create one to connect an assistant."}>
         <Button onClick={async () => { try { setToken(await call("mcp_new_token")); setSt(await call("mcp_status")); } catch (e) { toast(errText(e), true); } }}>{st.token_set ? "Create new token" : "Create token"}</Button>

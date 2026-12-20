@@ -41,6 +41,9 @@ pub struct Config {
     /// Notebook ids the assistant is limited to (with what is below them). Empty: the whole vault.
     #[serde(default)]
     pub folders: Vec<String>,
+    /// Whether the customer list (names, contacts) may be read and changed. Off unless the user switches it on.
+    #[serde(default)]
+    pub share_customers: bool,
     /// Mask e-mail addresses, IBANs and phone numbers in what tools return (for an assistant that runs outside this computer). Never saved.
     #[serde(skip)]
     pub mask: bool,
@@ -48,7 +51,7 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Config { enabled: false, allow_write: false, port: DEFAULT_PORT, token_hash: String::new(), folders: Vec::new(), mask: false }
+        Config { enabled: false, allow_write: false, port: DEFAULT_PORT, token_hash: String::new(), folders: Vec::new(), share_customers: false, mask: false }
     }
 }
 
@@ -205,7 +208,7 @@ fn respond(stream: &mut TcpStream, status: u16, body: &str, extra: &[(&str, &str
 
 /// Decides what to answer. Separated from the socket so it can be tested.
 /// Returns `(status, body, changed)`; `audit` is called for each tool call.
-fn route(req: &Request, cfg: &Config, port: u16, notes: &Mutex<Notes>, po: Option<&PoState>, jira: Option<&crate::jira::Jira>, dir: &Path, audit: &mut dyn FnMut(&Audit)) -> (u16, String, bool) {
+fn route(req: &Request, cfg: &Config, port: u16, notes: &Mutex<Notes>, po: Option<&PoState>, jira: Option<&crate::jira::Jira>, customers: Option<&crate::customers::CustomersState>, products: Option<&crate::products::ProductsState>, dir: &Path, audit: &mut dyn FnMut(&Audit)) -> (u16, String, bool) {
     let err = |s: u16, m: &str| (s, json!({ "error": m }).to_string(), false);
     if req.path != "/mcp" {
         return err(404, "not found");
@@ -236,7 +239,7 @@ fn route(req: &Request, cfg: &Config, port: u16, notes: &Mutex<Notes>, po: Optio
         return (200, json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32600, "message": "batches are not supported" } }).to_string(), false);
     }
     let Ok(mut guard) = notes.lock() else { return err(500, "internal state is unavailable") };
-    let out = mcp::handle_with(&mut guard, &Policy { allow_write: cfg.allow_write, folders: cfg.folders.clone() }, &mcp::Ext { data_dir: Some(dir), po, jira }, &msg);
+    let out = mcp::handle_with(&mut guard, &Policy { allow_write: cfg.allow_write, folders: cfg.folders.clone() }, &mcp::Ext { data_dir: Some(dir), po, jira, customers: customers.filter(|_| cfg.share_customers), products }, &msg);
     drop(guard);
     if let Some(a) = &out.audit {
         audit(a);
@@ -277,6 +280,8 @@ pub fn start(
     on_change: Arc<dyn Fn() + Send + Sync>,
     observer: Option<Arc<dyn Fn(&Audit) + Send + Sync>>,
     jira: Option<Arc<crate::jira::Jira>>,
+    customers: Option<Arc<crate::customers::CustomersState>>,
+    products: Option<Arc<crate::products::ProductsState>>,
 ) -> Result<Running, String> {
     let port = cfg.lock().map_err(|_| "settings are unavailable")?.port;
     let listener = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, port))).map_err(|e| format!("cannot listen on 127.0.0.1:{port}: {e}"))?;
@@ -302,7 +307,7 @@ pub fn start(
                     match read_request(&mut stream) {
                         Err((status, msg)) => respond(&mut stream, status, &json!({ "error": msg }).to_string(), &[]),
                         Ok(req) => {
-                            let (status, body, changed) = route(&req, &snapshot, snapshot.port, &notes, Some(&po), jira.as_deref(), &dir, &mut |a| { write_audit(&dir, a); if let Some(o) = &observer { o(a); } });
+                            let (status, body, changed) = route(&req, &snapshot, snapshot.port, &notes, Some(&po), jira.as_deref(), customers.as_deref(), products.as_deref(), &dir, &mut |a| { write_audit(&dir, a); if let Some(o) = &observer { o(a); } });
                             let extra: &[(&str, &str)] = if status == 401 { &[("WWW-Authenticate", "Bearer")] } else if status == 405 { &[("Allow", "POST")] } else { &[] };
                             respond(&mut stream, status, &body, extra);
                             if changed {
@@ -337,8 +342,8 @@ impl Drop for ReadOnlyAccess {
 
 pub fn start_read_only(notes: Arc<Mutex<Notes>>, po: Arc<PoState>, dir: PathBuf, observer: Option<Arc<dyn Fn(&Audit) + Send + Sync>>, jira: Option<Arc<crate::jira::Jira>>) -> Result<ReadOnlyAccess, String> {
     let token = new_token()?;
-    let cfg = Arc::new(Mutex::new(Config { enabled: true, allow_write: false, port: 0, token_hash: hash_token(&token), folders: Vec::new(), mask: true }));
-    let running = start(cfg.clone(), notes, po, dir, Arc::new(|| {}), observer, jira)?;
+    let cfg = Arc::new(Mutex::new(Config { enabled: true, allow_write: false, port: 0, token_hash: hash_token(&token), folders: Vec::new(), share_customers: false, mask: true }));
+    let running = start(cfg.clone(), notes, po, dir, Arc::new(|| {}), observer, jira, None, None)?;
     let port = cfg.lock().map_err(|_| "settings are unavailable")?.port;
     Ok(ReadOnlyAccess { url: format!("http://127.0.0.1:{port}/mcp"), token, running: Some(running) })
 }
@@ -355,7 +360,7 @@ mod tests {
     }
 
     fn cfg(token: &str, write: bool) -> Config {
-        Config { enabled: true, allow_write: write, port: 4000, token_hash: hash_token(token), folders: Vec::new(), mask: false }
+        Config { enabled: true, allow_write: write, port: 4000, token_hash: hash_token(token), folders: Vec::new(), share_customers: false, mask: false }
     }
 
     fn req(method: &str, path: &str, headers: &[(&str, &str)], body: &str) -> Request {
@@ -366,7 +371,7 @@ mod tests {
     const PING: &str = r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#;
 
     fn go(r: &Request, c: &Config, n: &Mutex<Notes>) -> (u16, String, bool) {
-        route(r, c, 4000, n, None, None, std::path::Path::new("."), &mut |_| {})
+        route(r, c, 4000, n, None, None, None, None, std::path::Path::new("."), &mut |_| {})
     }
 
     #[test]
@@ -429,10 +434,10 @@ mod tests {
         let (n, _) = setup("tools");
         let call = r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"create_note","arguments":{"title":"Secret plans","body":"TOP SECRET TEXT"}}}"#;
         let mut log: Vec<Audit> = Vec::new();
-        let (s, body, changed) = route(&req("POST", "/mcp", &GOOD, call), &cfg("secret", false), 4000, &n, None, None, std::path::Path::new("."), &mut |a| log.push(a.clone()));
+        let (s, body, changed) = route(&req("POST", "/mcp", &GOOD, call), &cfg("secret", false), 4000, &n, None, None, None, None, std::path::Path::new("."), &mut |a| log.push(a.clone()));
         assert_eq!(s, 200);
         assert!(body.contains("\"isError\":true") && !changed);
-        let (_, _, changed) = route(&req("POST", "/mcp", &GOOD, call), &cfg("secret", true), 4000, &n, None, None, std::path::Path::new("."), &mut |a| log.push(a.clone()));
+        let (_, _, changed) = route(&req("POST", "/mcp", &GOOD, call), &cfg("secret", true), 4000, &n, None, None, None, None, std::path::Path::new("."), &mut |a| log.push(a.clone()));
         assert!(changed);
         assert_eq!(log.len(), 2);
         assert!(!log[0].ok && log[1].ok && log.iter().all(|a| a.write));
@@ -500,7 +505,7 @@ mod tests {
         assert_eq!(h.len(), 64);
         assert!(!h.contains(&a));
         let (_, dir) = setup("cfg");
-        let c = Config { enabled: true, allow_write: false, port: 5000, token_hash: h.clone(), folders: Vec::new(), mask: false };
+        let c = Config { enabled: true, allow_write: false, port: 5000, token_hash: h.clone(), folders: Vec::new(), share_customers: false, mask: false };
         c.save(&dir).unwrap();
         let on_disk = fs::read_to_string(dir.join("mcp.json")).unwrap();
         assert!(on_disk.contains(&h) && !on_disk.contains(&a), "the token itself is never written");
@@ -538,7 +543,7 @@ mod tests {
         let n = Arc::new(n);
         let port = 47890;
         let c = Arc::new(Mutex::new(Config { port, ..cfg("secret", false) }));
-        let running = start(c, n.clone(), Arc::new(PoState::default()), dir, Arc::new(|| {}), None, None).unwrap();
+        let running = start(c, n.clone(), Arc::new(PoState::default()), dir, Arc::new(|| {}), None, None, None, None).unwrap();
         let body = PING;
         let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
         write!(s, "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer secret\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();

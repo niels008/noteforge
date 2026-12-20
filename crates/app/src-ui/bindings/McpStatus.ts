@@ -4,4 +4,8 @@ export type McpStatus = { enabled: boolean, allow_write: boolean, running: boole
 /**
  * Notebook ids the assistant is limited to; empty means the whole vault.
  */
-folders: Array<string>, };
+folders: Array<string>, 
+/**
+ * Whether the assistant may read and change the customer list.
+ */
+share_customers: boolean, };

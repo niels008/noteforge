@@ -110,7 +110,7 @@ const secrets: SecretFull[] = [
 let vaultEncrypted = false;
 let backupKey = false;
 let backups: { name: string; path: string; size: number; modified_ms: number }[] = [];
-const mcp = { enabled: false, allow_write: false, running: false, port: 47821, url: "http://127.0.0.1:47821/mcp", token_set: true, audit_log: "/demo/mcp-audit.log", folders: [] as string[] };
+const mcp = { enabled: false, allow_write: false, running: false, port: 47821, url: "http://127.0.0.1:47821/mcp", token_set: true, audit_log: "/demo/mcp-audit.log", folders: [] as string[], share_customers: false };
 
 // ---- helpers --------------------------------------------------------------------------------------
 
@@ -192,7 +192,7 @@ const handlers: Handlers = {
     { ts_ms: Date.now() - 45_000, tool: "read_note", write: false, ok: true, detail: "id=Projects/Roadmap.md" },
     { ts_ms: Date.now() - 20_000, tool: "update_note", write: true, ok: false, detail: "blocked: read-only" },
   ],
-  mcp_set: ({ enabled, allowWrite }) => { if (enabled != null) { mcp.enabled = enabled; mcp.running = enabled; } if (allowWrite != null) mcp.allow_write = allowWrite; return { ...mcp }; },
+  mcp_set: ({ enabled, allowWrite, shareCustomers }) => { if (shareCustomers != null) mcp.share_customers = shareCustomers; if (enabled != null) { mcp.enabled = enabled; mcp.running = enabled; } if (allowWrite != null) mcp.allow_write = allowWrite; return { ...mcp }; },
   mcp_new_token: () => { mcp.token_set = true; return "nfmcp_DEMO-TOKEN-NOT-REAL"; },
   // Add &locked to the URL to see the lock page; "Unlock" then succeeds.
   lock_status: () => locked,

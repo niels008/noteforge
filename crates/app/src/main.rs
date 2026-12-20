@@ -280,6 +280,8 @@ struct Mcp {
     running: Mutex<Option<mcp_server::Running>>,
     notes: Arc<Mutex<Notes>>,
     po: Arc<po::PoState>,
+    customers: Arc<customers::CustomersState>,
+    products: Arc<products::ProductsState>,
     on_change: Arc<dyn Fn() + Send + Sync>,
 }
 
@@ -296,6 +298,8 @@ struct McpStatus {
     audit_log: String,
     /// Notebook ids the assistant is limited to; empty means the whole vault.
     folders: Vec<String>,
+    /// Whether the assistant may read and change the customer list.
+    share_customers: bool,
 }
 
 impl Mcp {
@@ -310,6 +314,7 @@ impl Mcp {
             token_set: !c.token_hash.is_empty(),
             audit_log: mcp_server::audit_path(&self.dir).to_string_lossy().to_string(),
             folders: c.folders.clone(),
+            share_customers: c.share_customers,
         }
     }
 
@@ -321,7 +326,7 @@ impl Mcp {
 
     fn start(&self) -> Result<(), String> {
         self.stop();
-        let running = mcp_server::start(self.cfg.clone(), self.notes.clone(), self.po.clone(), self.dir.clone(), self.on_change.clone(), None, None)?;
+        let running = mcp_server::start(self.cfg.clone(), self.notes.clone(), self.po.clone(), self.dir.clone(), self.on_change.clone(), None, None, Some(self.customers.clone()), Some(self.products.clone()))?;
         *self.running.lock().map_err(|_| "internal state is unavailable")? = Some(running);
         Ok(())
     }
@@ -338,7 +343,7 @@ fn mcp_status(mcp: State<Mcp>) -> McpStatus {
 
 /// Switches the server on or off and read-only or read-write. Off and read-only are the defaults.
 #[tauri::command]
-fn mcp_set(mcp: State<Mcp>, enabled: Option<bool>, allow_write: Option<bool>) -> Result<McpStatus, String> {
+fn mcp_set(mcp: State<Mcp>, enabled: Option<bool>, allow_write: Option<bool>, share_customers: Option<bool>) -> Result<McpStatus, String> {
     {
         let mut c = mcp.cfg.lock().map_err(|_| "internal state is unavailable")?;
         if enabled == Some(true) && c.token_hash.is_empty() {
@@ -349,6 +354,9 @@ fn mcp_set(mcp: State<Mcp>, enabled: Option<bool>, allow_write: Option<bool>) ->
         }
         if let Some(w) = allow_write {
             c.allow_write = w;
+        }
+        if let Some(v) = share_customers {
+            c.share_customers = v;
         }
     }
     let want = mcp.cfg.lock().map_err(|_| "internal state is unavailable")?.enabled;
@@ -624,7 +632,8 @@ fn open_data(app: &tauri::AppHandle, recovery_key: Option<String>) -> Result<(),
     brief::spawn_watcher(app.clone());
     let po_state = Arc::new(po::PoState::open(&dir));
     app.manage(po_state.clone());
-    app.manage(Arc::new(customers::CustomersState::open(&dir)));
+    let customers_state = Arc::new(customers::CustomersState::open(&dir));
+    app.manage(customers_state.clone());
     let products_state = Arc::new(products::ProductsState::open(&dir));
     app.manage(products_state.clone());
     // The single product of an earlier version becomes the first product.
@@ -648,7 +657,7 @@ fn open_data(app: &tauri::AppHandle, recovery_key: Option<String>) -> Result<(),
     let on_change: Arc<dyn Fn() + Send + Sync> = Arc::new(move || { let _ = handle.emit("data-changed", ()); });
     let cfg = mcp_server::Config::load(&dir);
     let autostart = cfg.enabled && !cfg.token_hash.is_empty();
-    let mcp = Mcp { dir, cfg: Arc::new(Mutex::new(cfg)), running: Mutex::new(None), notes, po: po_state, on_change };
+    let mcp = Mcp { dir, cfg: Arc::new(Mutex::new(cfg)), running: Mutex::new(None), notes, po: po_state, customers: customers_state, products: products_state, on_change };
     if autostart {
         if let Err(e) = mcp.start() {
             eprintln!("MCP server not started: {e}");

@@ -211,7 +211,7 @@ export interface Commands {
   meet_discard: Cmd<{}, void>;
   meet_regenerate: Cmd<{ id: string }, NoteView>;
   mcp_status: Cmd<{}, McpStatus>;
-  mcp_set: Cmd<{ enabled?: boolean | null; allowWrite?: boolean | null }, McpStatus>;
+  mcp_set: Cmd<{ enabled?: boolean | null; allowWrite?: boolean | null; shareCustomers?: boolean | null }, McpStatus>;
   mcp_set_folders: Cmd<{ folders: string[] }, McpStatus>;
   sealed_status: Cmd<{}, SealedStatus>;
   mcp_audit: Cmd<{ limit?: number | null }, AuditLine[]>;
