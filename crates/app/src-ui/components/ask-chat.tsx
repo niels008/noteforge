@@ -15,6 +15,7 @@ import { handOff, summarizeSteps, takeHandOff } from "../transfer";
 import { Button, Chip } from "./ui/button";
 import { Card } from "./ui/card";
 import { Icon } from "./ui/icon";
+import { Composer, ComposerButton } from "./composer";
 
 interface Turn extends AskTurn { sources?: AskSource[]; error?: string; /** The question this answers (assistant only). */ q?: string; /** What was open when this was asked (assistant only): drafts apply to that note. */ focus?: AskFocus | null; /** What Claude looked up in your notes while answering. */ steps?: string[] }
 
@@ -108,22 +109,14 @@ function useAskChat(noteId: string | null, initial?: string, getFocus?: () => As
 /** `noteId` limits the answers to that one note (a meeting); without it the chat looks through all notes. */
 export function AskChat({ noteId = null, examples, placeholder, onOpen, initial, home = false }: { noteId?: string | null; examples: string[]; placeholder: string; onOpen?: () => void; initial?: string; home?: boolean }) {
   const { turns, setTurns, input, setInput, live, ready, cloud, end, busy, send, retry } = useAskChat(noteId, initial);
-  const box = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => { const el = box.current; if (el) { el.style.height = "auto"; el.style.height = Math.min(el.scrollHeight, 200) + "px"; } }, [input]);
 
   // The start screen: a greeting, one large rounded field, and recipes (ready-made questions) below it.
   if (home && turns.length === 0 && !busy) {
     return (
       <div className="mx-auto mt-[6vh] flex w-full max-w-2xl flex-col gap-5">
         <h2 className="text-3xl font-semibold tracking-tight">Ask anything about your meetings</h2>
-        <form className="flex flex-col gap-2 rounded-3xl border border-border bg-muted/50 p-4 shadow-xs focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30" onSubmit={(e) => { e.preventDefault(); void send(input); }}>
-          <textarea aria-label="Ask your notes" rows={2} autoFocus maxLength={2000} className="w-full resize-none border-0 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground focus-visible:!outline-0" placeholder={placeholder}
-            value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(input); } }} />
-          <div className="flex items-center justify-between">
-            <span className="inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs text-muted-foreground"><Icon name="lock-keyhole" className="size-3.5" />{cloud ? "Answered by Claude: sent to Anthropic" : "Answered on this computer"}</span>
-            <Button variant="default" type="submit" size="icon" className="size-9 rounded-full" aria-label="Ask" disabled={!input.trim() || (ready === false && !cloud)}><Icon name="arrow-up" className="size-4" /></Button>
-          </div>
-        </form>
+        <Composer large autoFocus label="Ask your notes" placeholder={placeholder} value={input} onChange={setInput} onSend={() => void send(input)} sendDisabled={ready === false && !cloud} />
+        <div className="-mt-2 flex items-center justify-center gap-1.5 text-xs text-muted-foreground"><Icon name="lock-keyhole" className="size-3" />{cloud ? "Answered by Claude: sent to Anthropic" : "Answered on this computer"}</div>
         <div className="flex flex-col gap-2.5">
           <div className="text-sm text-muted-foreground">Recipes</div>
           <div className="flex flex-wrap gap-2">
@@ -167,15 +160,10 @@ export function AskChat({ noteId = null, examples, placeholder, onOpen, initial,
       )}
       {cloud && turns.length > 0 && <div className="text-xs text-muted-foreground">Answered by Claude. Your question and the matching passages (personal details masked) were sent to Anthropic. Turn this off in Settings.</div>}
       <div ref={end} />
-      <form className="flex items-end gap-2 rounded-3xl border border-border bg-muted/50 p-2 pl-4 shadow-xs focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30" onSubmit={(e) => { e.preventDefault(); void send(input); }}>
-        <textarea ref={box} aria-label={noteId ? "Ask about this note" : "Ask your notes"} rows={1} maxLength={2000} disabled={busy}
-          className="max-h-[200px] min-h-9 grow resize-none self-center border-0 bg-transparent py-1.5 text-[15px] text-foreground outline-none composer-input placeholder:text-muted-foreground"
-          placeholder={turns.length > 0 ? "Reply, or tell it what was wrong…" : placeholder} value={input}
-          onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(input); } }} />
-        {turns.length > 0 && <Button variant="ghost" size="icon" type="button" className="size-9 rounded-full text-muted-foreground" aria-label="Try again" title="Try again" disabled={busy} onClick={retry}><Icon name="refresh-cw" className="size-4" /></Button>}
-        {turns.length > 0 && <Button variant="ghost" size="icon" type="button" className="size-9 rounded-full text-muted-foreground" aria-label="New chat" title="New chat" disabled={busy} onClick={() => setTurns([])}><Icon name="square-pen" className="size-4" /></Button>}
-        <Button variant="default" type="submit" size="icon" className="size-9 rounded-full" aria-label="Ask" disabled={busy || !input.trim() || (ready === false && !cloud)}><Icon name="arrow-up" className="size-4" /></Button>
-      </form>
+      <Composer label={noteId ? "Ask about this note" : "Ask your notes"} placeholder={turns.length > 0 ? "Reply, or tell it what was wrong…" : placeholder} value={input} onChange={setInput} onSend={() => void send(input)} busy={busy} sendDisabled={ready === false && !cloud}>
+        {turns.length > 0 && <ComposerButton label="Try again" icon="refresh-cw" disabled={busy} onClick={retry} />}
+        {turns.length > 0 && <ComposerButton label="New chat" icon="square-pen" disabled={busy} onClick={() => setTurns([])} />}
+      </Composer>
     </div>
   );
 }
@@ -253,8 +241,6 @@ export function AgentChat({ examples: _examples, compact = false, getFocus, star
   const { turns, setTurns, input, setInput, live, ready, cloud, looks, end, busy, send, retry } = useAskChat(null, undefined, getFocus, !getFocus);
   const cards = starters ?? STARTERS;
   const assistant = !!getFocus;
-  const box = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => { const el = box.current; if (el) { el.style.height = "auto"; el.style.height = Math.min(el.scrollHeight, 200) + "px"; } }, [input]);
   const empty = turns.length === 0 && !busy;
   const name = cloud ? "Claude" : "Noteforge";
   const lastAnswer = turns.length - 1;
@@ -327,16 +313,10 @@ export function AgentChat({ examples: _examples, compact = false, getFocus, star
       </div>
 
       <div className="sticky bottom-0 -mx-2 bg-card px-2 pb-1 pt-2">
-        <form className="flex items-end gap-2 rounded-3xl border border-border bg-muted/50 p-2 pl-4 shadow-xs focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30"
-          onSubmit={(e) => { e.preventDefault(); void send(input); }}>
-          <textarea ref={box} aria-label="Ask your notes" rows={1} maxLength={2000} autoFocus disabled={busy}
-            className="max-h-[200px] min-h-9 grow resize-none self-center border-0 bg-transparent py-1.5 text-[15px] text-foreground outline-none composer-input placeholder:text-muted-foreground"
-            placeholder={turns.length > 0 ? "Reply, or tell it what was wrong…" : "Ask about your notes…"} value={input} onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(input); } }} />
-          {assistant && turns.length > 0 && <Button variant="ghost" size="icon" type="button" className="size-9 rounded-full text-muted-foreground" aria-label="Open this chat in Ask" title="Open this chat in Ask (full page)" disabled={busy} onClick={() => { if (nav.route.page !== "ask") handOff(turns.filter((t) => !t.error).map((t) => ({ role: t.role, text: t.text, sources: t.sources, steps: t.steps }))); onOpen?.("@ask"); go({ page: "ask" }); }}><Icon name="maximize-2" className="size-4" /></Button>}
-          {turns.length > 0 && <Button variant="ghost" size="icon" type="button" className="size-9 rounded-full text-muted-foreground" aria-label="New chat" title="New chat" disabled={busy} onClick={() => setTurns([])}><Icon name="square-pen" className="size-4" /></Button>}
-          <Button variant="default" type="submit" size="icon" className="size-9 rounded-full" aria-label="Ask" disabled={busy || !input.trim() || (ready === false && !cloud)}><Icon name="arrow-up" className="size-4" /></Button>
-        </form>
+        <Composer autoFocus label="Ask your notes" placeholder={turns.length > 0 ? "Reply, or tell it what was wrong…" : "Ask about your notes…"} value={input} onChange={setInput} onSend={() => void send(input)} busy={busy} sendDisabled={ready === false && !cloud}>
+          {assistant && turns.length > 0 && <ComposerButton label="Open this chat in Ask (full page)" icon="maximize-2" disabled={busy} onClick={() => { if (nav.route.page !== "ask") handOff(turns.filter((t) => !t.error).map((t) => ({ role: t.role, text: t.text, sources: t.sources, steps: t.steps }))); onOpen?.("@ask"); go({ page: "ask" }); }} />}
+          {turns.length > 0 && <ComposerButton label="New chat" icon="square-pen" disabled={busy} onClick={() => setTurns([])} />}
+        </Composer>
         <div className="mt-1.5 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
           <Icon name={cloud ? "sparkles" : "lock-keyhole"} className="size-3" />
           {cloud ? (looks ? "Claude answers and may look things up in your notes (read-only): what it reads goes to Anthropic, personal details masked." : "Claude answers: your question and the matching passages (personal details masked) go to Anthropic.") : "Answered on this computer. The chat is not saved."}

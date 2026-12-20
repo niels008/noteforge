@@ -6,6 +6,7 @@ import { useState } from "react";
 import { AskChat } from "./ask-chat";
 import { Button } from "./ui/button";
 import { Icon } from "./ui/icon";
+import { Composer } from "./composer";
 
 const QUICK = "Write a follow-up email";
 
@@ -27,12 +28,11 @@ export function AskBar({ noteId }: { noteId: string }) {
         </div>
       )}
       {!open && (
-        <form className="flex h-12 w-full items-center gap-2 rounded-full border border-border bg-muted/60 pr-1.5 pl-4 shadow-xs focus-within:outline-2 focus-within:outline-ring" onSubmit={(e) => { e.preventDefault(); ask(text); }}>
-          <input aria-label="Ask anything about this note" className="h-full min-w-0 grow border-0 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:!outline-0" placeholder="Ask anything" maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} />
-          {text.trim()
-            ? <Button variant="default" type="submit" size="sm" className="rounded-full">Ask</Button>
-            : <Button type="button" size="sm" className="rounded-full bg-background font-normal" onClick={() => ask(QUICK)}><Icon name="slash" className="size-3.5" />Write follow up email</Button>}
-        </form>
+        <div className="w-full">
+          <Composer label="Ask anything about this note" placeholder="Ask anything" value={text} onChange={setText} onSend={() => ask(text)}>
+            {!text.trim() && <Button type="button" size="sm" className="mb-0.5 rounded-full bg-background font-normal" onClick={() => ask(QUICK)}><Icon name="slash" className="size-3.5" />Write follow up email</Button>}
+          </Composer>
+        </div>
       )}
       <p className="text-center text-xs text-muted-foreground">Noteforge uses AI and can make mistakes.</p>
     </div>
