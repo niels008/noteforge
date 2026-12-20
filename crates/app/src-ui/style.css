@@ -107,6 +107,16 @@ body.note-wide #page { display: none; }
 .item .body { flex: 1; min-width: 0; }
 .item .title { font-size: 17px; font-weight: 500; overflow-wrap: anywhere; }
 .item.compact .title { font-size: 15.5px; }
+/* Rows in the side list (Inbox): each task gets room and a quiet divider so the items read as separate things.
+   Pickers with no value yet are not drawn at all here (they used to hold empty space and made uneven gaps);
+   priority and folder are set in the task itself. */
+.list > .item.compact { position: relative; padding: 13px 14px; }
+.list > .item.compact + .item.compact::before { content: ""; position: absolute; top: 0; left: 14px; right: 14px; height: 1px; background: var(--line); transition: opacity var(--t-fast, .12s) ease; }
+.list > .item.compact:hover::before, .list > .item.compact:hover + .item.compact::before { opacity: 0; }
+.item.compact .meta { margin-top: 8px; gap: 6px 8px; }
+.item.compact .reveal { display: none; }
+#rail .group-title { margin: 26px 0 4px; padding-left: 14px; }
+#rail .group-title:first-child { margin-top: 14px; }
 .item.is-done .title { text-decoration: line-through; color: var(--muted); }
 .item .meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 3px; color: var(--muted); font-size: 13px; }
 .item .time { color: var(--muted); }
