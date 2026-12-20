@@ -2973,7 +2973,7 @@ dependencies = [
  "calamine",
  "chrono",
  "chrono-tz",
- "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "keyring",
  "noteforge-core",
  "noteforge-meet",
@@ -3053,7 +3053,7 @@ name = "noteforge-sync"
 version = "0.3.0"
 dependencies = [
  "base64 0.22.1",
- "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "noteforge-core",
  "serde",
  "serde_json",
