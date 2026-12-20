@@ -1,6 +1,7 @@
 // The Notes table: tabs (All, Favorites, Trash), search, and a button for a new note.
 // The editor itself lives in the side panel (notes.ts).
 
+import { Checkbox } from "./components/ui/checkbox";
 import { useEffect, useState } from "react";
 import type { NoteSummary } from "./api";
 import { createNote, getNotesTab, setNotesTab, type NotesTab } from "./notes";
@@ -54,12 +55,13 @@ export function NotesPage() {
 function AssignBanner({ ids }: { ids: string[] }) {
   const [to, setTo] = useState("");
   const [busy, setBusy] = useState(false);
+  const [move, setMove] = useState(false);
   const products = S.products.products;
   if (products.length === 0) return null;
   const assign = async () => {
     if (!to) return;
     setBusy(true);
-    try { const n = await call("products_assign", { ids, id: to }); await reload(); toast(`${n} note${n === 1 ? "" : "s"} tagged`); setTo(""); } catch (e) { toast(String(e), true); } finally { setBusy(false); }
+    try { const n = await call("products_assign", { ids, id: to, moveNotes: move }); await reload(); toast(`${n} note${n === 1 ? "" : "s"} ${move ? "tagged and moved" : "tagged"}`); setTo(""); } catch (e) { toast(String(e), true); } finally { setBusy(false); }
   };
   return (
     <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-border p-3 text-sm">
@@ -68,6 +70,7 @@ function AssignBanner({ ids }: { ids: string[] }) {
         <option value="">Choose a product</option>
         {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
       </Select>
+      <label className="flex items-center gap-2" title="Off: the notes only get the product's tag and stay where they are. On: they are also moved into the product's notebook (meetings into its Meetings folder)."><Checkbox checked={move} onCheckedChange={setMove} aria-label="Also move them into the product's notebook" />Also move them into its notebook</label>
       <Button variant="default" disabled={!to || busy} onClick={() => void assign()}>Give all to this product</Button>
     </div>
   );

@@ -596,7 +596,7 @@ pub fn po_start(app: tauri::AppHandle, p: PoShared, a: AskShared, days: u32) -> 
     };
     let now_ms = chrono::Utc::now().timestamp_millis().max(0) as u64;
     let cutoff = now_ms.saturating_sub(days as u64 * 86_400_000);
-    let mut meetings: Vec<_> = docs.into_iter().filter(|d| (d.0.starts_with("Meetings/") || meta.get(&d.0).is_some_and(|m| !m.0.is_empty())) && d.3 >= cutoff).collect(); // calls, and any note about a customer
+    let mut meetings: Vec<_> = docs.into_iter().filter(|d| (crate::products::in_meetings(&d.0) || meta.get(&d.0).is_some_and(|m| !m.0.is_empty())) && d.3 >= cutoff).collect(); // calls, and any note about a customer
     meetings.sort_by(|x, y| y.3.cmp(&x.3));
     meetings.truncate(MAX_NOTES);
     if meetings.is_empty() {

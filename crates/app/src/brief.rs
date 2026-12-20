@@ -124,7 +124,7 @@ pub fn build(today: NaiveDate, tasks: &[TaskView], events: &[EventView], notes: 
 
     let known: Vec<String> = tasks.iter().map(|t| t.title.trim().to_lowercase()).collect();
     let cutoff = now_ms.saturating_sub(NOTE_DAYS * 86_400_000);
-    let mut recent: Vec<&(String, String, String, u64)> = notes.iter().filter(|n| n.0.starts_with("Meetings/") && n.3 >= cutoff).collect();
+    let mut recent: Vec<&(String, String, String, u64)> = notes.iter().filter(|n| crate::products::in_meetings(&n.0) && n.3 >= cutoff).collect();
     recent.sort_by(|a, b| b.3.cmp(&a.3));
     let mut from_notes = Vec::new();
     'outer: for (id, title, body, _) in recent {

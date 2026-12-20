@@ -467,13 +467,15 @@ pub async fn meet_stop(app: tauri::AppHandle, s: State<'_, MeetState>, title: St
         let mut guard = notes_state.lock().map_err(|_| "internal state is unavailable".to_string())?;
         // filed under the product you are working on, if one is selected
         let mut tags = vec!["meeting".to_string()];
-        if let Some(p) = app2.state::<Arc<crate::products::ProductsState>>().active() {
+        let products = app2.state::<Arc<crate::products::ProductsState>>();
+        if let Some(p) = products.active() {
             tags.push(crate::products::tag_name(&p.name));
         }
+        let folder = products.folder_for(&guard, "Meetings"); // inside the product's notebook when one is selected
         if let Some(cust) = &customer {
             tags.extend(crate::customers::tags_for(cust)); // the customer and its segment, recognised from the invitation
         }
-        guard.create_note_in("Meetings", &title, &body, &tags)
+        guard.create_note_in(&folder, &title, &body, &tags)
     })
     .await
     .map_err(|e| e.to_string())?;

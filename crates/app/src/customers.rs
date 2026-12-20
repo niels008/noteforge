@@ -396,31 +396,41 @@ pub fn customers_mark_contacted(c: CustomersShared, notes: NotesShared, name: St
     Ok(status(&c.list(), &*lock(&notes)?))
 }
 
-/// Customers from your list that a note talks about (name or alias), most mentioned first. The note keeps its tags.
-#[tauri::command]
-pub fn customers_suggest(c: CustomersShared, notes: NotesShared, id: String) -> Result<Vec<String>, String> {
-    let g = lock(&notes)?;
-    let n = g.get(&id)?;
-    if n.tags.iter().any(|t| t.starts_with(CUSTOMER_PREFIX)) {
-        return Ok(vec![]);
-    }
-    Ok(mentions(&c.list(), &format!("{}\n{}", n.title, n.body)).into_iter().take(3).map(|m| m.0).collect())
+/// The tag names of a note (its tags are ids).
+fn tag_names_of(g: &Notes, ids: &[String]) -> Vec<String> {
+    let names: HashMap<String, String> = g.sidebar().tags.into_iter().map(|t| (t.id, t.name)).collect();
+    ids.iter().filter_map(|t| names.get(t).cloned()).collect()
 }
 
-/// Tags a note with a customer from your list (and its segment), replacing an earlier customer tag.
+/// Customers from the list that a note talks about (name, alias or contact), most mentioned first; none when it has a customer already.
+pub fn suggest(list: &[Customer], g: &Notes, id: &str) -> Result<Vec<String>, String> {
+    let n = g.get(id)?;
+    if tag_names_of(g, &n.tags).iter().any(|t| t.starts_with(CUSTOMER_PREFIX)) {
+        return Ok(vec![]);
+    }
+    Ok(mentions(list, &format!("{}\n{}", n.title, n.body)).into_iter().take(3).map(|m| m.0).collect())
+}
+
+/// Tags a note with the customer (and its segment), keeping its other tags and replacing an earlier customer and segment tag.
+pub fn tag_note(g: &mut Notes, id: &str, cust: &Customer) -> Result<(), String> {
+    let note = g.get(id)?;
+    let names: HashMap<String, String> = g.sidebar().tags.into_iter().map(|t| (t.id, t.name)).collect();
+    let mut ids: Vec<String> = note.tags.iter().filter(|t| names.get(*t).is_none_or(|n| !n.starts_with(CUSTOMER_PREFIX) && !n.starts_with(SEGMENT_PREFIX))).cloned().collect();
+    for t in tags_for(cust) {
+        ids.push(g.create_tag(&t)?);
+    }
+    g.set_note_tags(id, ids)
+}
+
+#[tauri::command]
+pub fn customers_suggest(c: CustomersShared, notes: NotesShared, id: String) -> Result<Vec<String>, String> {
+    suggest(&c.list(), &*lock(&notes)?, &id)
+}
+
 #[tauri::command]
 pub fn customers_tag_note(c: CustomersShared, notes: NotesShared, id: String, name: String) -> Result<(), String> {
     let cust = c.list().into_iter().find(|x| key(&x.name) == key(&name)).ok_or("that customer is not on the list")?;
-    let mut g = lock(&notes)?;
-    let note = g.get(&id)?;
-    let mut ids = Vec::new();
-    for t in note.tags.iter().filter(|t| !t.starts_with(CUSTOMER_PREFIX) && !t.starts_with(SEGMENT_PREFIX)) {
-        ids.push(g.create_tag(t)?);
-    }
-    for t in tags_for(&cust) {
-        ids.push(g.create_tag(&t)?);
-    }
-    g.set_note_tags(&id, ids)
+    tag_note(&mut *lock(&notes)?, &id, &cust)
 }
 
 #[cfg(test)]
@@ -478,6 +488,25 @@ mod tests {
         assert_eq!(mentions(&l, "Anna de Vries asked for it")[0].0, "Acme");
         assert!(clean(Customer { kind: "person".into(), name: "Sam".into(), emails: vec!["not an address".into()], ..Default::default() }).is_err());
         assert!(clean(Customer { kind: "robot".into(), name: "Sam Visser".into(), ..Default::default() }).is_err());
+    }
+
+    #[test]
+    fn a_note_is_tagged_with_its_customer_keeping_other_tags_and_replacing_an_old_customer() {
+        let dir = std::env::temp_dir().join(format!("nf-cust-tag-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut notes = Notes::open_with_vault(dir.join("notes.db"), &dir.join("vault")).unwrap();
+        let acme = c("Acme", &[], &[]);
+        let globex = c("Globex", &[], &[]);
+        let n = notes.create_note_in("Meetings", "Call", "We talked to Acme about export", &["work".to_string(), "customer/Globex".to_string()]).unwrap();
+        assert_eq!(suggest(&[acme.clone(), globex.clone()], &notes, &n.id).unwrap(), Vec::<String>::new()); // it has a customer already
+        tag_note(&mut notes, &n.id, &acme).unwrap();
+        let names = tag_names_of(&notes, &notes.get(&n.id).unwrap().tags);
+        assert!(names.contains(&"work".to_string()) && names.contains(&"customer/Acme".to_string()) && names.contains(&"segment/Enterprise".to_string()), "{names:?}");
+        assert!(!names.contains(&"customer/Globex".to_string()), "{names:?}");
+        let loose = notes.create_note_in("Meetings", "Other", "Acme asked for a dark mode", &[]).unwrap();
+        assert_eq!(suggest(&[acme], &notes, &loose.id).unwrap(), vec!["Acme".to_string()]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

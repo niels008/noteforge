@@ -6,6 +6,11 @@ When a feature is added, add a scenario to `scripts/whats-new/record.py`, record
 
 ## 2026-12-20
 
+### Meetings and notes in the product's folder
+With a product selected, recorded meetings are saved in the product's notebook, in a **Meetings** folder inside it (`Products/<product>/Meetings`), and so are the weekly recap (**Recaps**) and emails you add (**Emails**). The product tag stays the source of truth, so a note can still belong to two products. On the **No product** view, a new option **Also move them into its notebook** moves the notes you give to a product into its folder too (meetings into its Meetings folder); it is off unless you tick it, because moving files is harder to undo than tagging. Product ideas, the recap and the briefing recognise calls in any Meetings folder.
+
+![Assigning notes](products-assign.gif)
+
 ### The calendar shows every event, with a label per product
 Selecting a product no longer hides events on the calendar: it is a map of your time, so you always see all of them, including your Google events. Events you filed in a product carry a small **product monogram** (shown when you have more than one product). A switch **Only <product>** in the calendar header hides the events filed in other products when you want a quieter day; events without a product and Google events always stay.
 

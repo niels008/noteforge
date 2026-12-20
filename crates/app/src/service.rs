@@ -423,6 +423,11 @@ impl Notes {
     }
 
     /// The folder path for a notebook: its name chain up to the root.
+    /// The folder path of a notebook (`Products/Payslip portal`), or None when it does not exist (any more).
+    pub fn book_path(&self, id: &str) -> Option<String> {
+        self.folder_for_book(id)
+    }
+
     fn folder_for_book(&self, id: &str) -> Option<String> {
         let books = self.replica.books();
         let mut names = Vec::new();

@@ -329,19 +329,19 @@ pub fn import_email(notes: NotesShared, products: ProductsShared, raw: String, c
     let segment: String = segment.replace(['#', ',', '/', '\n', '\r'], " ").split_whitespace().collect::<Vec<_>>().join(" ").chars().take(MAX_NAME).collect();
     let mail = parse_email(&raw)?;
     let active = products.active();
-    let folder = active.as_ref().and_then(|p| p.book.clone()).map(|b| format!("{b}/Emails")).unwrap_or_else(|| "Emails".into());
     let mut tags = vec!["email".to_string(), format!("{CUSTOMER_PREFIX}{customer}")];
     if !segment.is_empty() {
         tags.push(format!("{SEGMENT_PREFIX}{segment}"));
     }
-    if let Some(t) = active.as_ref().and_then(|p| p.tag.clone()) {
-        tags.push(t);
+    if let Some(p) = &active {
+        tags.push(crate::products::tag_name(&p.name)); // by name: the note creates or finds the tag
     }
     let title = if mail.subject.is_empty() { format!("Email from {customer}") } else { format!("Email: {}", mail.subject) };
     let from = if mail.domain.is_empty() { String::new() } else { format!(" from {}", mail.domain) };
     let when = if mail.date.is_empty() { String::new() } else { format!(", {}", mail.date) };
     let body = format!("> Email{from}{when}. Added by hand; names, addresses and long numbers were removed.\n\n{}\n", mail.body);
     let mut g = notes.lock().map_err(|_| "internal state is unavailable".to_string())?;
+    let folder = products.folder_for(&g, "Emails");
     Ok(g.create_note_in(&folder, &title, &body, &tags).map(|n| n.id)?)
 }
 

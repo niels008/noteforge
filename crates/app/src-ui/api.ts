@@ -146,7 +146,7 @@ export interface Commands {
   po_cancel: Cmd<{}, void>;
   products_status: Cmd<{}, ProductsStatus>;
   products_create: Cmd<{ name: string; about: string; book: string | null }, ProductsStatus>;
-  products_assign: Cmd<{ ids: string[]; id: string }, number>;
+  products_assign: Cmd<{ ids: string[]; id: string; moveNotes: boolean }, number>;
   products_update: Cmd<{ id: string; about: string; jiraProjects: string[]; confluenceSpaces: string[] }, ProductsStatus>;
   products_rename: Cmd<{ id: string; name: string }, ProductsStatus>;
   products_delete: Cmd<{ id: string }, ProductsStatus>;

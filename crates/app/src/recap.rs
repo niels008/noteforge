@@ -60,7 +60,7 @@ pub fn run_recap(app: &tauri::AppHandle, now: NaiveDateTime) -> Result<String, S
         let g = notes.lock().map_err(|_| "internal state is unavailable".to_string())?;
         // With a product selected the recap is about that product's meetings only.
         let scope = app.state::<Arc<crate::products::ProductsState>>().active_members(&g);
-        let mut docs: Vec<_> = g.search_docs().into_iter().filter(|d| d.0.starts_with("Meetings/") && d.3 >= cutoff).collect();
+        let mut docs: Vec<_> = g.search_docs().into_iter().filter(|d| crate::products::in_meetings(&d.0) && d.3 >= cutoff).collect();
         if let Some((n, _)) = scope {
             docs.retain(|d| n.contains(&d.0));
         }
@@ -92,11 +92,12 @@ pub fn run_recap(app: &tauri::AppHandle, now: NaiveDateTime) -> Result<String, S
     let mut title = format!("Weekly recap {week}");
     if let Some(p) = &product {
         title = format!("Weekly recap {week} ({})", p.name);
-        tags.extend(p.tag.clone());
+        tags.push(crate::products::tag_name(&p.name)); // a tag given by name (the product's own tag)
     }
     let notes = app.state::<Arc<Mutex<Notes>>>();
     let mut g = notes.lock().map_err(|_| "internal state is unavailable".to_string())?;
-    Ok(g.create_note_in("Recaps", &title, &body, &tags)?.id)
+    let folder = app.state::<Arc<crate::products::ProductsState>>().folder_for(&g, "Recaps");
+    Ok(g.create_note_in(&folder, &title, &body, &tags)?.id)
 }
 
 #[cfg(test)]

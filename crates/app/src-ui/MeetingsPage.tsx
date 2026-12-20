@@ -72,7 +72,7 @@ export function MeetingsPage() {
   const feed = useRef<HTMLDivElement>(null);
 
   const refresh = useCallback(async () => { try { const s = await call("meet_status"); phase.current = s.phase; setSt(s); } catch { /* call() showed why */ } }, []);
-  const loadRecent = useCallback(async () => { try { setRecent((await call("list_notes", { filter: { kind: "all" }, query: "" })).filter((n) => n.book === "Meetings").slice(0, 8)); } catch { /* shown by call() */ } }, []);
+  const loadRecent = useCallback(async () => { try { setRecent((await call("list_notes", { filter: { kind: "all" }, query: "" })).filter((n) => n.id.startsWith("Meetings/") || n.id.includes("/Meetings/")).slice(0, 8)); } catch { /* shown by call() */ } }, []);
   useEffect(() => {
     void refresh(); void loadRecent();
     const t = setInterval(() => void refresh(), 600);

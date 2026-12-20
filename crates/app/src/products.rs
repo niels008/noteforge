@@ -230,12 +230,16 @@ impl ProductsState {
     }
 
     /// Gives notes a product by tagging them (they are not moved). Returns how many were tagged.
-    pub fn assign(&self, notes: &mut Notes, ids: &[String], product_id: &str) -> Result<usize, String> {
-        let tag = {
+    /// With `move_notes` they are also moved into the product's notebook (a meeting into its `Meetings` folder). Returns how many changed.
+    pub fn assign(&self, notes: &mut Notes, ids: &[String], product_id: &str, move_notes: bool) -> Result<usize, String> {
+        let (tag, book) = {
             let s = self.inner.lock().unwrap();
-            s.products.iter().find(|p| p.id == product_id).ok_or("that product does not exist")?.tag.clone().ok_or("that product has no tag")?
+            let p = s.products.iter().find(|p| p.id == product_id).ok_or("that product does not exist")?;
+            (p.tag.clone().ok_or("that product has no tag")?, p.book.clone())
         };
         let mut n = 0;
+        let mut tagged: HashSet<String> = HashSet::new();
+        let root = if move_notes { book.and_then(|b| notes.book_path(&b)) } else { None };
         for id in ids.iter().take(500) {
             let Ok(note) = notes.get(id) else { continue };
             if note.tags.contains(&tag) {
@@ -244,9 +248,30 @@ impl ProductsState {
             let mut tags = note.tags.clone();
             tags.push(tag.clone());
             notes.set_note_tags(id, tags)?;
+            tagged.insert(id.clone());
             n += 1;
         }
+        if let Some(root) = root {
+            for id in ids.iter().take(500) {
+                if id.starts_with(&format!("{root}/")) {
+                    continue; // already in the product's notebook
+                }
+                let target = if in_meetings(id) { format!("{root}/Meetings") } else { root.clone() };
+                if notes.move_to_folder(id, &target).is_ok() && !tagged.contains(id) {
+                    n += 1; // moved, and not counted already as tagged
+                }
+            }
+        }
         Ok(n)
+    }
+
+    /// Where a note of this kind goes: `<sub>` inside the selected product's notebook (`Products/Payslip portal/Meetings`), or just `<sub>`
+    /// when no product with a notebook is selected.
+    pub fn folder_for(&self, notes: &Notes, sub: &str) -> String {
+        match self.active().and_then(|p| p.book).and_then(|b| notes.book_path(&b)) {
+            Some(path) => format!("{path}/{sub}"),
+            None => sub.to_string(),
+        }
     }
 
     pub fn active_members(&self, notes: &Notes) -> Option<(HashSet<String>, HashSet<String>)> {
@@ -258,6 +283,11 @@ impl ProductsState {
         let (n, t) = notes.product_members(p.book.as_deref(), p.tag.as_deref());
         Some((n, t))
     }
+}
+
+/// Whether a note's path is in a `Meetings` folder: the shared one or one inside a product's notebook.
+pub fn in_meetings(path: &str) -> bool {
+    path.starts_with("Meetings/") || path.contains("/Meetings/")
 }
 
 // ---- commands ------------------------------------------------------------------------------------------
@@ -321,8 +351,8 @@ pub fn products_set_active(p: ProductsShared, po: crate::po::PoShared, id: Optio
 
 /// Tags these notes with a product (they stay where they are). Returns how many changed.
 #[tauri::command]
-pub fn products_assign(p: ProductsShared, notes: NotesShared, ids: Vec<String>, id: String) -> Result<usize, String> {
-    p.assign(&mut *lock(&notes)?, &ids, &id)
+pub fn products_assign(p: ProductsShared, notes: NotesShared, ids: Vec<String>, id: String, move_notes: bool) -> Result<usize, String> {
+    p.assign(&mut *lock(&notes)?, &ids, &id, move_notes)
 }
 
 #[tauri::command]
@@ -363,6 +393,34 @@ mod tests {
         let again = ProductsState::open(&dir);
         assert_eq!(again.status().products.len(), 2);
         assert_eq!(again.active().unwrap().name, "Time & rota");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn assigning_can_also_move_notes_into_the_product_notebook_and_meetings_into_its_meetings_folder() {
+        let (mut notes, dir) = setup("move");
+        let ps = ProductsState::open(&dir);
+        let p = ps.create(&mut notes, "Payslip portal", "", None).unwrap();
+        let loose = notes.create_note_in("", "Loose", "x", &[]).unwrap();
+        let call = notes.create_note_in("Meetings", "Call", "x", &[]).unwrap();
+        assert_eq!(ps.assign(&mut notes, &[loose.id.clone(), call.id.clone()], &p.id, true).unwrap(), 2);
+        let ids: Vec<String> = notes.search_docs().into_iter().map(|d| d.0).collect();
+        assert!(ids.iter().any(|i| i == "Products/Payslip portal/Loose.md"), "{ids:?}");
+        assert!(ids.iter().any(|i| i == "Products/Payslip portal/Meetings/Call.md"), "{ids:?}");
+        assert!(in_meetings("Products/Payslip portal/Meetings/Call.md") && in_meetings("Meetings/x.md") && !in_meetings("Products/Payslip portal/Notes.md"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_selected_product_decides_the_folder_for_meetings_and_recaps() {
+        let (mut notes, dir) = setup("folder");
+        let ps = ProductsState::open(&dir);
+        assert_eq!(ps.folder_for(&notes, "Meetings"), "Meetings");
+        let p = ps.create(&mut notes, "Payslip portal", "", None).unwrap();
+        ps.set_active(Some(&p.id)).unwrap();
+        assert_eq!(ps.folder_for(&notes, "Meetings"), "Products/Payslip portal/Meetings");
+        ps.set_active(None).unwrap();
+        assert_eq!(ps.folder_for(&notes, "Recaps"), "Recaps");
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -408,11 +466,11 @@ mod tests {
         ps.set_active(Some(NONE)).unwrap();
         assert!(ps.active().is_none() && ps.is_none_lens());
         assert!(ps.active_members(&notes).unwrap().0.contains(&loose.id));
-        assert_eq!(ps.assign(&mut notes, &[loose.id.clone(), loose.id.clone(), "gone.md".into()], &p.id).unwrap(), 1, "tagged once, unknown ids skipped");
+        assert_eq!(ps.assign(&mut notes, &[loose.id.clone(), loose.id.clone(), "gone.md".into()], &p.id, false).unwrap(), 1, "tagged once, unknown ids skipped");
         assert!(ps.members(&notes, &p.id).notes.contains(&loose.id));
         assert!(!ps.members(&notes, NONE).notes.contains(&loose.id));
         assert!(notes.get(&loose.id).is_ok(), "the note was not moved or changed otherwise");
-        assert!(ps.assign(&mut notes, &[loose2.id.clone()], "nope").is_err());
+        assert!(ps.assign(&mut notes, &[loose2.id.clone()], "nope", false).is_err());
         let _ = std::fs::remove_dir_all(dir);
     }
 
