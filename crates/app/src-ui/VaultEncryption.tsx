@@ -48,7 +48,7 @@ export function VaultEncryption() {
     <>
       <SettingRow icon="lock-keyhole" title="Encrypt the notes vault"
         text={encrypted
-          ? "On. The content of every note and attachment is encrypted with a key in the system keychain. Other programs, such as Obsidian, cannot read the files."
+          ? "On. The content of every note and attachment is encrypted with a key in the system keychain. Other programs cannot read the files."
           : "Off. Notes are plain Markdown files that any program can read. Turn this on to encrypt every note and attachment."}>
         <Button variant={encrypted ? "outline" : "default"} onClick={() => setAsk(encrypted ? "off" : "on")}>{encrypted ? "Turn off" : "Encrypt vault"}</Button>
       </SettingRow>
@@ -61,7 +61,7 @@ export function VaultEncryption() {
               <p className="m-0">Every note and attachment in the vault, also in the trash, is rewritten as encrypted content. Noteforge shows you a recovery key once: without it, and without this computer's keychain, the notes cannot be opened again.</p>
               <ul className="m-0 pl-5">
                 <li>File and folder names stay readable, so note titles are visible in the folder.</li>
-                <li>Obsidian, other editors and previews can no longer read the files. Turning encryption off writes them back as plain Markdown.</li>
+                <li>Other editors and previews can no longer read the files. Turning encryption off writes them back as plain Markdown.</li>
                 <li>Sync between your computers keeps working. Each computer stores the notes the way its own vault is set up.</li>
                 <li>Make a copy of the vault folder first if the notes matter to you.</li>
               </ul>

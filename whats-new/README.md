@@ -12,7 +12,7 @@ On a new installation the first screen after unlocking asks whether to encrypt t
 ![First-run encryption offer](first-run-encryption.gif)
 
 ### Encrypt your whole notes vault (optional)
-**Settings > Your vault > Encrypt vault** encrypts the content of every note and attachment with a key in the system keychain, and shows a recovery key once. File and folder names stay readable, and Obsidian can no longer read the files until you turn it off again. Sync keeps working.
+**Settings > Your vault > Encrypt vault** encrypts the content of every note and attachment with a key in the system keychain, and shows a recovery key once. File and folder names stay readable, and other programs can no longer read the files until you turn it off again. Sync keeps working.
 
 ![Encrypt the vault](vault-encryption.gif)
 

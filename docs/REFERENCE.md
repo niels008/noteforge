@@ -30,7 +30,7 @@ Noteforge is a Woday-style planner (Today, Upcoming, Calendar, Tasks, Events, Qu
 plus a Markdown notebook.
 
 **Notes are plain `.md` files** in a vault folder (default `~/Documents/Noteforge Vault`, changeable in
-Settings; an existing Obsidian vault works too). Folders are notebooks, and `[[wikilinks]]`, backlinks,
+Settings). Folders are notebooks, and `[[wikilinks]]`, backlinks,
 `#tags`, YAML frontmatter, `![[embeds]]` and a graph view are supported. A new vault gets a `Start here`
 tutorial folder. Deleted notes go to the vault's `.trash` folder. Edits made by other programs are picked up
 when the window regains focus. Tasks and events are stored in SQLite (`notes.db`) under the OS app-data
@@ -273,7 +273,7 @@ defaults are closed and every external connection is opt-in.
 
 **Encrypted vault (optional: asked once at first run, or later in Settings > Your vault > Encrypt vault)**
 - Every note and attachment (also in `.trash`) is rewritten as AES-256-GCM encrypted content (`NFVLT1` format), file by file through a temporary file that is checked before it replaces the original, keeping each file's modification time. The key is random and kept only in the system keychain (one entry per vault); the marker file `.noteforge-encrypted` in the vault holds the vault id and a check value, not the key. A **recovery key** (8 groups of 8 hex digits) is shown once; the lock page asks for it when the vault is encrypted and the keychain has no key (a reset, or another computer), and then saves the key to the keychain. Without the key and the recovery key the notes cannot be opened.
-- **What stays readable:** file and folder names (so note titles), file sizes and dates. Contents, tags and links inside notes are encrypted. Obsidian, other editors and previews cannot read the files while it is on; turning it off writes plain Markdown back. Files written by other programs into an encrypted vault are still read and are encrypted the next time Noteforge saves them. The search index lives only in memory, so nothing about the notes is kept anywhere else on disk.
+- **What stays readable:** file and folder names (so note titles), file sizes and dates. Contents, tags and links inside notes are encrypted. Other editors and previews cannot read the files while it is on; turning it off writes plain Markdown back. Files written by other programs into an encrypted vault are still read and are encrypted the next time Noteforge saves them. The search index lives only in memory, so nothing about the notes is kept anywhere else on disk.
 - **Sync:** content is sent plain inside sync's own encrypted connection and each computer stores it the way its own vault is set up (the file hash is of the plain content), so an encrypted and a plain vault can sync with each other.
 - Code: `crates/app/src/vaultcrypt.rs`.
 
@@ -490,7 +490,7 @@ Dioxus/Leptos code, so they are not used directly: this app's window is React 19
 
 ## Research proof (Product)
 
-- **Customer and segment** of a call or note are tags: `customer/<name>` and `segment/<name>` (two small boxes under the note's title set them). Nothing else is stored; they are plain tags in the note, visible in Obsidian too. Use the company and the segment, not the names of people.
+- **Customer and segment** of a call or note are tags: `customer/<name>` and `segment/<name>` (two small boxes under the note's title set them). Nothing else is stored; they are plain tags in the note. Use the company and the segment, not the names of people.
 - Product reads recorded meetings (`Meetings/…`) **and** any note that has a `customer/…` tag, from the chosen period (up to 15 notes per run).
 - For every idea it keeps one quote per call or note (checked to occur word for word in that note), and shows how many different customers raised it (a customer counts once however many calls), which segments, the newest mention and a trend (mentions in the last 30 days against the 30 before; shown only with at least two dated mentions). "Strong / Some / Thin proof" means three or more, two, or one different voice (a call without a customer tag counts as one voice of its own).
 - **Overview** (toggle next to Cards): a table with one row per idea and one column per customer (the six that raised the most ideas; others, and calls without a customer, are counted under Others), a dot where a customer raised the idea, the proof level and the trend. It follows the same segment filter, sort and hide-decided switch as the cards.

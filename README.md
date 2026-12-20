@@ -7,7 +7,7 @@ Markdown notes, a planner, and an AI that reads your meetings on your own machin
 ## What you can do
 
 ### Take notes in plain Markdown
-Notes are ordinary `.md` files in a folder you choose, so you own them (an existing Obsidian vault works too). Folders, `[[wikilinks]]`, backlinks, `#tags`, embeds and a graph view are built in.
+Notes are ordinary `.md` files in a folder you choose, so you own them. Folders, `[[wikilinks]]`, backlinks, `#tags`, embeds and a graph view are built in.
 
 ### Plan your days
 Today, Upcoming, a calendar with day, week, month, 4-day and work-week views (events carry a product label, with an optional "only this product" switch), a Board, and events you can tick off. `⌘K` searches everything (pages, settings, notes and their text, tasks, events, folders, tags) and adds anything from anywhere.
@@ -106,7 +106,7 @@ Device-to-device sync over Noise-encrypted connections with pinned keys. No clou
 | **Claude for Ask (optional)** | Off by default. With your Claude account (through Claude Code) or your own API key, Ask can answer with Claude for better results: only the question and the matching passages are sent, with personal details masked, and the screen says so. Claude Code can also look things up in your notes itself, read-only and masked, unless you turn that off. You can keep chosen folders away from Claude completely. [Details](docs/REFERENCE.md#data-flows-and-network-connections) |
 | **Secrets** | Passwords and keys live in an AES-256-GCM vault; the key is in the system keychain. |
 | **Encrypted data files** | The task and event database, the customer list and product ideas are encrypted with keys in the system keychain. |
-| **Notes: encryption is optional** | By default they are plain Markdown files (an Obsidian vault works too): use full-disk encryption (FileVault, BitLocker, LUKS). Turn on **Encrypt vault** in Settings to encrypt every note and attachment with a key in the keychain and a recovery key you keep. |
+| **Notes: encryption is optional** | By default they are plain Markdown files: use full-disk encryption (FileVault, BitLocker, LUKS). Turn on **Encrypt vault** in Settings to encrypt every note and attachment with a key in the keychain and a recovery key you keep. |
 
 Details: [where data lives and every connection](docs/REFERENCE.md#where-data-lives).
 

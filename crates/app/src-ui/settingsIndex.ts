@@ -17,7 +17,7 @@ export const SETTINGS: SettingEntry[] = [
   { section: "appearance", label: "Dark theme", desc: "The same look, in the dark", words: "night black" },
   { section: "appearance", label: "Interface size", desc: "Make everything smaller or larger", words: "zoom text bigger smaller scale font" },
   { section: "appearance", label: "Reduce animations", desc: "Turn off small movements in menus and pages", words: "motion movement accessibility" },
-  { section: "vault", label: "Your vault", desc: "The folder where your notes live as Markdown files", words: "notes folder obsidian markdown path location files" },
+  { section: "vault", label: "Your vault", desc: "The folder where your notes live as Markdown files", words: "notes folder markdown path location files" },
   { section: "vault", label: "Reload from disk", desc: "Pick up notes changed outside Noteforge", words: "rescan refresh vault" },
   { section: "google", label: "Google Calendar", desc: "Show your Google events next to your tasks", words: "gcal events calendar connect sign in" },
   { section: "products", label: "Products", desc: "The products you work on: what they are for and where they live", words: "product owner jira project confluence space notebook context switch" },

@@ -204,7 +204,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 window.addEventListener("blur", flushNotes);
-// Coming back to the app: pick up notes added or edited by other programs (Obsidian, a sync tool…).
+// Coming back to the app: pick up notes added or edited by other programs (an editor, a sync tool…).
 window.addEventListener("focus", async () => {
   if (!unlocked) return;
   try {

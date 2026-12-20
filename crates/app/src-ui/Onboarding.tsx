@@ -31,7 +31,7 @@ function ProtectNotes({ onNext }: { onNext: () => void }) {
             <p className="muted">Noteforge can encrypt every note and attachment with a key in this computer's keychain. It is easiest to decide now, while your vault is new. You get a recovery key to keep.</p>
             <ul className="muted m-0 pl-5 text-left text-sm">
               <li>Good if your notes hold personal data, for example from customer calls, or the vault is backed up or synced through a cloud folder.</li>
-              <li>Note titles (file names) stay readable, and other programs such as Obsidian cannot read the files. You can turn it off later in Settings.</li>
+              <li>Note titles (file names) stay readable, and other programs cannot read the files. You can turn it off later in Settings.</li>
               <li>Without encryption your notes are plain Markdown files. Turn on disk encryption (FileVault) to protect them if the computer is lost.</li>
             </ul>
             {error && <p role="alert" className="lock-msg">{error}</p>}
