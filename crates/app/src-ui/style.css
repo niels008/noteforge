@@ -974,3 +974,33 @@ body.sidebar-hidden #sidebar { display: none; }
 .blk.event { container-type: inline-size; }
 .join-icon.on-block { display: none; position: absolute; top: 3px; right: 4px; margin: 0; width: 1.35rem; height: 1.35rem; }
 @container (min-width: 9rem) { .join-icon.on-block { display: inline-flex; } } /* only where the block is wide enough not to cover the title */
+
+/* The meetings list: a date heading, then rows of tile, title with who and facts, and the time at the right. */
+.mtg-day { margin: 18px 0 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.mtg-row { display: flex; align-items: center; gap: 12px; padding: 6px 4px; border-radius: 10px; }
+.mtg-row:hover, .mtg-row:focus-within { background: var(--row); }
+.mtg-tile { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 38px; height: 38px; border-radius: 10px; background: var(--chip); color: var(--muted); font-size: 13px; font-weight: 600; }
+.mtg-tile.has-customer { background: var(--event-bg); color: var(--event-text); }
+.mtg-main { display: flex; flex-direction: column; flex: 1 1 12rem; min-width: 0; text-align: left; background: none; border: 0; padding: 0; cursor: pointer; color: inherit; }
+.mtg-title { font-size: 15px; font-weight: 500; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mtg-sub { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mtg-time { flex: none; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.mtg-picker { display: none; }
+.mtg-row:hover .mtg-picker, .mtg-row:focus-within .mtg-picker { display: inline-flex; }
+.mtg-more { opacity: 0; }
+.mtg-row:hover .mtg-more, .mtg-row:focus-within .mtg-more, .mtg-more[data-state="open"] { opacity: 1; }
+.mtg-suggest { display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 3px 4px 3px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; }
+.mtg-suggest button { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border: 0; border-radius: 999px; background: none; color: var(--muted); cursor: pointer; }
+.mtg-suggest button:hover { background: var(--chip); color: var(--text); }
+.mtg-suggest button.ok { color: var(--ok); }
+@media (max-width: 760px) { .mtg-suggest { display: none; } }
+
+/* A recorded meeting note: a serif title, then one line with the Notes / Transcript switch, the date and the customer. */
+.note-editor.is-meeting .detail-title { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; font-weight: 600; font-size: 32px; letter-spacing: -.005em; line-height: 1.15; }
+.meeting-bar-host:empty { display: none; }
+.meeting-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }
+.meeting-bar .seg { display: inline-flex; padding: 2px; border: 1px solid var(--line); border-radius: 999px; background: var(--row); }
+.meeting-bar .seg button { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: var(--muted); font-size: 13px; cursor: pointer; }
+.meeting-bar .seg button[aria-pressed="true"] { background: var(--card); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+.meeting-bar .seg button:focus-visible { outline: 2px solid var(--ring-ui); outline-offset: 1px; }
+.meeting-pill { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; color: var(--muted); }

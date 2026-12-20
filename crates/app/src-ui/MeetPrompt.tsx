@@ -2,6 +2,7 @@
 // using the microphone. It is a small card in the corner, not a modal, so it never steals what you are typing.
 
 import { useEffect, useState } from "react";
+import { nowLabel } from "./meetingsview";
 import type { MeetPrompt as Prompt } from "./bindings/MeetPrompt";
 import { call, toast } from "./ui";
 import { go } from "./nav";
@@ -9,7 +10,6 @@ import { Button } from "./components/ui/button";
 import { Icon } from "./components/ui/icon";
 import { Card } from "./components/ui/card";
 
-const nowLabel = () => new Date().toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 /** Start recording (optionally linked to a calendar event) and show the Meetings page. */
 export async function recordMeeting(eventId: string | null): Promise<boolean> {

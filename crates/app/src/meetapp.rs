@@ -329,7 +329,7 @@ pub fn meet_remove_model(app: tauri::AppHandle, s: State<'_, MeetState>, id: Str
     Ok(s.status())
 }
 
-/// Starts recording. `started_label` is the local date and time the window shows ("18 Dec 2026 14:05").
+/// Starts recording. `started_label` is the local date and time the window shows ("2026-12-18 14:05").
 #[tauri::command]
 pub async fn meet_start(app: tauri::AppHandle, s: State<'_, MeetState>, started_label: String, event_id: Option<String>) -> Result<MeetStatus, String> {
     {

@@ -3,6 +3,7 @@
 // It runs in its own window, so it talks to the app only through the same commands the main window uses.
 
 import "./devmock"; // browser preview only (?mock)
+import { nowLabel } from "./meetingsview";
 import "./tailwind.css";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -19,7 +20,6 @@ const saved = localStorage.getItem("nf.theme2");
 document.documentElement.dataset.theme = saved === "ui-dark" || saved === "dark" ? "ui-dark" : "ui";
 
 const clock = (ms: number) => { const s = Math.floor(ms / 1000); return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
-const nowLabel = () => new Date().toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 function Bars({ level }: { level: number }) {
   return (

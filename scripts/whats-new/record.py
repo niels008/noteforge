@@ -570,8 +570,9 @@ def backup():
 
 def meetings_overview():
     start("/?mock#/meetings"); wait(.9)
-    js('document.querySelector("[aria-label=\\"Search meetings\\"]").scrollIntoView({block:"start"}); 1'); wait(.6); shot(3000)
-    js('(()=>{const i=document.querySelector("[aria-label=\\"Search meetings\\"]");const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set;set.call(i,"harbor");i.dispatchEvent(new Event("input",{bubbles:true}));return 1})()'); wait(.7); shot(3000)
+    js('document.querySelector("[aria-label=\\"Search meetings\\"]").scrollIntoView({block:"start"}); 1'); wait(.6); shot(3200)
+    js('(()=>{const i=document.querySelector("[aria-label=\\"Search meetings\\"]");const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set;set.call(i,"payroll");i.dispatchEvent(new Event("input",{bubbles:true}));return 1})()'); wait(.7); shot(2200)
+    js('[...document.querySelectorAll(".mtg-title")].find(e=>e.textContent.startsWith("Payroll")).click(); 1'); wait(1.2); shot(3800)
 
 
 def join_links():

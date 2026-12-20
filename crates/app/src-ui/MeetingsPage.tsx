@@ -2,6 +2,7 @@
 // recorded, transcribed and summarized on this computer; the only network use is downloading the models once.
 
 import { MeetingsOverview } from "./MeetingsOverview";
+import { nowLabel } from "./meetingsview";
 import { speakerLabel, speakingNow } from "./speaker";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MeetModel } from "./bindings/MeetModel";
@@ -23,7 +24,6 @@ import { Label } from "./components/ui/label";
 const size = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${Math.round(b / 1e6)} MB`);
 const clock = (ms: number) => { const s = Math.floor(ms / 1000); return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
 const LANGUAGES: [string, string][] = [["auto", "Detect automatically"], ["nl", "Dutch"], ["en", "English"], ["de", "German"], ["fr", "French"], ["es", "Spanish"], ["it", "Italian"], ["pt", "Portuguese"], ["pl", "Polish"], ["tr", "Turkish"]];
-const nowLabel = () => new Date().toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 // Names and terms the speech engine tends to mishear. Saved when you leave the field.
 function VocabularyField({ value, disabled, onSave }: { value: string; disabled: boolean; onSave: (v: string) => void }) {

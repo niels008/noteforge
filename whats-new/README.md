@@ -17,7 +17,7 @@ Events with a Google Meet, Zoom or Microsoft Teams link get a small video button
 ![Join button on events](join-links.gif)
 
 ### All meetings with their transcripts
-The Meetings page lists every meeting, newest first and grouped by month: when it was recorded, how long it was, how many transcript lines it has and whether it has a summary. Search by title, or filter by customer or product.
+The Meetings page lists every meeting by day, newest first: a tile with the customer's initials, the title, who it was with and how long, and the time at the right. A call that looks like one of your customers offers "Add to <customer> ✓ ✕". The "…" menu has Ask AI, Make tasks and Summary again. Search by title, or filter by customer or product. Opening a meeting shows a serif title and one line with a Notes / Transcript switch, the date and length, and the customer.
 
 ![All meetings](meetings-overview.gif)
 

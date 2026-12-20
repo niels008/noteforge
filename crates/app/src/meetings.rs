@@ -65,7 +65,7 @@ pub fn meetings_overview(state: Shared<'_>) -> Result<Vec<MeetingRow>, String> {
         let f = facts(&body);
         rows.push(MeetingRow { id: n.id, title: n.title, updated_ms: n.updated_ms, tags: n.tags, book: n.book, recorded: f.recorded.unwrap_or_default(), minutes: f.minutes, has_summary: f.has_summary, transcript_lines: f.transcript_lines, calendar_event: f.calendar_event });
     }
-    rows.sort_by(|a, b| (b.recorded.as_str(), b.updated_ms).cmp(&(a.recorded.as_str(), a.updated_ms)));
+    rows.sort_by(|a, b| b.updated_ms.cmp(&a.updated_ms)); // the window orders by the recording time
     Ok(rows)
 }
 

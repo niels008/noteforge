@@ -1,27 +1,77 @@
-// All meetings with their transcripts: search, filter by customer or product, grouped by month.
+// All meetings with their transcripts: a list by day (date heading, a tile, title and who, the time at the right),
+// with search and customer/product filters. Actions sit behind the "…" menu so the list stays calm.
 import { useEffect, useMemo, useState } from "react";
 import type { MeetingRow } from "./bindings/MeetingRow";
-import { call } from "./ui";
+import { call, toast } from "./ui";
 import { go, openItem } from "./nav";
-import { S } from "./store";
+import { S, reload } from "./store";
 import { openAskAbout } from "./AskAbout";
 import { openTaskPicker } from "./TasksFromNote";
 import { CustomerPicker } from "./CustomersSettings";
-import { dayOf, filterMeetings, groupByMonth, monthName } from "./meetingsview";
-import { Button, RowButton } from "./components/ui/button";
+import { dayHeading, filterMeetings, groupByDay, initials, timeOf } from "./meetingsview";
+import { Button } from "./components/ui/button";
 import { Card } from "./components/ui/card";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./components/ui/dropdown-menu";
 import { Icon } from "./components/ui/icon";
 import { Input } from "./components/ui/input";
 import { Select } from "./components/ui/select";
 
 const customerName = (m: MeetingRow) =>
-  m.tags.map((t) => S.tagById.get(t)?.name ?? "").find((n) => n.startsWith("customer/"))?.slice("customer/".length).replace(/-/g, " ") ?? "";
+  m.tags.map((t) => S.tagById.get(t)?.name ?? "").find((n) => n.startsWith("customer/"))?.slice("customer/".length).replace(/-/g, " ").replace(/\b\p{L}/gu, (c) => c.toUpperCase()) ?? "";
 
-const dayLabel = (m: MeetingRow) => {
-  const d = new Date(`${dayOf(m)}T12:00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
-  const t = /\d{2}:\d{2}$/.exec(m.recorded)?.[0];
-  return t ? `${d} ${t}` : d;
-};
+const DISMISSED = "nf-customer-suggestion-dismissed";
+const dismissed = (): string[] => { try { return JSON.parse(localStorage.getItem(DISMISSED) ?? "[]") as string[]; } catch { return []; } };
+
+/** "Add to <customer>  ✓ ✕": the customer a call looks like, one click to tag it or to dismiss the suggestion. */
+function CustomerSuggestion({ id }: { id: string }) {
+  const [name, setName] = useState<string | null>(null);
+  useEffect(() => {
+    if (dismissed().includes(id)) return;
+    void call("customers_suggest", { id }).then((l) => setName(l[0] ?? null)).catch(() => {});
+  }, [id]);
+  if (!name) return null;
+  const done = () => setName(null);
+  return (
+    <span className="mtg-suggest" role="group" aria-label={`Add to customer ${name}`}>
+      <span className="text-muted-foreground">Add to</span>
+      <Icon name="user" className="size-3.5" /><span className="max-w-40 truncate">{name}</span>
+      <button type="button" aria-label={`Tag with customer ${name}`} title="Tag this meeting with this customer" className="ok"
+        onClick={() => void call("customers_tag_note", { id, name }).then(async () => { done(); await reload(); toast(`Tagged with customer ${name}`); }).catch((e) => toast(String(e), true))}><Icon name="check" className="size-3.5" /></button>
+      <button type="button" aria-label="Dismiss this suggestion" title="Not this customer"
+        onClick={() => { localStorage.setItem(DISMISSED, JSON.stringify([...dismissed(), id])); done(); }}><Icon name="x" className="size-3.5" /></button>
+    </span>
+  );
+}
+
+function Row({ m, canSummarize, busy, onRegenerate }: { m: MeetingRow; canSummarize: boolean; busy: boolean; onRegenerate: (id: string) => void }) {
+  const customer = customerName(m);
+  const facts = m.transcript_lines
+    ? [m.minutes ? `${m.minutes} min` : "", `${m.transcript_lines} lines`, m.has_summary ? "" : "no summary"].filter(Boolean).join(" · ")
+    : "No transcript";
+  const who = [customer || m.calendar_event, facts].filter(Boolean).join(" · ");
+  const open = () => { go({ page: "notes" }); openItem("note", m.id); };
+  return (
+    <div className="mtg-row">
+      <span className={"mtg-tile" + (customer ? " has-customer" : "")} aria-hidden="true">{customer ? initials(customer) : <Icon name="file-text" className="size-[18px]" />}</span>
+      <button type="button" className="mtg-main" onClick={open}>
+        <span className="mtg-title">{m.title}</span>
+        <span className="mtg-sub">{who}</span>
+      </button>
+      {!customer && <CustomerSuggestion id={m.id} />}
+      <span className="mtg-picker"><CustomerPicker id={m.id} tags={m.tags} /></span>
+      <span className="mtg-time">{timeOf(m)}</span>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild><Button size="icon" variant="ghost" aria-label={`Actions for ${m.title}`} className="mtg-more"><Icon name="ellipsis" className="size-4" /></Button></DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <DropdownMenuItem onSelect={open}>Open the note and transcript</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => openAskAbout(m.id, m.title)}>Ask AI about this meeting</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => openTaskPicker(m.id, m.title)}>Make tasks</DropdownMenuItem>
+          {m.transcript_lines > 0 && <DropdownMenuItem disabled={busy || !canSummarize} onSelect={() => onRegenerate(m.id)}>{canSummarize ? "Write the summary again" : "Write the summary again (download a summary model first)"}</DropdownMenuItem>}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+}
 
 export function MeetingsOverview({ canSummarize, busy, onRegenerate, refreshKey }: { canSummarize: boolean; busy: boolean; onRegenerate: (id: string) => void; refreshKey: number }) {
   const [rows, setRows] = useState<MeetingRow[] | null>(null);
@@ -37,7 +87,7 @@ export function MeetingsOverview({ canSummarize, busy, onRegenerate, refreshKey 
   const filtering = !!(query || customer || tag);
 
   return (
-    <Card className="flex flex-col gap-2 p-4">
+    <Card className="flex flex-col gap-1 p-4">
       <div className="flex flex-wrap items-center gap-2">
         <b className="grow">All meetings <span className="font-normal text-muted-foreground">({filtering ? `${shown.length} of ${rows.length}` : rows.length})</span></b>
         <Input aria-label="Search meetings" className="w-48" placeholder="Search meetings" value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -52,28 +102,12 @@ export function MeetingsOverview({ canSummarize, busy, onRegenerate, refreshKey 
           </Select>
         )}
       </div>
-      <div className="text-sm text-muted-foreground">Fixed a name or deleted a line in the transcript? Open the note, edit it, then write the summary again from what it says now.</div>
+      <div className="text-sm text-muted-foreground">Fixed a name or deleted a line in the transcript? Open the note, edit it, then write the summary again from the "…" menu.</div>
       {shown.length === 0 && <div className="py-2 text-sm text-muted-foreground">No meetings match.</div>}
-      {groupByMonth(shown).map((g) => (
-        <section key={g.month} className="flex flex-col gap-1" aria-label={monthName(g.month)}>
-          <h3 className="m-0 mt-2 text-sm font-semibold text-muted-foreground">{monthName(g.month)}</h3>
-          {g.rows.map((m) => (
-            <div key={m.id} className="flex flex-col gap-1 border-t border-border py-2 first:border-t-0">
-              <div className="flex items-baseline gap-3">
-                <span className="w-[8.5rem] shrink-0 whitespace-nowrap text-sm tabular-nums text-muted-foreground">{dayLabel(m)}</span>
-                <RowButton className="min-w-0 grow" onClick={() => { go({ page: "notes" }); openItem("note", m.id); }}>{m.title}</RowButton>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 sm:pl-[9.25rem]">
-                <span className="whitespace-nowrap text-xs text-muted-foreground" title={m.transcript_lines ? "The transcript is in the note" : "This note has no transcript"}>
-                  {m.transcript_lines ? <><Icon name="file-text" className="mr-1 inline size-3" />Transcript, {m.transcript_lines} lines{m.minutes ? `, ${m.minutes} min` : ""}{!m.has_summary && ", no summary"}</> : "No transcript"}
-                </span>
-                <CustomerPicker id={m.id} tags={m.tags} />
-                <Button size="sm" onClick={() => openAskAbout(m.id, m.title)} title="Ask AI questions about this conversation"><Icon name="sparkles" className="size-3.5" />Ask AI</Button>
-                <Button size="sm" onClick={() => openTaskPicker(m.id, m.title)} title="Make tasks from the action items and the transcript">Make tasks</Button>
-                {m.transcript_lines > 0 && <Button size="sm" disabled={busy || !canSummarize} title={canSummarize ? "Write the summary again from the transcript in the note" : "Download a summary model first"} onClick={() => onRegenerate(m.id)}>Summary again</Button>}
-              </div>
-            </div>
-          ))}
+      {groupByDay(shown).map((g) => (
+        <section key={g.day} aria-label={dayHeading(g.day)} className="flex flex-col">
+          <h3 className="mtg-day">{dayHeading(g.day)}</h3>
+          {g.rows.map((m) => <Row key={m.id} m={m} canSummarize={canSummarize} busy={busy} onRegenerate={onRegenerate} />)}
         </section>
       ))}
     </Card>

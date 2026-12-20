@@ -17,6 +17,8 @@ import { closeItem, go, openItem, renameItem } from "./nav";
 import { S, activeProduct, productFiling, reload } from "./store";
 import { ask, call, h, toast, toastUndo } from "./ui";
 import { openTaskPicker } from "./TasksFromNote";
+import { MeetingBar } from "./MeetingBar";
+import { meetingHead } from "./meetingsview";
 
 // ---- the table ----------------------------------------------------------------------------------
 
@@ -52,6 +54,7 @@ interface EditorParts {
   actionText: HTMLSpanElement;
   transDock: HTMLDivElement;
   transBtn: HTMLButtonElement;
+  meetBar: HTMLDivElement;
   bookSel: HTMLSelectElement;
   tagsBox: HTMLDivElement;
   pin: HTMLButtonElement;
@@ -94,6 +97,7 @@ function build(): EditorParts {
     ...FORMAT_TOOLS.map((t) => h("button", { type: "button", class: "icon-btn", title: t.label, "aria-label": t.label,
       onmousedown: (e) => e.preventDefault(), onclick: () => editor.format(t.kind) }, icon(t.icon))));
   const askDock = h("div", { class: "ask-dock" });
+  const meetBar = h("div", { class: "meeting-bar-host" });
   const transDock = h("div", { class: "transcript-dock", hidden: true });
   const actionText = h("span", {});
   const actionBar = h("div", { class: "action-bar", hidden: true }, icon("square-check-big"), actionText,
@@ -128,8 +132,8 @@ function build(): EditorParts {
       void addImages(files, null);
     } },
     h("div", { class: "detail-top wrap" }, bookSel, h("span", { class: "spacer" }), transBtn, mkTasks, pin, expand, trash, close),
-    trashBar, title, tagsBox, actionBar, toolbar, host, transDock, backlinks, linkedTasks, h("div", { class: "note-foot" }, statsEl), askDock);
-  ed.built = { root, title, editor, bookSel, tagsBox, pin, trash, trashBar, purge, statsEl, expand, backlinks, linkedTasks, toolbar, host, transDock, transBtn, actionBar, actionText };
+    trashBar, title, meetBar, tagsBox, actionBar, toolbar, host, transDock, backlinks, linkedTasks, h("div", { class: "note-foot" }, statsEl), askDock);
+  ed.built = { root, title, editor, bookSel, tagsBox, pin, trash, trashBar, purge, statsEl, expand, backlinks, linkedTasks, toolbar, host, transDock, transBtn, meetBar, actionBar, actionText };
   return ed.built;
 }
 
@@ -403,12 +407,16 @@ export async function loadNote(id: string): Promise<void> {
 }
 
 /** A meeting note gets a Notes / Transcript toggle: the transcript shows as chat bubbles instead of the editor. */
+let meetRoot: ReturnType<typeof createRoot> | undefined;
 function paintTranscript() {
   const p = parts();
   const body = p.editor.text();
   const has = hasTranscript(body);
   if (!has) showTranscript = false;
-  p.transBtn.hidden = !has;
+  p.transBtn.hidden = true; // the Notes / Transcript switch lives in the meeting bar under the title
+  p.root.classList.toggle("is-meeting", meetingHead(body) !== null);
+  meetRoot ??= createRoot(p.meetBar);
+  meetRoot.render(createElement(MeetingBar, { id: ed.id ?? "", body, tags: ed.tags, hasTranscript: has, showTranscript, onToggle: (on: boolean) => { showTranscript = on; paintTranscript(); } }));
   // Action items the summary found that are not tasks yet: one click to make them tasks.
   const open = actionItems(body).filter((t) => !S.tasks.some((x) => x.title.trim().toLowerCase() === t.toLowerCase()));
   p.actionBar.hidden = open.length === 0 || ed.trashed;
