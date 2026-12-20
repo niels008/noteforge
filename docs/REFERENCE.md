@@ -276,6 +276,8 @@ defaults are closed and every external connection is opt-in.
 
 **Lock when idle:** Settings > Your vault > Lock when idle (default 15 minutes; 5, 15, 30, 60 or never). Locking restarts the app on the lock page, so nothing stays in memory; a running recording postpones it.
 
+**Icon strip** (left edge, `Strip.tsx`): grouped with thin lines: Planning (Today, Upcoming, Calendar, Board, Events), Notes and meetings (Notes, Meetings, Graph), Ask and insight (Ask, Briefing, Product); Secrets is at the bottom. The Today badge counts tasks due and events today.
+
 **All meetings:** the Meetings page lists every note in a `Meetings` folder (also inside product folders), grouped by month, with the recording time and length, the number of transcript lines and whether a summary exists (read from the note itself, `meetings.rs`). Search and customer/product filters work on this list.
 
 **Meeting links:** events show a Join button when the link is a Google Meet, Zoom (`zoom.us`, `*.zoom.us`) or Microsoft Teams meeting address (`gcal::meet_link`; other links and look-alike hosts are ignored). Opening one is limited to those hosts.

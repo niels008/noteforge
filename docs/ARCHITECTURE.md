@@ -74,7 +74,7 @@ flowchart TB
 | `sync` | Device-to-device sync: Noise handshakes and pairing, framing, file plan/diff, LAN discovery. |
 | `meet` | Records the microphone (and system audio), writes the meeting note format, runs the engines as separate programs so an engine crash cannot take the app down. |
 | `asr`, `llm` | Helper binaries for local speech recognition and the local language model. |
-| `app` | The Tauri app: commands, windows, integrations, UI (`src-ui`). |
+| `app` | The Tauri app: commands, windows, integrations, UI (`src-ui`). Notable modules: `mcp.rs`/`mcp_server.rs` (assistant tools), `backup.rs` (encrypted backups), `meetings.rs` (the all-meetings overview), `gcal.rs` (calendar sources and Meet/Zoom/Teams link detection). |
 | `cli` | Demo binary for the sync engine. |
 
 See the [reference](REFERENCE.md) for where data lives and every network connection.

@@ -26,12 +26,16 @@ A small floating window appears when a call starts. Noteforge transcribes it and
 
 - **Transcript view**: chat bubbles per speaker, search, copy, rename speakers.
 - **Ask anything**: a bar under every note, answered only from that note.
+- **All meetings in one list**: every meeting by month with its date, length, transcript size and summary status; search it or filter by customer or product.
+- **Join from the calendar**: events with a Google Meet, Zoom or Teams link get a Join button.
 - **Action items** from the summary become tasks in one click.
 - **An assistant on every page** (✦ in the top bar, or Cmd/Ctrl+J): it knows the open note, task or event, helps write and suggests tasks, and changes nothing until you press a button.
 
 | | |
 |---|---|
 | ![Transcript](whats-new/transcript-view.gif) | ![Ask bar](whats-new/ask-bar.gif) |
+| ![All meetings](whats-new/meetings-overview.gif) | ![Join buttons](whats-new/join-links.gif) |
+| **All meetings**: search and filter every transcript. | **Join**: one click from the calendar to the call. |
 
 ### Turn meetings into product decisions
 For product owners. Everything below runs on your computer; Jira and Confluence are only read.
@@ -90,7 +94,12 @@ What is overdue, due today and still loose in your meeting notes, from your task
 <p align="center"><img src="docs/images/briefing.png" alt="The Briefing" width="760"></p>
 
 ### Let an assistant use your notes (optional)
-Noteforge has a local [MCP](https://modelcontextprotocol.io) server so an assistant such as Claude Code can search and read your notes. It is off by default, read-only by default and loopback only. See [the reference](docs/REFERENCE.md#letting-claude-use-the-app-mcp).
+Noteforge has a local [MCP](https://modelcontextprotocol.io) server so an assistant such as Claude Code can search and read your notes, meetings, tasks, events, products and Jira issues, and, only if you allow changes, create and edit them. The customer list is a separate switch, off by default, because it holds other people's data. It is off by default, read-only by default and loopback only. See [the reference](docs/REFERENCE.md#letting-claude-use-the-app-mcp).
+
+### Back up and restore
+**Settings > Your vault > Back up now** saves your notes, tasks, events, customer data and settings into one encrypted file. The key is shown once as a recovery key. Restoring never overwrites: a note you already have stays and the backup's version is saved next to it. See the privacy table below.
+
+<p align="center"><img src="whats-new/backup.gif" alt="Backup and restore" width="760"></p>
 
 ### Sync between your computers (optional)
 Device-to-device sync over Noise-encrypted connections with pinned keys. No cloud in between.
