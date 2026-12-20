@@ -1,9 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <title>Noteforge</title>
-  <rect x="92" y="92" width="840" height="840" rx="230" fill="#2f68de"/>
-  <g fill="#fff">
-    <rect x="256" y="256" width="108" height="512"/>
-    <rect x="660" y="256" width="108" height="512"/>
-    <polygon points="256,256 380,256 768,768 644,768"/>
+  <defs>
+    <linearGradient id="plate" x1="0" y1="92" x2="0" y2="932" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fffdf8"/><stop offset="1" stop-color="#ffe9cf"/></linearGradient>
+    <linearGradient id="stem" x1="0" y1="260" x2="0" y2="790" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffd23f"/><stop offset="1" stop-color="#ff9a2e"/></linearGradient>
+    <linearGradient id="flame" x1="250" y1="250" x2="770" y2="780" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffb21f"/><stop offset=".55" stop-color="#ff7a24"/><stop offset="1" stop-color="#f03a1c"/></linearGradient>
+    <linearGradient id="lick" x1="240" y1="200" x2="420" y2="420" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffe066"/><stop offset="1" stop-color="#ff9a2e"/></linearGradient>
+  </defs>
+  <rect x="92" y="92" width="840" height="840" rx="230" fill="url(#plate)"/>
+  <rect x="96" y="96" width="832" height="832" rx="226" fill="none" stroke="#c8965a" stroke-opacity=".25" stroke-width="4"/>
+  <!-- left stem: rounded foot, top tucked under the ribbon -->
+  <path d="M286 330 V732 A57 57 0 0 0 400 732 V470 Z" fill="url(#stem)"/>
+  <!-- right stem: rounded head, foot tucked under the ribbon -->
+  <path d="M624 300 A55 55 0 0 1 734 300 V640 L624 540 Z" fill="url(#stem)"/>
+  <!-- the flame-like ribbon: a curl at the top left sweeping down to the right foot -->
+  <g transform="translate(66 40) scale(.9)">
+  <path d="M212 262 C262 232 330 222 392 282 L744 636 C778 672 776 724 740 752 C704 776 660 764 630 734 L292 410 C258 378 246 330 212 262 Z"
+        fill="url(#flame)" stroke="#fffaf0" stroke-width="10" stroke-linejoin="round" paint-order="stroke"/>
+  <!-- a lighter lick along the upper edge of the ribbon -->
+  <path d="M236 286 C290 262 340 268 384 310 L700 628 C660 620 620 590 588 560 L300 330 C272 312 254 300 236 286 Z" fill="url(#lick)" opacity=".75"/>
   </g>
 </svg>

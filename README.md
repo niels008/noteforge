@@ -1,3 +1,4 @@
+<p align="center"><img src="assets/icon.svg" alt="Noteforge logo" width="120"></p>
 <h1 align="center">Noteforge</h1>
 <p align="center"><b>Private notes, plans and meeting notes that stay on your computer.</b><br>
 Markdown notes, a planner, and an AI that reads your meetings on your own machine. No account, no server.</p>

@@ -393,26 +393,26 @@ button.more:hover { text-decoration: underline; }
    The colours below are that library's theme values (light and dark), mapped onto this app's variables. */
 :root[data-theme="ui"], :root[data-theme="ui-dark"] {
   --radius: 0.375rem; --r-card: 0.5rem; --r-row: 0.375rem;
-  --ring-ui: #2f68de;
+  --ring-ui: #c2410c;
 }
 :root, :root[data-theme="ui"] {
   /* A light palette like the JetBrains IDEs' new UI: a pale grey frame, white "islands", hairline borders and a blue selection. */
-  --frame: #f7f8fa; --frame-text: #27282c; --frame-muted: #5f6370; --frame-hover: #ebecf0; --frame-active: #d9e6ff; /* strip and top bar, text, muted, hover, selected row */
+  --frame: #f7f8fa; --frame-text: #27282c; --frame-muted: #5f6370; --frame-hover: #ebecf0; --frame-active: #ffe6d3; /* strip and top bar, text, muted, hover, selected row */
   --card: #ffffff; --text: #27282c; --muted: #5f6370; --row: #f2f3f5; --line: #e3e4e8; --chip: #ebecf0; --input: #f2f3f5;
-  --accent: #2f68de; --danger: #c4202f; /* blue (selection, links, focus, primary buttons), destructive */
-  --event-bg: #d9e6ff; --event-text: #1d2f5c; --task-bg: #f2f3f5;
+  --accent: #c2410c; --danger: #c4202f; /* flame orange (selection, links, focus, primary buttons), destructive */
+  --event-bg: #ffe6d3; --event-text: #5c2308; --task-bg: #f2f3f5;
   --pr-0: #7b7f8a; --pr-1: #2563eb; --pr-2: #b45309; --pr-3: #c81e1e; /* task ring colours: at least 3:1 on white */
   --ok: #15803d; --border-input: #868a95; --on-accent: #ffffff; --on-danger: #ffffff; /* text on a filled accent / danger background */
 }
 /* A dark palette like the JetBrains IDEs' new UI: a deep frame, lighter "islands", hairline borders and a blue selection. */
 :root[data-theme="ui-dark"] {
   color-scheme: dark;
-  --frame: #1e1f22; --frame-text: #dfe1e5; --frame-muted: #b6b9c0; --frame-hover: #34363b; --frame-active: #2e436e; /* strip and top bar, text, muted, hover, selected row */
+  --frame: #1e1f22; --frame-text: #dfe1e5; --frame-muted: #b6b9c0; --frame-hover: #34363b; --frame-active: #54301c; /* strip and top bar, text, muted, hover, selected row */
   --card: #2b2d30; --text: #dfe1e5; --muted: #b6b9c0; --row: #34363b; --line: #3e4045; --chip: #3a3c41; --input: rgba(255,255,255,.10);
-  --accent: #73a5fa; --danger: #f2807f; /* blue (selection, links, focus), destructive */
-  --event-bg: #2e436e; --event-text: #e6e9f0; --task-bg: #34363b;
+  --accent: #ff9a4d; --danger: #f2807f; /* flame orange (selection, links, focus), destructive */
+  --event-bg: #54301c; --event-text: #fbeadd; --task-bg: #34363b;
   --pr-0: #b9b6b0; --pr-1: #6aa8f7; --pr-2: #f0a62b; --pr-3: #f58a8a;
-  --ok: #4ade80; --border-input: #7d8088; --on-accent: #12141a; --on-danger: #1c1011;
+  --ok: #4ade80; --border-input: #7d8088; --on-accent: #1d0d03; --on-danger: #1c1011;
 }
 :root[data-theme="ui-dark"] .chip.red { background: oklch(0.3 0.08 27); color: oklch(0.8 0.12 25); }
 :root[data-theme="ui-dark"] .chip.green { background: oklch(0.3 0.06 150); color: oklch(0.85 0.12 150); }
@@ -951,8 +951,8 @@ body.sidebar-hidden #sidebar { display: none; }
 .swatch > i:nth-child(2) b:first-child { background: var(--sel); height: 7px; }
 .swatch > i:nth-child(3) b:first-child { width: 45%; height: 7px; background: var(--tx); opacity: .8; }
 .swatch > i:nth-child(3) b:last-child { width: 22%; background: var(--ac); }
-.sw-ui { --f: #f7f8fa; --c: #fff; --sel: #d9e6ff; --ln: #e3e4e8; --tx: #27282c; --ac: #2f68de; }
-.sw-ui-dark { --f: #1e1f22; --c: #2b2d30; --sel: #2e436e; --ln: #3e4045; --tx: #dfe1e5; --ac: #73a5fa; }
+.sw-ui { --f: #f7f8fa; --c: #fff; --sel: #ffe6d3; --ln: #e3e4e8; --tx: #27282c; --ac: #c2410c; }
+.sw-ui-dark { --f: #1e1f22; --c: #2b2d30; --sel: #54301c; --ln: #3e4045; --tx: #dfe1e5; --ac: #ff9a4d; }
 
 /* Settings replace the Library list in the sidebar */
 #side-panel.settings-mode .tool-head, #side-panel.settings-mode .side-foot { display: none; }
