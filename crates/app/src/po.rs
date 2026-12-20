@@ -890,4 +890,17 @@ mod tests {
         assert!(ideas.len() >= 2 && ideas.len() <= 4, "{raw}");
         assert!(ideas.iter().all(|i| !i.title.to_lowercase().contains("offer")), "a task is not an idea: {raw}");
     }
+
+    /// Real model on a transcript from a file (for example a made-up call): `NF_TRANSCRIPT=/path/transcript.txt` as above.
+    #[test]
+    #[ignore]
+    fn po_real_ideas_from_a_transcript_file() {
+        let (Ok(model), Ok(file)) = (std::env::var("NF_LLM"), std::env::var("NF_TRANSCRIPT")) else { return };
+        let text = std::fs::read_to_string(file).expect("transcript");
+        let mut llm = noteforge_meet::llm::Llm::start(std::path::Path::new(&model)).expect("model starts");
+        let raw = llm.complete(SYSTEM, &format!("{text}\n\nList the feature ideas."), 700, &mut |_| {}).unwrap();
+        let raw = summary::strip_think(&raw);
+        println!("RAW: {raw}");
+        for i in &parse_ideas(&raw, &text) { println!("IDEA: {} | why: {} | quote: \"{}\" | quote_found={}", i.title, i.why, i.quote, i.quote_found); }
+    }
 }
