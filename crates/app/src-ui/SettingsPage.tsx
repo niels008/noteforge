@@ -140,7 +140,7 @@ function MotionCard() {
   );
 }
 
-// Where the notes live: a folder of Markdown files, which can also be opened as an Obsidian vault.
+// Where the notes live: a folder of plain Markdown files.
 function VaultCard() {
   const [info, setInfo] = useState<VaultInfo | null>(null);
   const [path, setPath] = useState("");
@@ -168,7 +168,7 @@ function VaultCard() {
       {sealed && sealed.active && sealed.plain_files === 0 && sealed.unreadable_files === 0 && sealed.database !== "plain" && <div className="text-sm text-muted-foreground">The customer list, product ideas and the task and event database are encrypted with keys kept in the system keychain. The notes themselves are encrypted only if you turn that on below; otherwise they are plain Markdown files and disk encryption protects them.</div>}
       {encrypted === true && <div className="text-sm text-muted-foreground">FileVault is on, so the vault is encrypted on this disk.</div>}
       <VaultEncryption />
-      <div className="text-sm text-muted-foreground">Point this at an existing Obsidian vault to use it here, or at a new empty folder to start fresh (it gets the tutorial). Files are never deleted when you switch.</div>
+      <div className="text-sm text-muted-foreground">Your notes are plain Markdown files in this folder. Point it at another folder of Markdown notes to use those here, or at a new empty folder to start fresh (it gets the tutorial). Files are never deleted when you switch.</div>
     </div>
   );
 }
