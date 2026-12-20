@@ -61,7 +61,7 @@ tags:
 # Welcome to Noteforge
 
 Noteforge is a planner and a notebook in one. Your **notes are plain Markdown files** in a folder
-(your *vault*), so you can open them in any editor, back them up like normal files. Your **tasks and events** live inside the app.
+(your *vault*), so you can open them in any editor and back them up like normal files. Your **tasks and events** live inside the app.
 
 Work through these notes in order. Each one is short and shows the feature on itself.
 
