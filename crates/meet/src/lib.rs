@@ -5,6 +5,7 @@
 pub mod asr;
 pub mod audio;
 pub mod chunker;
+pub mod echo;
 pub mod helper;
 pub mod llm;
 pub mod models;

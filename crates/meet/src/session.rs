@@ -11,6 +11,7 @@ use std::time::Duration;
 use crate::asr::{Asr, Piece};
 use crate::audio::{rms, Capture, RATE};
 use crate::chunker::Chunker;
+use crate::echo::EchoGate;
 use crate::tap::SystemCapture;
 use crate::wav::WavWriter;
 
@@ -42,6 +43,35 @@ pub struct Transcript {
 
 fn words(s: &str) -> Vec<String> {
     s.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(|w| w.to_lowercase()).collect()
+}
+
+/// Speech engines sometimes get stuck on noisy audio and repeat one phrase ("to use the portal to use the portal …").
+/// A phrase of one to six words that comes back three or more times in a row is kept once.
+pub fn collapse_loops(text: &str) -> String {
+    let mut w: Vec<&str> = text.split_whitespace().collect();
+    let norm = |s: &str| s.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
+    'again: loop {
+        for n in 1..=6usize {
+            if w.len() < n * 3 {
+                break;
+            }
+            let mut i = 0;
+            while i + n * 3 <= w.len() {
+                let same = |a: usize, b: usize| (0..n).all(|k| norm(w[a + k]) == norm(w[b + k]));
+                if same(i, i + n) && same(i + n, i + 2 * n) {
+                    let mut end = i + 2 * n;
+                    while end + n <= w.len() && same(i, end) {
+                        end += n;
+                    }
+                    w.drain(i + n..end);
+                    continue 'again;
+                }
+                i += 1;
+            }
+        }
+        break;
+    }
+    w.join(" ")
 }
 
 /// Without headphones the microphone also hears the call. Drops a "Me" line whose words are (nearly) all in a
@@ -103,6 +133,7 @@ impl Meeting {
     fn spawn(mut asr: Box<dyn Transcribe>, cfg: Config, events: Arc<dyn Fn(Event) + Send + Sync>, tx: mpsc::Sender<(u8, Vec<f32>)>, rx: mpsc::Receiver<(u8, Vec<f32>)>) -> Meeting {
         let worker = thread::spawn(move || {
             let mut chunkers = [Chunker::default(), Chunker::default()];
+            let mut gate = EchoGate::default();
             let mut wav = match &cfg.audio_path {
                 Some(p) => Some(WavWriter::create(p, RATE)?),
                 None => None,
@@ -118,9 +149,9 @@ impl Meeting {
                 let prompt: String = prompt.chars().rev().take(200).collect::<Vec<_>>().into_iter().rev().collect();
                 let prompt = crate::vocab::asr_prompt(&cfg.vocabulary, &prompt);
                 match asr.transcribe(&chunk.samples, &cfg.language, &prompt) {
-                    Ok(p) if !p.text.is_empty() => {
+                    Ok(p) if !collapse_loops(&p.text).is_empty() => {
                         *langs.entry(p.language).or_default() += 1;
-                        let line = Line { start_ms: chunk.start_ms, text: p.text, speaker: speaker.to_string() };
+                        let line = Line { start_ms: chunk.start_ms, text: collapse_loops(&p.text), speaker: speaker.to_string() };
                         events(Event::Line(line.clone()));
                         lines.push(line);
                     }
@@ -145,12 +176,27 @@ impl Meeting {
                                 events(Event::Level((rms(&samples) * 6.0).min(1.0)));
                             }
                         }
-                        for c in chunkers[source as usize & 1].push(&samples) {
+                        // with the call's audio recorded too, the microphone's copy of the speakers is muted before cutting
+                        let fed = if !cfg.system_audio {
+                            samples
+                        } else if source == SYSTEM {
+                            gate.push_system(&samples);
+                            samples
+                        } else {
+                            gate.push_mic(&samples)
+                        };
+                        for c in chunkers[source as usize & 1].push(&fed) {
                             handle(source, c, &mut lines, &mut langs, &mut errors);
                         }
                     }
                     Err(RecvTimeoutError::Timeout) => {}
                     Err(RecvTimeoutError::Disconnected) => break,
+                }
+            }
+            if cfg.system_audio {
+                let rest = gate.finish_mic();
+                for c in chunkers[MIC as usize].push(&rest) {
+                    handle(MIC, c, &mut lines, &mut langs, &mut errors);
                 }
             }
             for source in [MIC, SYSTEM] {
@@ -341,5 +387,13 @@ mod tests {
         assert!(t.lines.iter().any(|l| l.speaker == "Me"));
         assert!(t.lines.iter().any(|l| l.speaker == "Them"));
         assert!(t.lines.windows(2).all(|w| w[0].start_ms <= w[1].start_ms));
+    }
+
+    #[test]
+    fn a_stuck_phrase_is_kept_once() {
+        assert_eq!(collapse_loops("We will be able to use the portal to use the portal to use the portal to use the portal."), "We will be able to use the portal");
+        assert_eq!(collapse_loops("no no no no stop"), "no stop");
+        assert_eq!(collapse_loops("It is what it is, really."), "It is what it is, really.");
+        assert_eq!(collapse_loops("ja ja dat klopt"), "ja ja dat klopt", "two repeats are normal speech");
     }
 }
