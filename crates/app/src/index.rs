@@ -26,6 +26,8 @@ pub struct Index {
     /// Files this index wrote itself: always parsed again, because a rewrite can keep the same size
     /// and (on coarse clocks) the same modification time.
     touched: BTreeSet<String>,
+    /// Set when the vault is encrypted (see `vaultcrypt`).
+    cipher: Option<std::sync::Arc<crate::vaultcrypt::Cipher>>,
 }
 
 fn io(e: std::io::Error) -> String {
@@ -43,14 +45,30 @@ pub fn folder_of(path: &str) -> &str {
 
 impl Index {
     pub fn open(root: &Path) -> Result<Self, String> {
+        Self::open_with(root, None)
+    }
+
+    pub fn open_with(root: &Path, cipher: Option<std::sync::Arc<crate::vaultcrypt::Cipher>>) -> Result<Self, String> {
         fs::create_dir_all(root).map_err(io)?;
-        let mut index = Index { root: root.to_path_buf(), entries: BTreeMap::new(), folders: BTreeSet::new(), attachments: Vec::new(), touched: BTreeSet::new() };
+        let mut index = Index { root: root.to_path_buf(), entries: BTreeMap::new(), folders: BTreeSet::new(), attachments: Vec::new(), touched: BTreeSet::new(), cipher };
         index.rescan()?;
         Ok(index)
     }
 
     pub fn root(&self) -> &Path {
         &self.root
+    }
+
+    pub fn cipher(&self) -> Option<std::sync::Arc<crate::vaultcrypt::Cipher>> {
+        self.cipher.clone()
+    }
+
+    /// Switches the vault to encrypted (or back to plain) after its files were converted, and reads everything again.
+    pub fn set_cipher(&mut self, cipher: Option<std::sync::Arc<crate::vaultcrypt::Cipher>>) -> Result<(), String> {
+        self.cipher = cipher;
+        self.entries.clear();
+        self.rescan()?;
+        Ok(())
     }
 
     /// Re-reads the vault. Files whose modification time and size are unchanged are not parsed again.
@@ -64,7 +82,7 @@ impl Index {
             let entry = match reuse {
                 Some(e) => e.clone(),
                 None => {
-                    let text = vault::read_note(&self.root, &f.path).map_err(io)?;
+                    let text = vault::read_note_with(self.cipher.as_deref(), &self.root, &f.path).map_err(io)?;
                     Entry { parsed: vault::parse_note(&text), modified: f.modified, size: f.size, trashed }
                 }
             };
@@ -147,7 +165,7 @@ impl Index {
     pub fn create(&mut self, folder: &str, title: &str) -> Result<String, String> {
         let title = if title.trim().is_empty() { "Untitled" } else { title };
         let path = vault::unique_path(&self.root, folder, title);
-        vault::write_note(&self.root, &path, "").map_err(io)?;
+        vault::write_note_with(self.cipher.as_deref(), &self.root, &path, "").map_err(io)?;
         self.rescan()?;
         Ok(path)
     }
@@ -165,11 +183,11 @@ impl Index {
     fn edit(&mut self, path: &str, edit: impl FnOnce(String, String) -> (String, String)) -> Result<(), String> {
         let entry = self.live(path)?;
         let (front, body) = (entry.parsed.front.clone(), entry.parsed.body.clone());
-        let old = vault::read_note(&self.root, path).map_err(io)?;
+        let old = vault::read_note_with(self.cipher.as_deref(), &self.root, path).map_err(io)?;
         let (front, body) = edit(front, body);
         let new = vault::join_frontmatter(&front, &body);
         if new != old {
-            vault::write_note(&self.root, path, &new).map_err(io)?;
+            vault::write_note_with(self.cipher.as_deref(), &self.root, path, &new).map_err(io)?;
             self.touched.insert(path.to_string());
             self.rescan()?;
         }
@@ -206,10 +224,10 @@ impl Index {
             .map(|(p, _)| p.clone())
             .collect();
         for p in targets {
-            let text = vault::read_note(&self.root, &p).map_err(io)?;
+            let text = vault::read_note_with(self.cipher.as_deref(), &self.root, &p).map_err(io)?;
             let fixed = vault::rewrite_links(&text, &old_stem, &new_stem);
             if fixed != text {
-                vault::write_note(&self.root, &p, &fixed).map_err(io)?;
+                vault::write_note_with(self.cipher.as_deref(), &self.root, &p, &fixed).map_err(io)?;
                 self.touched.insert(p.clone());
             }
         }
@@ -300,7 +318,7 @@ impl Index {
     pub fn import(&mut self, folder: &str, title: &str, text: &str, trashed: bool) -> Result<String, String> {
         let title = if title.trim().is_empty() { "Untitled" } else { title };
         let path = vault::unique_path(&self.root, folder, title);
-        vault::write_note(&self.root, &path, text).map_err(io)?;
+        vault::write_note_with(self.cipher.as_deref(), &self.root, &path, text).map_err(io)?;
         let path = if trashed { vault::trash_note(&self.root, &path).map_err(io)? } else { path };
         self.rescan()?;
         Ok(path)
@@ -313,7 +331,7 @@ impl Index {
         if let Some(parent) = file.parent() {
             fs::create_dir_all(parent).map_err(io)?;
         }
-        fs::write(&file, bytes).map_err(io)?;
+        fs::write(&file, crate::vaultcrypt::seal_bytes(self.cipher.as_deref(), bytes)?).map_err(io)?;
         self.rescan()?;
         Ok(rel)
     }

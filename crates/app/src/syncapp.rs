@@ -102,6 +102,11 @@ impl AppHost {
         Ok(self.notes.lock().map_err(|_| "notes are unavailable")?.vault_root())
     }
 
+    /// The cipher of an encrypted vault: files are decrypted before they are sent and encrypted when they arrive.
+    fn cipher(&self) -> Option<std::sync::Arc<crate::vaultcrypt::Cipher>> {
+        self.with_notes(|n| n.vault_cipher()).ok().flatten()
+    }
+
     fn with_notes<T>(&self, f: impl FnOnce(&mut Notes) -> T) -> Result<T, String> {
         Ok(f(&mut *self.notes.lock().map_err(|_| "notes are unavailable")?))
     }
@@ -158,14 +163,16 @@ impl Host for AppHost {
         if root.is_dir() {
             walk(&root, &root, &mut files).map_err(|e| e.to_string())?;
         }
+        let cipher = self.cipher();
         let mut out = Vec::with_capacity(files.len());
         let mut next = HashMap::with_capacity(files.len());
         for (rel, modified, size) in files {
             let hash = match self.cache.get(&rel) {
                 Some((m, s, h)) if *m == modified && *s == size => h.clone(),
-                _ => match fs::read(root.join(&rel)) {
+                // the hash is of the plain content, so an encrypted vault and a plain one agree
+                _ => match fs::read(root.join(&rel)).map_err(|e| e.to_string()).and_then(|b| crate::vaultcrypt::open_bytes(cipher.as_deref(), b)) {
                     Ok(bytes) => sha256_hex(&bytes),
-                    Err(_) => continue, // vanished while scanning
+                    Err(_) => continue, // vanished while scanning, or cannot be opened
                 },
             };
             next.insert(rel.clone(), (modified, size, hash.clone()));
@@ -178,8 +185,9 @@ impl Host for AppHost {
 
     fn read_file(&mut self, path: &str) -> Result<Option<Vec<u8>>, String> {
         let p = safe_join(&self.root()?, path).map_err(|e| e.to_string())?;
+        let cipher = self.cipher();
         match fs::read(p) {
-            Ok(b) => Ok(Some(b)),
+            Ok(b) => crate::vaultcrypt::open_bytes(cipher.as_deref(), b).map(Some),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(e) => Err(e.to_string()),
         }
@@ -199,7 +207,8 @@ impl Host for AppHost {
             fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
         let tmp = p.with_file_name(format!("{}.noteforge-tmp", p.file_name().and_then(|n| n.to_str()).unwrap_or("file")));
-        fs::write(&tmp, data).map_err(|e| e.to_string())?;
+        let cipher = self.cipher();
+        fs::write(&tmp, crate::vaultcrypt::seal_bytes(cipher.as_deref(), data)?).map_err(|e| e.to_string())?;
         fs::rename(&tmp, &p).map_err(|e| e.to_string())?;
         self.cache.remove(path);
         Ok(())
@@ -252,4 +261,28 @@ mod tests {
         assert_eq!(names, [".trash/old.md", "Work/b.md", "a.md", "img/p.png"]);
         let _ = fs::remove_dir_all(&root);
     }
+
+    #[test]
+    fn an_encrypted_vault_sends_plain_content_and_stores_what_arrives_encrypted() {
+        let dir = std::env::temp_dir().join(format!("nf-syncenc-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let access = crate::vaultcrypt::tests::memory_access(Default::default());
+        let mut n = Notes::open_with_vault_keyed(dir.join("a.db"), &dir.join("va"), None, access).unwrap();
+        n.create_note_in("", "Secret", "plain words", &[]).unwrap();
+        n.encrypt_vault().unwrap();
+        let on_disk = fs::read(dir.join("va/Secret.md")).unwrap();
+        assert!(crate::vaultcrypt::is_sealed(&on_disk));
+        let mut host = AppHost::new(Arc::new(Mutex::new(n)));
+        let manifest = host.manifest().unwrap();
+        let entry = manifest.iter().find(|f| f.path == "Secret.md").unwrap();
+        assert_eq!(entry.hash, sha256_hex(b"plain words"), "the hash is of the plain content, so a plain vault agrees");
+        assert_eq!(host.read_file("Secret.md").unwrap().unwrap(), b"plain words", "what is sent is plain (inside the encrypted connection)");
+        host.write_file("From other.md", b"arrived").unwrap();
+        let stored = fs::read(dir.join("va/From other.md")).unwrap();
+        assert!(crate::vaultcrypt::is_sealed(&stored) && !String::from_utf8_lossy(&stored).contains("arrived"), "stored encrypted");
+        assert_eq!(host.read_file("From other.md").unwrap().unwrap(), b"arrived");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
 }

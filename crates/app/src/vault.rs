@@ -622,20 +622,31 @@ fn walk(root: &Path, dir: &Path, out: &mut Scan) -> io::Result<()> {
 
 /// Reads a note file as UTF-8 text (lossy for invalid bytes so a stray byte never hides a note).
 pub fn read_note(root: &Path, rel: &str) -> io::Result<String> {
+    read_note_with(None, root, rel)
+}
+
+/// Like `read_note`, decrypting with the vault's cipher when it is encrypted.
+pub fn read_note_with(cipher: Option<&crate::vaultcrypt::Cipher>, root: &Path, rel: &str) -> io::Result<String> {
     let p = safe_join(root, rel)?;
-    Ok(String::from_utf8_lossy(&fs::read(p)?).into_owned())
+    let bytes = crate::vaultcrypt::open_bytes(cipher, fs::read(p)?).map_err(io::Error::other)?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 /// Writes atomically (temp file in the same folder, then rename) so a crash or a watching editor
 /// never sees a half-written note. Creates missing folders.
 pub fn write_note(root: &Path, rel: &str, text: &str) -> io::Result<()> {
+    write_note_with(None, root, rel, text)
+}
+
+/// Like `write_note`, encrypting with the vault's cipher when it is encrypted.
+pub fn write_note_with(cipher: Option<&crate::vaultcrypt::Cipher>, root: &Path, rel: &str, text: &str) -> io::Result<()> {
     fs::create_dir_all(root)?; // a brand-new vault folder may not exist yet
     let p = safe_join(root, rel)?;
     if let Some(parent) = p.parent() {
         fs::create_dir_all(parent)?;
     }
     let tmp = p.with_extension("md.noteforge-tmp");
-    fs::write(&tmp, text)?;
+    fs::write(&tmp, crate::vaultcrypt::seal_bytes(cipher, text.as_bytes()).map_err(io::Error::other)?)?;
     fs::rename(&tmp, &p)
 }
 

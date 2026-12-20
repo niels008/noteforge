@@ -215,6 +215,8 @@ pub struct Notes {
     index: Index,
     /// Where the chosen vault folder is remembered (next to the database).
     config: Option<PathBuf>,
+    /// Where the keys of an encrypted vault come from (see `vaultcrypt`).
+    access: crate::vaultcrypt::Access,
 }
 
 fn default_vault() -> Result<PathBuf, String> {
@@ -275,11 +277,11 @@ impl Notes {
     /// first run it is `~/Documents/Noteforge Vault`, filled with the tutorial, and notes from an
     /// older database are exported into it (the old copies are left in place).
     pub fn open(path: impl AsRef<Path>) -> Result<Self, String> {
-        Self::open_keyed(path, None)
+        Self::open_keyed(path, None, crate::vaultcrypt::Access::default())
     }
 
     /// Like `open`, with the key that encrypts the database (64 hex digits; see `noteforge_store::Store::open_keyed`).
-    pub fn open_keyed(path: impl AsRef<Path>, key: Option<&str>) -> Result<Self, String> {
+    pub fn open_keyed(path: impl AsRef<Path>, key: Option<&str>, access: crate::vaultcrypt::Access) -> Result<Self, String> {
         let path = path.as_ref();
         let config = path.with_file_name("vault-path.txt");
         let saved = std::fs::read_to_string(&config).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
@@ -288,7 +290,7 @@ impl Notes {
             Some(s) => PathBuf::from(s),
             None => default_vault()?,
         };
-        let mut notes = Self::open_with_vault_keyed(path, &root, key)?;
+        let mut notes = Self::open_with_vault_keyed(path, &root, key, access)?;
         notes.config = Some(config.clone());
         if first_run {
             tutorial::seed(&root).map_err(|e| e.to_string())?;
@@ -301,14 +303,16 @@ impl Notes {
 
     /// Opens with an explicit vault folder, without tutorial or migration.
     pub fn open_with_vault(path: impl AsRef<Path>, vault: &Path) -> Result<Self, String> {
-        Self::open_with_vault_keyed(path, vault, None)
+        Self::open_with_vault_keyed(path, vault, None, crate::vaultcrypt::Access::default())
     }
 
-    pub fn open_with_vault_keyed(path: impl AsRef<Path>, vault: &Path, key: Option<&str>) -> Result<Self, String> {
+    pub fn open_with_vault_keyed(path: impl AsRef<Path>, vault: &Path, key: Option<&str>, access: crate::vaultcrypt::Access) -> Result<Self, String> {
+        // an encrypted vault needs its key before anything is read
+        let cipher = crate::vaultcrypt::load(vault, &access)?;
         let mut store = Store::open_keyed(path, key).map_err(|e| e.to_string())?;
         let replica = store.open_replica(Box::new(SystemTimeSource)).map_err(|e| e.to_string())?;
-        let index = Index::open(vault)?;
-        let mut notes = Self { replica, store, index, config: None };
+        let index = Index::open_with(vault, cipher)?;
+        let mut notes = Self { replica, store, index, config: None, access };
         notes.sync_meta()?;
         Ok(notes)
     }
@@ -322,6 +326,34 @@ impl Notes {
             self.sync_meta()?;
         }
         Ok(changed)
+    }
+
+    /// The cipher of an encrypted vault, for code that reads vault files itself (sync).
+    pub fn vault_cipher(&self) -> Option<std::sync::Arc<crate::vaultcrypt::Cipher>> {
+        self.index.cipher()
+    }
+
+    pub fn vault_encrypted(&self) -> bool {
+        self.index.cipher().is_some()
+    }
+
+    /// Encrypts the whole vault and returns the recovery key (shown once). Nothing else may write to the vault meanwhile:
+    /// the caller holds the notes lock.
+    pub fn encrypt_vault(&mut self) -> Result<String, String> {
+        if self.vault_encrypted() {
+            return Err("this vault is already encrypted".into());
+        }
+        let (cipher, recovery) = crate::vaultcrypt::encrypt_vault(self.index.root(), &self.access)?;
+        self.index.set_cipher(Some(cipher))?;
+        Ok(recovery)
+    }
+
+    /// Writes every file back as plain content and turns encryption off.
+    pub fn decrypt_vault(&mut self) -> Result<usize, String> {
+        let cipher = self.index.cipher().ok_or("this vault is not encrypted")?;
+        let n = crate::vaultcrypt::decrypt_vault(self.index.root(), &cipher)?;
+        self.index.set_cipher(None)?;
+        Ok(n)
     }
 
     pub fn vault_info(&self) -> VaultInfo {
@@ -343,7 +375,7 @@ impl Notes {
         if !root.is_absolute() {
             return Err("the vault folder must be an absolute path".to_string());
         }
-        let index = Index::open(&root)?;
+        let index = Index::open_with(&root, crate::vaultcrypt::load(&root, &self.access)?)?;
         let empty = index.entries().next().is_none();
         self.index = index;
         if empty {
@@ -1021,7 +1053,7 @@ impl Notes {
         if std::fs::metadata(&file).map_err(|e| e.to_string())?.len() > 20 * 1024 * 1024 {
             return Err("attachment is larger than 20 MB".to_string());
         }
-        let bytes = std::fs::read(file).map_err(|e| e.to_string())?;
+        let bytes = crate::vaultcrypt::open_bytes(self.index.cipher().as_deref(), std::fs::read(file).map_err(|e| e.to_string())?)?;
         let ext = path.rsplit('.').next().unwrap_or("").to_lowercase();
         let mime = match ext.as_str() {
             "png" => "image/png",
@@ -2048,4 +2080,60 @@ mod tests {
         assert_eq!(a.sidebar().books[0].id, b.sidebar().books[0].id, "both devices keep the same one");
         assert_eq!(a.sidebar().tags[0].id, b.sidebar().tags[0].id);
     }
+
+    // ---- encrypted vault ---------------------------------------------------------------------------------
+
+    fn disk_text(root: &std::path::Path) -> String {
+        fn walk(d: &std::path::Path, out: &mut String) {
+            for e in std::fs::read_dir(d).unwrap().flatten() {
+                let p = e.path();
+                if p.is_dir() { walk(&p, out) } else { out.push_str(&String::from_utf8_lossy(&std::fs::read(&p).unwrap())) }
+            }
+        }
+        let mut out = String::new();
+        walk(root, &mut out);
+        out
+    }
+
+    #[test]
+    fn an_encrypted_vault_keeps_working_and_holds_no_readable_text() {
+        let dir = std::env::temp_dir().join(format!("nf-encvault-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (db, vault) = (dir.join("notes.db"), dir.join("vault"));
+        let keys = std::sync::Arc::new(std::sync::Mutex::new(std::collections::HashMap::new()));
+        let access = crate::vaultcrypt::tests::memory_access(keys.clone());
+        let mut n = Notes::open_with_vault_keyed(&db, &vault, None, access.clone()).unwrap();
+        let note = n.create_note_in("Work", "Salary talk", "Acme pays 5000 #private", &[]).unwrap();
+        let recovery = n.encrypt_vault().unwrap();
+        assert!(n.vault_encrypted());
+        assert!(!disk_text(&vault).contains("Acme"), "no note text on disk");
+        // everything still works while encrypted
+        assert!(n.get(&note.id).unwrap().body.contains("Acme"));
+        n.update(&note.id, "Salary talk", "Acme pays 6000", false).unwrap();
+        let fresh = n.create_note_in("Work", "New one", "written while encrypted", &[]).unwrap();
+        let png = n.add_image("p.png", "AQID").unwrap();
+        assert!(!disk_text(&vault).contains("written while encrypted") && !disk_text(&vault).contains("6000"));
+        assert_eq!(n.attachment(&png).unwrap().1, vec![1u8, 2, 3], "attachments are decrypted for display");
+        assert!(n.list(&Filter { kind: "all".into(), id: None }, Some("6000")).iter().any(|x| x.id == note.id), "search works");
+        drop(n);
+        // reopen with the key from the keychain
+        let mut n = Notes::open_with_vault_keyed(&db, &vault, None, access.clone()).unwrap();
+        assert!(n.get(&fresh.id).unwrap().body.contains("written while encrypted"));
+        drop(n);
+        // a computer without the key is told what to do, and nothing is shown as garbage
+        let empty = crate::vaultcrypt::tests::memory_access(Default::default());
+        let err = Notes::open_with_vault_keyed(&db, &vault, None, empty.clone()).err().unwrap();
+        assert!(err.starts_with(crate::vaultcrypt::KEY_MISSING), "{err}");
+        let with_recovery = empty.with_recovery(Some(recovery));
+        let mut n = Notes::open_with_vault_keyed(&db, &vault, None, with_recovery).unwrap();
+        assert!(n.get(&note.id).unwrap().body.contains("6000"));
+        // turning it off gives plain Markdown files again
+        n.decrypt_vault().unwrap();
+        assert!(!n.vault_encrypted());
+        assert!(std::fs::read_to_string(vault.join("Work/Salary talk.md")).unwrap().contains("Acme pays 6000"));
+        assert!(!crate::vaultcrypt::is_encrypted(&vault));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
 }

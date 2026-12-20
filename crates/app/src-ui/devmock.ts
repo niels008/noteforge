@@ -106,6 +106,7 @@ const secrets: SecretFull[] = [
   { id: "s1", name: "Build server login", kind: "Password", username: "ci", secret: "demo-only-not-a-real-secret", url: "https://ci.example.com", notes: "", updated_ms: now() - 86_400_000 },
   { id: "s2", name: "Example API key", kind: "API key", username: "", secret: "demo-key-0000-1111", url: "", notes: "", updated_ms: now() - 5 * 86_400_000 },
 ];
+let vaultEncrypted = false;
 const mcp = { enabled: false, allow_write: false, running: false, port: 47821, url: "http://127.0.0.1:47821/mcp", token_set: true, audit_log: "/demo/mcp-audit.log", folders: [] as string[] };
 
 // ---- helpers --------------------------------------------------------------------------------------
@@ -193,6 +194,9 @@ const handlers: Handlers = {
   // Add &locked to the URL to see the lock page; "Unlock" then succeeds.
   lock_status: () => locked,
   lock_app: () => { locked = true; setTimeout(() => location.reload(), 50); },
+  vault_encryption_status: () => vaultEncrypted,
+  vault_encrypt: () => { vaultEncrypted = true; return "3f2a9c1d-b7e04a55-9c3d12ef-0a8b6d71-e45c2f90-1b7a3d68-c0e9f512-84ad6b37"; },
+  vault_decrypt: () => { vaultEncrypted = false; return 12; },
   unlock: () => new Promise<void>((done) => setTimeout(() => { locked = false; done(); }, 4000)),
   permissions_status: () => ({ ...perms }),
   disk_encryption_status: () => (new URLSearchParams(location.search).has("nodisk") ? false : true),

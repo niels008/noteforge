@@ -18,6 +18,7 @@ import { CodeBlock } from "./components/ui/code-block";
 import { Icon } from "./components/ui/icon";
 import { GoogleCard } from "./GoogleSettings";
 import { JiraCard } from "./JiraSettings";
+import { VaultEncryption } from "./VaultEncryption";
 import { McpActivity, McpFolders } from "./McpExtras";
 import { CustomersSettings } from "./CustomersSettings";
 import { ProductsSettings } from "./ProductsSetup";
@@ -164,8 +165,9 @@ function VaultCard() {
       {sealed && sealed.unreadable_files > 0 && <Alert variant="destructive">{sealed.unreadable_files} encrypted data file(s) (customer list or product ideas) cannot be opened because their key is missing from the system keychain. The files are kept untouched (a copy ends in .unreadable in the app data folder); the lists show empty until the key is restored.</Alert>}
       {sealed && sealed.unreadable_files === 0 && sealed.plain_files > 0 && <Alert variant="destructive">The system keychain is not available, so {sealed.plain_files} data file(s) with customers and product ideas are stored as plain text. Rely on full-disk encryption, or unlock the keychain and restart Noteforge.</Alert>}
       {sealed && sealed.database === "plain" && <Alert variant="destructive">The task and event database is not encrypted because the system keychain is not available. Unlock the keychain and restart Noteforge, and it is converted.</Alert>}
-      {sealed && sealed.active && sealed.plain_files === 0 && sealed.unreadable_files === 0 && sealed.database !== "plain" && <div className="text-sm text-muted-foreground">The customer list, product ideas and the task and event database are encrypted with keys kept in the system keychain. The notes themselves are plain Markdown files: that is what disk encryption is for.</div>}
+      {sealed && sealed.active && sealed.plain_files === 0 && sealed.unreadable_files === 0 && sealed.database !== "plain" && <div className="text-sm text-muted-foreground">The customer list, product ideas and the task and event database are encrypted with keys kept in the system keychain. The notes themselves are encrypted only if you turn that on below; otherwise they are plain Markdown files and disk encryption protects them.</div>}
       {encrypted === true && <div className="text-sm text-muted-foreground">FileVault is on, so the vault is encrypted on this disk.</div>}
+      <VaultEncryption />
       <div className="text-sm text-muted-foreground">Point this at an existing Obsidian vault to use it here, or at a new empty folder to start fresh (it gets the tutorial). Files are never deleted when you switch.</div>
     </div>
   );

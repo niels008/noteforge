@@ -97,7 +97,10 @@ export interface Commands {
   attachment_url: Cmd<{ target: string }, string>;
   add_image: Cmd<{ name: string; data: string }, string>;
   lock_status: Cmd<{}, boolean>;
-  unlock: Cmd<{}, void>;
+  unlock: Cmd<{ recoveryKey?: string | null }, void>;
+  vault_encryption_status: Cmd<{}, boolean>;
+  vault_encrypt: Cmd<{}, string>;
+  vault_decrypt: Cmd<{}, number>;
   lock_app: Cmd<{}, void>;
   permissions_status: Cmd<{}, Permissions>;
   disk_encryption_status: Cmd<{}, boolean | null>;

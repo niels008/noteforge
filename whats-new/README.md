@@ -6,6 +6,11 @@ When a feature is added, add a scenario to `scripts/whats-new/record.py`, record
 
 ## 2026-12-20
 
+### Encrypt your whole notes vault (optional)
+**Settings > Your vault > Encrypt vault** encrypts the content of every note and attachment with a key in the system keychain, and shows a recovery key once. File and folder names stay readable, and Obsidian can no longer read the files until you turn it off again. Sync keeps working.
+
+![Encrypt the vault](vault-encryption.gif)
+
 ### Customer data and the task database are encrypted on disk
 The task and event database is encrypted with SQLCipher too, and a database from an earlier version is converted automatically at the first start. The customer list, product ideas (with their quotes), customer weights and the "told" log are now stored encrypted (AES-256-GCM), with a key that lives only in the system keychain. Files from earlier versions are sealed automatically at the first start. Settings > Your vault says whether this is active, and also warns when FileVault is off.
 
