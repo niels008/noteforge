@@ -502,7 +502,13 @@ def img_meeting():
 
 
 def img_product():
-    start("/?mock#/product"); click_text("Find ideas", "button"); wait(2.6); js('document.querySelector("#page")?.scrollTo(0, 99999); 1'); wait(.5); png("product")
+    js('localStorage.setItem("nf.po.view","cards"); 1')
+    start("/?mock#/product"); wait(1.0)
+    _name_product()
+    click_text("Add sample meetings", "button"); wait(1.2)
+    click_text("Find ideas", "button"); wait(3.0)
+    js('document.querySelector("h2.text-lg")?.scrollIntoView(); 1'); wait(.6); png("product")
+    js('localStorage.removeItem("nf.po.view"); 1')
 
 
 def img_briefing():
