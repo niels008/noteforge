@@ -110,17 +110,17 @@ body.note-wide #page { display: none; }
 /* Rows in the side list (Inbox): each task gets room and a quiet divider so the items read as separate things.
    Pickers with no value yet are not drawn at all here (they used to hold empty space and made uneven gaps);
    priority and folder are set in the task itself. */
-.rail-group > .item.compact { position: relative; padding: 13px 14px; }
-.rail-group > .item.compact + .item.compact::before { content: ""; position: absolute; top: 0; left: 14px; right: 14px; height: 1px; background: var(--line); transition: opacity var(--t-fast, .12s) ease; }
-.rail-group > .item.compact:hover::before, .rail-group > .item.compact:hover + .item.compact::before { opacity: 0; }
+.group-panel > .item { position: relative; padding: 13px 14px; border-radius: 10px; }
+.group-panel > .item:hover { background: var(--row); }
+.group-panel > .item + .item::before { content: ""; position: absolute; top: 0; left: 14px; right: 14px; height: 1px; background: var(--line); transition: opacity var(--t-fast, .12s) ease; }
+.group-panel > .item:hover::before, .group-panel > .item:hover + .item::before { opacity: 0; }
 .item.compact .meta { margin-top: 8px; gap: 6px 8px; }
 .item.compact .reveal { display: none; }
-.rail-group { margin-top: 16px; border: 1px solid var(--line); border-radius: 14px; padding: 4px 4px 6px; }
-.rail-group > .item.compact { border-radius: 10px; }
-.rail-group-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px 2px 14px; }
-.rail-group-head h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--muted); }
-.rail-group-head .count { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--chip); color: var(--muted); font-size: 12px; text-align: center; }
-.rail-group.alert .rail-group-head h3 { color: var(--danger); }
+.group-panel { margin-top: 16px; border: 1px solid var(--line); border-radius: 14px; padding: 4px 4px 6px; }
+.group-panel-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px 2px 14px; }
+.group-panel-head h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--muted); }
+.group-panel-head .count { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--chip); color: var(--muted); font-size: 12px; text-align: center; }
+.group-panel.alert .group-panel-head h3 { color: var(--danger); }
 .item.is-done .title { text-decoration: line-through; color: var(--muted); }
 .item .meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 3px; color: var(--muted); font-size: 13px; }
 .item .time { color: var(--muted); }

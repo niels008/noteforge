@@ -15,6 +15,7 @@ import { call, toast } from "./ui";
 import { Badge } from "./components/ui/badge";
 import { Button, Chip, LinkButton, RowButton } from "./components/ui/button";
 import { Card } from "./components/ui/card";
+import { GroupPanel } from "./components/group-panel";
 import { Icon } from "./components/ui/icon";
 import { PageHeader } from "./components/ui/page-header";
 import { Switch } from "./components/ui/switch";
@@ -41,12 +42,7 @@ function TaskRows({ rows }: { rows: BriefTask[] }) {
 
 function Section({ title, count, tone, children }: { title: string; count: number; tone?: "alert"; children: React.ReactNode }) {
   if (count === 0) return null;
-  return (
-    <section className="flex flex-col gap-1 border-t border-border py-4 first:border-t-0 first:pt-1">
-      <h2 className={`px-2 text-sm font-semibold ${tone === "alert" ? "text-destructive" : ""}`}>{title} <span className="font-normal text-muted-foreground">({count})</span></h2>
-      {children}
-    </section>
-  );
+  return <GroupPanel title={title} count={count} tone={tone}>{children}</GroupPanel>;
 }
 
 function NoteItems({ items, onMade }: { items: BriefNoteItem[]; onMade: () => void }) {
@@ -121,7 +117,7 @@ export function BriefPage() {
           <span className="grow">Looked in: your tasks, {st.jira_connected ? "Jira" : <LinkButton onClick={() => go({ page: "settings" })}>Jira (not connected)</LinkButton>}, {st.calendar_connected ? "your calendar" : <LinkButton onClick={() => go({ page: "settings" })}>calendar (not connected)</LinkButton>}, and meeting notes from the last 14 days.</span>
         </Card>
         {total === 0 && b.events_today.length === 0 && <Card className="p-4 text-sm">Nothing is overdue or due today, and no meeting notes have loose to-dos. 🎉</Card>}
-        <Card className="flex flex-col px-3 py-2">
+        <div className="flex flex-col">
         <Section title="Overdue" count={b.overdue.length} tone="alert"><TaskRows rows={b.overdue} /></Section>
         <Section title="Due today" count={b.today.length}><TaskRows rows={b.today} /></Section>
         <Section title="Events today" count={b.events_today.length}>
@@ -134,7 +130,7 @@ export function BriefPage() {
         <Section title="From recent meetings (not tasks yet)" count={b.from_notes.length}><NoteItems items={b.from_notes} onMade={() => void load()} /></Section>
         <Section title="Next 7 days" count={b.soon.length}><TaskRows rows={b.soon} /></Section>
         <Section title="No date" count={b.undated.length}><TaskRows rows={b.undated} /></Section>
-        </Card>
+        </div>
 
         <Card className="flex flex-col gap-3 p-4 text-sm">
           <h2 className="text-sm font-semibold">Daily reminder</h2>

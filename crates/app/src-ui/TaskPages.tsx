@@ -4,6 +4,7 @@ import { useRef, useState, type DragEvent } from "react";
 import { addDays, dayLabel, shortDate } from "./dates";
 import { openItem } from "./nav";
 import { S } from "./store";
+import { GroupPanel } from "./components/group-panel";
 import { createTaskFromText, dayEntries, saveTask, taskGroups, type DayEntry } from "./tasks";
 import type { TaskView } from "./api";
 import type { TaskStatus } from "./types";
@@ -59,10 +60,9 @@ export function TodayPage() {
         <span className="font-medium text-foreground">{isToday ? greet : dayLabel(day, today)}.</span> {plural(events, "event")}, {plural(open.length + overdue.length, "open task")}{important > 0 && <>, <span className="font-medium text-[var(--pr-3)]">{important} important</span></>}.
       </p>
       <div className="list">
-        {overdue.length > 0 && <div className="group-title">Overdue</div>}
-        {overdue.map((t) => <TaskRow key={t.id} t={t} showDate />)}
-        {overdue.length > 0 && entries.length > 0 && <div className="group-title">{title}</div>}
-        {entries.map((en) => <Entry key={en.key.id} en={en} />)}
+        {overdue.length > 0 && <GroupPanel title="Overdue" count={overdue.length} tone="alert">{overdue.map((t) => <TaskRow key={t.id} t={t} showDate />)}</GroupPanel>}
+        {entries.some((en) => en.kind === "event") && <GroupPanel title={title} count={entries.filter((en) => en.kind === "event").length}>{entries.filter((en) => en.kind === "event").map((en) => <Entry key={en.key.id} en={en} />)}</GroupPanel>}
+        {entries.some((en) => en.kind === "task") && <GroupPanel title={isToday ? "Due today" : "Tasks"} count={entries.filter((en) => en.kind === "task").length}>{entries.filter((en) => en.kind === "task").map((en) => <Entry key={en.key.id} en={en} />)}</GroupPanel>}
         {!overdue.length && !entries.length && <Empty>Nothing planned. Use the search bar to add something.</Empty>}
       </div>
     </>
