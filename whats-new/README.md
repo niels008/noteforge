@@ -4,6 +4,13 @@ Short GIFs of what was added, newest first. They are recorded from the app's **p
 
 When a feature is added, add a scenario to `scripts/whats-new/record.py`, record it, and put it at the top of this list with its date.
 
+## 2026-12-20
+
+### The calendar shows every event, with a label per product
+Selecting a product no longer hides events on the calendar: it is a map of your time, so you always see all of them, including your Google events. Events you filed in a product carry a small **product monogram** (shown when you have more than one product). A switch **Only <product>** in the calendar header hides the events filed in other products when you want a quieter day; events without a product and Google events always stay.
+
+![Calendar and products](calendar-products.gif)
+
 ## 2026-12-19
 
 ### Import customers from a CSV or Excel file

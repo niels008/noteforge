@@ -12,7 +12,9 @@ import { DAY_MIN, clickRange, dragRange, moveRange, resizeEnd, shownEnd } from "
 import { addDays, fromMinutes, monthGrid, monthTitle, shortDate, startOfWeek, timeLabel, toMinutes, weekdayShort } from "./dates";
 import { isoWeek, layoutDay } from "./layout";
 import { openItem } from "./nav";
-import { S, eventsOn, productFiling, reload, tasksOn } from "./store";
+import { S, activeProduct, calendarOnlyProduct, eventsOn, productFiling, productOfEvent, reload, setCalendarOnlyProduct, tasksOn } from "./store";
+import { Monogram } from "./ProductSwitcher";
+import { Switch } from "./components/ui/switch";
 import { call, toast } from "./ui";
 import { Button } from "./components/ui/button";
 import { DatePicker } from "./components/ui/date-picker";
@@ -187,13 +189,19 @@ function track(move: (e: PointerEvent) => void, end: (cancelled: boolean) => voi
   document.addEventListener("pointercancel", cancel);
 }
 
+/** A small monogram on an event that is filed in a product (only when there is more than one product to tell apart). */
+function ProductMark({ e }: { e: EventView }) {
+  const p = S.products.products.length > 1 ? productOfEvent(e) : null;
+  return p ? <span className="inline-flex" title={`Filed in ${p.name}`}><Monogram product={p} size={12} /><span className="sr-only">{p.name}</span></span> : null;
+}
+
 function EventBlockView({ b, style, dragging, onDrag }: { b: EventBlock; style: CSSProperties; dragging: boolean; onDrag: (ev: ReactPointerEvent, e: EventView, mode: "move" | "resize") => void }) {
   const e = b.e;
   return (
     <div className={"blk event" + (dragging ? " dragging" : "") + (e.done ? " is-done" : "")} style={style} tabIndex={0} role="button" data-id={e.id}
       onKeyDown={(ev) => { if (ev.key === "Enter") openItem("event", e.id); }} onPointerDown={(ev) => onDrag(ev, e, "move")}>
       <span className="dot-red" />
-      <div className="b-title" title={`${e.title || "Untitled"}, ${label(e)}`}>{e.title || "Untitled"}</div>
+      <div className="b-title" title={`${e.title || "Untitled"}, ${label(e)}`}><ProductMark e={e} /> {e.title || "Untitled"}</div>
       <div className="b-time">{dragging ? `${timeLabel(hhmm(b.start))}–${timeLabel(hhmm(b.end))}` : label(e)}</div>
       {!e.readonly && <div className="resize-handle" title="Drag to change the end time" onPointerDown={(ev) => onDrag(ev, e, "resize")} />}
     </div>
@@ -288,7 +296,7 @@ function TimeGrid({ quick, setQuick }: { quick: Quick | null; setQuick: (q: Quic
         <div className="gutter-pad small">All-day</div>
         {days.map((d) => (
           <div key={d} className="allday-cell" onClick={(ev) => { if (ev.target === ev.currentTarget) { const r = ev.currentTarget.getBoundingClientRect(); setQuick({ date: d, start: null, end: null, rect: r, ghost: undefined, open: true }); } }}>
-            {eventsOn(d).filter((e) => !e.start).map((e) => <div key={e.id} className="pill event" tabIndex={0} role="button" onClick={() => openItem("event", e.id)}>{e.title || "Untitled"}</div>)}
+            {eventsOn(d).filter((e) => !e.start).map((e) => <div key={e.id} className="pill event" tabIndex={0} role="button" onClick={() => openItem("event", e.id)}><ProductMark e={e} /> {e.title || "Untitled"}</div>)}
             {tasksOn(d).filter((t) => !t.time).map((t) => <div key={t.id} className={"pill task" + (t.status === "done" ? " is-done" : "")} tabIndex={0} role="button" onClick={() => openItem("task", t.id)}>{t.title || "Untitled"}</div>)}
           </div>
         ))}
@@ -371,7 +379,7 @@ function MonthView({ setQuick }: { setQuick: (q: Quick | null) => void }) {
                   {entries.slice(0, 3).map((en) => en.kind === "task"
                     ? <div key={en.t.id} className={"mini task" + (en.t.status === "done" ? " is-done" : "")} tabIndex={0} role="button" onClick={() => openItem("task", en.t.id)}>{en.t.title || "Untitled"}</div>
                     : <div key={en.e.id} className={"mini event" + (dragId === en.e.id ? " dragging" : "")} tabIndex={0} role="button" onPointerDown={(ev) => startMonthDrag(ev, en.e)}
-                        onKeyDown={(ev) => { if (ev.key === "Enter") openItem("event", en.e.id); }}>{(en.e.start ? timeLabel(en.e.start) + " " : "") + (en.e.title || "Untitled")}</div>)}
+                        onKeyDown={(ev) => { if (ev.key === "Enter") openItem("event", en.e.id); }}><ProductMark e={en.e} /> {(en.e.start ? timeLabel(en.e.start) + " " : "") + (en.e.title || "Untitled")}</div>)}
                   {entries.length > 3 && <button className="muted more" onClick={(ev) => { ev.stopPropagation(); showDay(d); }}>{`${entries.length - 3} more`}</button>}
                 </div>
               );
@@ -400,6 +408,9 @@ export function CalendarPage() {
           <Button size="sm" className="w-8 rounded-r-none px-0" aria-label="Previous (K)" title="Previous (K)" onClick={() => step(-1)}><Icon name="chevron-left" /></Button>
           <Button size="sm" className="-ml-px w-8 rounded-l-none px-0" aria-label="Next (J)" title="Next (J)" onClick={() => step(1)}><Icon name="chevron-right" /></Button>
         </div>
+        {activeProduct() && (
+          <label className="flex items-center gap-2 text-sm" title="Hide events filed in another product. Events without a product and Google events always stay."><Switch checked={calendarOnlyProduct()} onCheckedChange={(b) => void setCalendarOnlyProduct(b)} aria-label="Only this product" />Only {activeProduct()!.name}</label>
+        )}
         <Select className="h-8 w-auto" aria-label="Calendar view" value={cal.view} onChange={(e) => { if (isView(e.target.value)) setView(e.target.value); }}>
           {VIEWS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </Select>

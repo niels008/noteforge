@@ -232,7 +232,7 @@ const handlers: Handlers = {
   products_status: () => ({ products: products.map((p) => ({ ...p })), active: activeProductId }),
   products_assign: ({ ids }) => ids.length,
   products_create: ({ name, about }) => {
-    const p = { id: "p" + (products.length + 1), name: name.trim(), about, color: ["blue", "green", "amber", "red"][products.length % 4]!, book: null, tag: null, jira_projects: [] as string[], confluence_spaces: [] as string[] };
+    const p = { id: "p" + (products.length + 1), name: name.trim(), about, color: ["blue", "green", "amber", "red"][products.length % 4]!, book: null, tag: "product/" + name.trim().split(/\s+/).join("-"), jira_projects: [] as string[], confluence_spaces: [] as string[] };
     products.push(p); activeProductId = p.id;
     return { products: products.map((x) => ({ ...x })), active: activeProductId };
   },

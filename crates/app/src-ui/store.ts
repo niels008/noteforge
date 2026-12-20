@@ -82,9 +82,10 @@ export async function reload(from = ""): Promise<void> {
       return out;
     };
     const mine = (p: Product, e: { book?: string | null; tags: string[] }) => (p.tag !== null && e.tags.includes(p.tag)) || (p.book !== null && !!e.book && within(p.book).has(e.book));
-    // An event is hidden only when it belongs to another product (by tag or notebook): events without a product stay, so the calendar is not empty. Google events stay too.
+    // The calendar shows every event (it is a map of your time) and labels the ones filed in a product. With "Only this product" on, events
+    // that belong to another product are hidden; events without a product and Google events always stay.
     const ofAny = (e: { book?: string | null; tags: string[] }) => products.products.some((p) => mine(p, e));
-    shownEvents = events.filter((e) => e.id.startsWith("g:") || (product ? mine(product, e) || !ofAny(e) : !ofAny(e)));
+    if (calendarOnlyProduct()) shownEvents = events.filter((e) => e.id.startsWith("g:") || (product ? mine(product, e) || !ofAny(e) : !ofAny(e)));
     // The sidebar counts are of what is shown.
     const bookIds = new Map<string, Set<string>>(side.books.map((b) => [b.id, within(b.id)]));
     shownSide = {
@@ -107,5 +108,23 @@ export async function reload(from = ""): Promise<void> {
 }
 
 export const tasksOn = (date: string) => S.tasks.filter((t) => t.due === date && !t.parent);
+const ONLY_KEY = "nf.cal.only";
+/** "Only this product" on the calendar: hides events filed in another product. Off by default. */
+export const calendarOnlyProduct = (): boolean => { try { return localStorage.getItem(ONLY_KEY) === "1"; } catch { return false; } };
+export async function setCalendarOnlyProduct(on: boolean): Promise<void> {
+  try { if (on) localStorage.setItem(ONLY_KEY, "1"); else localStorage.removeItem(ONLY_KEY); } catch { /* the choice just is not remembered */ }
+  await reload();
+}
+
+/** The product an event is filed in (by its tag or notebook), if any. */
+export function productOfEvent(e: { book?: string | null; tags: string[] }): Product | null {
+  const under = (root: string): Set<string> => {
+    const out = new Set<string>([root]);
+    for (let grew = true; grew;) { grew = false; for (const b of S.side.books) if (b.parent && out.has(b.parent) && !out.has(b.id)) { out.add(b.id); grew = true; } }
+    return out;
+  };
+  return S.products.products.find((p) => (p.tag !== null && e.tags.includes(p.tag)) || (p.book !== null && !!e.book && under(p.book).has(e.book))) ?? null;
+}
+
 export const eventsOn = (date: string) => S.events.filter((e) => e.date === date);
 export const subtasksOf = (id: string) => S.tasks.filter((t) => t.parent === id);

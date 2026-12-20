@@ -434,6 +434,19 @@ def customer_import():
     click_text("Import 4 customers", "button"); wait(1.0); shot(2600)
 
 
+def calendar_products():
+    start("/?mock#/product"); wait(1.2)
+    type_into('input[aria-label="Product 1 name"]', "Payslip portal"); wait(.3)
+    click_text("Continue", "button"); wait(1.5)
+    click(".product-chip"); wait(.5); click_text("New product…", "[role=menuitem]"); wait(.8)
+    type_into('[role=dialog] input', "Time and rota"); click_text("Create product", "button"); wait(1.2)
+    # two events filed in different products (made-up), via the preview's own backend
+    js('(async()=>{const inv=window.__TAURI__.core.invoke; const t=new Date().toISOString().slice(0,10); const a="product/Payslip-portal", b="product/Time-and-rota"; await inv("create_event",{input:{title:"Payslip review",notes:"",date:t,start:"10:00",end:"11:00",book:null,tags:[a],done:false}}); await inv("create_event",{input:{title:"Rota planning",notes:"",date:t,start:"13:00",end:"14:00",book:null,tags:[b],done:false}}); await inv("create_event",{input:{title:"All-hands",notes:"",date:t,start:"15:00",end:"16:00",book:null,tags:[],done:false}}); return 1})()')
+    js("location.hash=\"#/notes\"; 1"); wait(.6); js("location.hash=\"#/calendar\"; 1"); wait(1.5)
+    click(".product-chip"); wait(.5); js('[...document.querySelectorAll("[role=menuitem]")].find((e)=>e.textContent.includes("Payslip portal"))?.click(); 1'); wait(1.4); shot(2800)
+    click('button[aria-label="Only this product"]'); wait(1.0); shot(2800)
+
+
 # ---- screenshots for the README (docs/images) ---------------------------------------------------------
 
 def png(name: str, width: int = 1280) -> None:
@@ -473,7 +486,7 @@ def img_briefing():
 
 IMAGES = {"notes": img_notes, "board": img_board, "calendar": img_calendar, "meeting": img_meeting, "product": img_product, "briefing": img_briefing}
 
-SCENARIOS = {"sidebar-groups": sidebar_groups, "board-done": board_done, "calendar-views": calendar_views, "trash-lid": trash_lid, "trash-restore": trash_restore, "event-done": event_done, "meeting-widget": widget, "ask-bar": ask_bar, "transcript-view": transcript, "action-items": action_items, "product-ideas": product_ideas, "product-jira-story": product_jira, "weekly-recap": weekly_recap, "claude-ask": claude_ask, "islands": islands, "ask-agent": ask_agent, "assistant": assistant, "search-everything": search_everything, "claude-steps": claude_steps, "research-proof": research_proof, "research-overview": research_overview, "privacy-controls": privacy_controls, "atlassian-in-ask": atlassian_in_ask, "research-digest": research_digest, "confluence-on-ideas": confluence_on_ideas, "products-context": products_context, "products-assign": products_assign, "products-rollup": products_rollup, "research-weights": research_weights, "close-the-loop": close_the_loop, "email-source": email_source, "customer-list": customer_list, "customer-import": customer_import}
+SCENARIOS = {"sidebar-groups": sidebar_groups, "board-done": board_done, "calendar-views": calendar_views, "trash-lid": trash_lid, "trash-restore": trash_restore, "event-done": event_done, "meeting-widget": widget, "ask-bar": ask_bar, "transcript-view": transcript, "action-items": action_items, "product-ideas": product_ideas, "product-jira-story": product_jira, "weekly-recap": weekly_recap, "claude-ask": claude_ask, "islands": islands, "ask-agent": ask_agent, "assistant": assistant, "search-everything": search_everything, "claude-steps": claude_steps, "research-proof": research_proof, "research-overview": research_overview, "privacy-controls": privacy_controls, "atlassian-in-ask": atlassian_in_ask, "research-digest": research_digest, "confluence-on-ideas": confluence_on_ideas, "products-context": products_context, "products-assign": products_assign, "products-rollup": products_rollup, "research-weights": research_weights, "close-the-loop": close_the_loop, "email-source": email_source, "customer-list": customer_list, "customer-import": customer_import, "calendar-products": calendar_products}
 
 if __name__ == "__main__":
     if "--images" in sys.argv:
