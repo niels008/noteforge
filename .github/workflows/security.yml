@@ -21,7 +21,7 @@ jobs:
     name: Rust advisories (cargo audit)
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo install cargo-audit --locked
       # Fails on known vulnerabilities; warnings about unmaintained crates are printed but do not fail the run.
@@ -31,7 +31,7 @@ jobs:
     name: npm advisories (npm audit)
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 22
