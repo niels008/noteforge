@@ -6,6 +6,11 @@ When a feature is added, add a scenario to `scripts/whats-new/record.py`, record
 
 ## 2026-12-20
 
+### First run offers to encrypt your notes
+On a new installation the first screen after unlocking asks whether to encrypt the notes vault, while there is nothing to convert yet. "Encrypt my notes" shows the recovery key once; "Keep them as plain files" skips it. Existing installations are not asked.
+
+![First-run encryption offer](first-run-encryption.gif)
+
 ### Encrypt your whole notes vault (optional)
 **Settings > Your vault > Encrypt vault** encrypts the content of every note and attachment with a key in the system keychain, and shows a recovery key once. File and folder names stay readable, and Obsidian can no longer read the files until you turn it off again. Sync keeps working.
 
