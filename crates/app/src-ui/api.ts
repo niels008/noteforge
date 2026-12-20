@@ -8,6 +8,7 @@
 import type { BackupCreated } from "./bindings/BackupCreated";
 import type { BackupStatus } from "./bindings/BackupStatus";
 import type { RestoreReport } from "./bindings/RestoreReport";
+import type { MeetingRow } from "./bindings/MeetingRow";
 import type { BookView } from "./bindings/BookView";
 import type { BriefSettings } from "./bindings/BriefSettings";
 import type { BriefStatus } from "./bindings/BriefStatus";
@@ -104,6 +105,7 @@ export interface Commands {
   vault_encryption_status: Cmd<{}, boolean>;
   vault_encrypt: Cmd<{}, string>;
   vault_decrypt: Cmd<{}, number>;
+  meetings_overview: Cmd<{}, MeetingRow[]>;
   backup_status: Cmd<{}, BackupStatus>;
   backup_open_folder: Cmd<{}, void>;
   backup_create: Cmd<{}, BackupCreated>;

@@ -968,4 +968,6 @@ body.sidebar-hidden #sidebar { display: none; }
 .join-icon { display: inline-flex; align-items: center; justify-content: center; flex: none; align-self: center; width: 1.6rem; height: 1.6rem; margin-left: auto; border: 1px solid var(--border-input); border-radius: 999px; background: var(--card); color: var(--text); cursor: pointer; }
 .join-icon:hover { background: var(--row); }
 .join-icon:focus-visible { outline: 2px solid var(--ring-ui); outline-offset: 1px; }
-.join-icon.on-block { position: absolute; top: 3px; right: 4px; margin: 0; width: 1.35rem; height: 1.35rem; }
+.blk.event { container-type: inline-size; }
+.join-icon.on-block { display: none; position: absolute; top: 3px; right: 4px; margin: 0; width: 1.35rem; height: 1.35rem; }
+@container (min-width: 9rem) { .join-icon.on-block { display: inline-flex; } } /* only where the block is wide enough not to cover the title */

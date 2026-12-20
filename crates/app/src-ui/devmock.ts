@@ -20,6 +20,7 @@ const books: { id: string; name: string; parent: string | null }[] = [
 ];
 const tags: { id: string; name: string; color: string | null }[] = [
   { id: "t1", name: "work", color: null }, { id: "t2", name: "home", color: "#2e8b57" }, { id: "t3", name: "urgent", color: "#d9822b" }, { id: "t4", name: "idea", color: "#ffff00" },
+  { id: "t5", name: "customer/harbor-logistics", color: null }, { id: "t6", name: "customer/delta-retail", color: null },
 ];
 interface MockNote { id: string; title: string; body: string; pinned: boolean; book: string | null; tags: string[]; status: string; trashed: boolean; updated_ms: number }
 const notes: MockNote[] = [
@@ -128,6 +129,19 @@ function view(n: MockNote): NoteView {
 }
 
 const handlers: Handlers = {
+  meetings_overview: () => {
+    const at = (back: number, hm: string) => { const d = new Date(Date.now() - back * 86_400_000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${hm}`; };
+    const row = (id: string, title: string, back: number, hm: string, minutes: number, lines: number, tags: string[], summary = true) =>
+      ({ id: `Meetings/${title}.md`, title, updated_ms: Date.now() - back * 86_400_000, tags, book: null, recorded: at(back, hm), minutes, has_summary: summary, transcript_lines: lines, calendar_event: null }) satisfies import("./bindings/MeetingRow").MeetingRow;
+    return [
+      row("a", "Sprint planning", 1, "10:00", 32, 118, ["t1"]),
+      row("b", "Payroll questions with Harbor Logistics", 3, "14:30", 41, 164, ["t5"]),
+      row("c", "Retail onboarding, Delta Retail", 6, "09:00", 25, 87, ["t6"], false),
+      row("d", "Design review", 12, "16:00", 18, 52, ["t1"]),
+      row("e", "Quarterly planning", 38, "11:00", 55, 203, []),
+      row("f", "Harbor Logistics renewal", 41, "15:00", 29, 96, ["t5"]),
+    ];
+  },
   list_notes: ({ filter, query }) => {
     const kind = filter?.kind ?? "all";
     let list = kind === "trash" ? notes.filter((n) => n.trashed) : live();

@@ -1,17 +1,14 @@
 // Meetings: record the microphone, watch the transcript appear, and get a summary note. Everything is
 // recorded, transcribed and summarized on this computer; the only network use is downloading the models once.
 
-import { openAskAbout } from "./AskAbout";
-import { CustomerPicker } from "./CustomersSettings";
+import { MeetingsOverview } from "./MeetingsOverview";
 import { speakerLabel, speakingNow } from "./speaker";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MeetModel } from "./bindings/MeetModel";
 import type { MeetStatus } from "./bindings/MeetStatus";
-import type { NoteSummary } from "./bindings/NoteSummary";
 import { call, toast } from "./ui";
 import { go, openItem } from "./nav";
-import { openTaskPicker } from "./TasksFromNote";
-import { Button, RowButton } from "./components/ui/button";
+import { Button } from "./components/ui/button";
 import { Card } from "./components/ui/card";
 import { Icon } from "./components/ui/icon";
 import { Input, Textarea } from "./components/ui/input";
@@ -68,12 +65,12 @@ export function MeetingsPage() {
   const [setupOpen, setSetupOpen] = useState(false);
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
-  const [recent, setRecent] = useState<NoteSummary[]>([]);
+  const [overviewKey, setOverviewKey] = useState(0);
   const phase = useRef("idle");
   const feed = useRef<HTMLDivElement>(null);
 
   const refresh = useCallback(async () => { try { const s = await call("meet_status"); phase.current = s.phase; setSt(s); } catch { /* call() showed why */ } }, []);
-  const loadRecent = useCallback(async () => { try { setRecent((await call("list_notes", { filter: { kind: "all" }, query: "" })).filter((n) => n.id.startsWith("Meetings/") || n.id.includes("/Meetings/")).slice(0, 8)); } catch { /* shown by call() */ } }, []);
+  const loadRecent = useCallback(async () => { setOverviewKey((k) => k + 1); }, []);
   useEffect(() => {
     void refresh(); void loadRecent();
     const t = setInterval(() => void refresh(), 600);
@@ -148,21 +145,7 @@ export function MeetingsPage() {
           )}
         </Card>
 
-        {idle && recent.length > 0 && (
-          <Card className="flex flex-col gap-1 p-4">
-            <b>Recent meetings</b>
-            <div className="text-sm text-muted-foreground">Fixed a name or deleted a line in the transcript? Open the note, edit it, then write the summary again from what it says now.</div>
-            {recent.map((n) => (
-              <div key={n.id} className="flex items-center gap-2">
-                <RowButton className="grow" onClick={() => { go({ page: "notes" }); openItem("note", n.id); }}>{n.title}</RowButton>
-                <CustomerPicker id={n.id} tags={n.tags} />
-                <Button size="sm" onClick={() => openAskAbout(n.id, n.title)} title="Ask AI questions about this conversation"><Icon name="sparkles" className="size-3.5" />Ask AI</Button>
-                <Button size="sm" onClick={() => openTaskPicker(n.id, n.title)} title="Make tasks from the action items and the transcript">Make tasks</Button>
-                <Button disabled={busy || !summary?.installed} title={summary?.installed ? "Write the summary again from the transcript in the note" : "Download a summary model first"} onClick={() => void regenerate(n.id)}>Regenerate summary</Button>
-              </div>
-            ))}
-          </Card>
-        )}
+        {idle && <MeetingsOverview canSummarize={!!summary?.installed} busy={busy} onRegenerate={(id) => void regenerate(id)} refreshKey={overviewKey} />}
 
         <details className="flex flex-col gap-3" open={setupOpen || !st.models.some((m) => m.kind === "speech" && m.installed)} onToggle={(e) => setSetupOpen(e.currentTarget.open)}>
           <summary className="w-fit cursor-pointer rounded-md px-1 py-1 text-sm font-medium text-foreground">Models and recording settings</summary>

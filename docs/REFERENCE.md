@@ -276,6 +276,10 @@ defaults are closed and every external connection is opt-in.
 
 **Lock when idle:** Settings > Your vault > Lock when idle (default 15 minutes; 5, 15, 30, 60 or never). Locking restarts the app on the lock page, so nothing stays in memory; a running recording postpones it.
 
+**All meetings:** the Meetings page lists every note in a `Meetings` folder (also inside product folders), grouped by month, with the recording time and length, the number of transcript lines and whether a summary exists (read from the note itself, `meetings.rs`). Search and customer/product filters work on this list.
+
+**Meeting links:** events show a Join button when the link is a Google Meet, Zoom (`zoom.us`, `*.zoom.us`) or Microsoft Teams meeting address (`gcal::meet_link`; other links and look-alike hosts are ignored). Opening one is limited to those hosts.
+
 **Backup:** Settings > Your vault > Back up now writes `Documents/Noteforge Backups/Noteforge <date>.nfbackup`: every note and attachment (also from an encrypted vault, as content inside the archive), the planner (tasks, events, folders, tags) and the data files (customers, products, product ideas, weights). The file is AES-256-GCM in 64 KiB chunks, each authenticated, the last one marked, so a wrong key, a changed byte and a cut-off file are all refused. The backup key is created on the first backup, kept in the system keychain, and shown once as a recovery key (8 groups of 8 characters). The preference files (Claude, Confluence, Calendar, Jira, meetings, briefing) are included; the secrets vault (Claude, Jira, Google tokens) and the MCP server file (a token hash) are not. Restored settings replace the current ones, which are kept as `<name>.before-restore`; restart Noteforge to use them. **Restore** (a backup in the list, or a file path with the recovery key on another computer) never overwrites: existing notes stay, a different version is saved as `<name> (from backup)`, tasks and events merge like sync, and existing data files are kept. A damaged backup is rejected before anything is changed.
 
 **Encrypted vault (optional: asked once at first run, or later in Settings > Your vault > Encrypt vault)**

@@ -6,6 +6,16 @@ When a feature is added, add a scenario to `scripts/whats-new/record.py`, record
 
 ## 2026-12-20
 
+### Join online meetings from the calendar
+Events with a Google Meet, Zoom or Microsoft Teams link get a small video button in the lists and in the event panel ("Join Meet", "Join Zoom", "Join Teams"). Only links to those services are recognised, from Google Calendar, the Mac calendar, an iCal address, or typed in a local event's notes.
+
+![Join button on events](join-links.gif)
+
+### All meetings with their transcripts
+The Meetings page lists every meeting, newest first and grouped by month: when it was recorded, how long it was, how many transcript lines it has and whether it has a summary. Search by title, or filter by customer or product.
+
+![All meetings](meetings-overview.gif)
+
 ### Encrypted backup and restore
 **Settings > Your vault > Back up now** (with a **Show in folder** button) saves your notes, tasks, events, customer data and settings in one encrypted file. The first time it shows the backup key once; keep it in a password manager. **Restore** never overwrites: a note you already have stays, and the backup's version is saved next to it as "(from backup)".
 
