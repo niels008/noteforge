@@ -39,7 +39,7 @@ pub struct MeetSettings {
 
 impl Default for MeetSettings {
     fn default() -> Self {
-        MeetSettings { language: "auto".into(), keep_audio: false, asr: models::recommended_asr().id.into(), llm: models::recommended_llm(models::system_ram_gb()).id.into(), vocabulary: String::new(), system_audio: false, audio_days: 0 }
+        MeetSettings { language: "auto".into(), keep_audio: false, asr: models::recommended_asr(models::system_ram_gb()).id.into(), llm: models::recommended_llm(models::system_ram_gb()).id.into(), vocabulary: String::new(), system_audio: false, audio_days: 0 }
     }
 }
 
@@ -200,7 +200,7 @@ impl MeetState {
                     bytes: m.bytes,
                     installed: models::is_installed(&dir, m),
                     selected: m.id == settings.asr || m.id == settings.llm,
-                    recommended: m.id == models::recommended_asr().id || m.id == rec_llm,
+                    recommended: m.id == models::recommended_asr(ram).id || m.id == rec_llm,
                     license: m.license.into(),
                 })
                 .collect(),

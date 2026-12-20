@@ -61,8 +61,10 @@ pub fn recommended_llm(ram_gb: u64) -> &'static Model {
     CATALOG.iter().filter(|m| m.kind == Kind::Llm).find(|m| ram_gb >= m.min_ram_gb).unwrap_or_else(|| find("qwen3-1.7b").unwrap())
 }
 
-pub fn recommended_asr() -> &'static Model {
-    find("whisper-small-q5_1").unwrap()
+/// The most accurate speech model this much memory runs comfortably (Whisper large v3 turbo from 8 GB), else Whisper small.
+pub fn recommended_asr(ram_gb: u64) -> &'static Model {
+    let turbo = find("whisper-large-v3-turbo-q5_0").unwrap();
+    if ram_gb >= turbo.min_ram_gb { turbo } else { find("whisper-small-q5_1").unwrap() }
 }
 
 pub fn path(dir: &Path, m: &Model) -> PathBuf {
@@ -189,7 +191,9 @@ mod tests {
         assert_eq!(recommended_llm(16).id, "gemma-4-e4b");
         assert_eq!(recommended_llm(8).id, "gemma-4-e2b");
         assert_eq!(recommended_llm(4).id, "qwen3-1.7b");
-        assert_eq!(recommended_asr().kind, Kind::Asr);
+        assert_eq!(recommended_asr(16).kind, Kind::Asr);
+        assert_eq!(recommended_asr(16).id, "whisper-large-v3-turbo-q5_0");
+        assert_eq!(recommended_asr(4).id, "whisper-small-q5_1");
     }
 
     #[test]
