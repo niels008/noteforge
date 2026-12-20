@@ -129,7 +129,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload "${{ github.ref_name }}" checksums/*.txt --clobber
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: noteforge-${{ matrix.os }}-${{ matrix.target || 'default' }}
           path: target/**/release/bundle/**
