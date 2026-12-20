@@ -7,6 +7,7 @@ import { motionReduced, setMotionReduced } from "./motion";
 import { DEFAULT_ZOOM, getZoom, setZoom, stepZoom } from "./zoom";
 import { addExampleProducts, addExamples, hasExamples, removeExamples } from "./examples";
 import { call, toast } from "./ui";
+import { Alert } from "./components/ui/alert";
 import { Button } from "./components/ui/button";
 import { Input } from "./components/ui/input";
 import { SettingRow } from "./components/ui/card";
@@ -141,6 +142,8 @@ function VaultCard() {
   const [info, setInfo] = useState<VaultInfo | null>(null);
   const [path, setPath] = useState("");
   const [error, setError] = useState("");
+  const [encrypted, setEncrypted] = useState<boolean | null>(null);
+  useEffect(() => { call("disk_encryption_status").then(setEncrypted).catch(() => setEncrypted(null)); }, []);
   const paint = (v: VaultInfo) => { setInfo(v); setPath(v.path); setError(""); };
   useEffect(() => { call("vault_info").then(paint).catch((e) => setError(errText(e))); }, []);
   const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
@@ -154,6 +157,8 @@ function VaultCard() {
         <Input aria-label="Vault folder" placeholder="/full/path/to/your/vault" spellCheck={false} autoComplete="off" value={path} onChange={(e) => setPath(e.target.value)} />
         <Button variant="default" onClick={() => void use()}>Use this folder</Button>
       </div>
+      {encrypted === false && <Alert variant="destructive">Disk encryption (FileVault) is off. Your notes, call transcripts and customer list are stored as plain files, so anyone who gets this computer can read them. Turn it on in System Settings &gt; Privacy &amp; Security &gt; FileVault.</Alert>}
+      {encrypted === true && <div className="text-sm text-muted-foreground">FileVault is on, so the vault is encrypted on this disk.</div>}
       <div className="text-sm text-muted-foreground">Point this at an existing Obsidian vault to use it here, or at a new empty folder to start fresh (it gets the tutorial). Files are never deleted when you switch.</div>
     </div>
   );

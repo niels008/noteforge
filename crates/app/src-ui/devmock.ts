@@ -188,6 +188,7 @@ const handlers: Handlers = {
   lock_app: () => { locked = true; setTimeout(() => location.reload(), 50); },
   unlock: () => new Promise<void>((done) => setTimeout(() => { locked = false; done(); }, 4000)),
   permissions_status: () => ({ ...perms }),
+  disk_encryption_status: () => (new URLSearchParams(location.search).has("nodisk") ? false : true),
   permission_request_microphone: () => { perms.microphone = "granted"; return { ...perms }; },
   permission_request_system_audio: () => {},
   permission_open_settings: () => {},

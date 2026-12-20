@@ -98,6 +98,7 @@ export interface Commands {
   unlock: Cmd<{}, void>;
   lock_app: Cmd<{}, void>;
   permissions_status: Cmd<{}, Permissions>;
+  disk_encryption_status: Cmd<{}, boolean | null>;
   permission_request_microphone: Cmd<{}, Permissions>;
   permission_request_system_audio: Cmd<{}, void>;
   permission_open_settings: Cmd<{ kind: string }, void>;

@@ -92,6 +92,33 @@ fn status(app: &tauri::AppHandle) -> Permissions {
     Permissions { microphone: os::microphone().into(), onboarded, platform: std::env::consts::OS.into() }
 }
 
+/// Whether the disk the notes live on is encrypted: `Some(true)`/`Some(false)` where the system can tell us without
+/// administrator rights (macOS FileVault), `None` where it cannot (the person should then check it themselves).
+/// Noteforge does not encrypt the notes itself, so this is the protection of the vault if the computer is lost.
+fn disk_encrypted() -> Option<bool> {
+    #[cfg(target_os = "macos")]
+    {
+        let out = std::process::Command::new("/usr/bin/fdesetup").arg("status").output().ok()?;
+        let text = String::from_utf8_lossy(&out.stdout).to_lowercase();
+        if text.contains("filevault is on") {
+            return Some(true);
+        }
+        if text.contains("filevault is off") {
+            return Some(false);
+        }
+        None
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        None
+    }
+}
+
+#[tauri::command]
+pub async fn disk_encryption_status() -> Result<Option<bool>, String> {
+    tauri::async_runtime::spawn_blocking(disk_encrypted).await.map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub fn permissions_status(app: tauri::AppHandle) -> Permissions {
     status(&app)

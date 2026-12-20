@@ -264,6 +264,10 @@ the TypeScript check and the front-end tests.
 What was done, by area. Noteforge handles personal and sometimes sensitive text (meetings, tasks, secrets), so the
 defaults are closed and every external connection is opt-in.
 
+**Supply chain and disk**
+- Dependencies are checked against public advisories (`cargo audit`, `npm audit`) on every lock-file change and weekly (`.github/workflows/security.yml`); Dependabot proposes updates weekly. The bundled SQLite was updated (rusqlite 0.44) after an advisory.
+- Settings > Vault shows whether FileVault is on (macOS) and warns when it is off, because notes, transcripts and the customer list are plain files. Other systems cannot be checked from the app: use BitLocker or LUKS.
+
 **Access to the app**
 - Launch lock: the app asks for Touch ID / system authentication before any data is opened; the data is opened
   only after unlocking.

@@ -1,0 +1,42 @@
+name: Security audit
+
+# Checks the dependencies against public advisories. Runs on every change to the lock files, and weekly,
+# because new advisories appear for versions that were fine when they were added.
+on:
+  push:
+    branches: [main]
+    paths: ["**/Cargo.lock", "**/package-lock.json", ".github/workflows/security.yml"]
+  pull_request:
+    paths: ["**/Cargo.lock", "**/package-lock.json", ".github/workflows/security.yml"]
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+# Least privilege: read only.
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    name: Rust advisories (cargo audit)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo install cargo-audit --locked
+      # Fails on known vulnerabilities; warnings about unmaintained crates are printed but do not fail the run.
+      - run: cargo audit
+
+  node:
+    name: npm advisories (npm audit)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+        working-directory: crates/app
+      # Everything that ends up in the app (not the build tools), high severity and above.
+      - run: npm audit --omit=dev --audit-level=high
+        working-directory: crates/app
