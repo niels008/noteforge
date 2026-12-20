@@ -104,7 +104,7 @@ sequenceDiagram
   M->>L: summarize transcript
   L-->>M: summary, action items
   M->>C: create note ("## Summary", "## My notes", "## Transcript")
-  C-->>U: note opens; Notes / Transcript toggle
+  C-->>U: note opens with a Notes / Transcript toggle
 ```
 
 ## Ask AI flow
