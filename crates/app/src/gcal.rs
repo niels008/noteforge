@@ -95,6 +95,8 @@ pub struct MeetPrompt {
     pub title: String,
     pub event_id: Option<String>,
     pub meet_url: Option<String>,
+    /// The customer from your list this looks like (from the title and the attendees' company domains), if any.
+    pub customer: Option<String>,
 }
 
 #[derive(Serialize, Clone, TS)]
@@ -799,7 +801,7 @@ impl Gcal {
                 let keep = i.prefs.prompted.len().saturating_sub(200);
                 i.prefs.prompted.drain(..keep);
                 self.save_prefs(&i);
-                let p = MeetPrompt { kind: "event".into(), title: e.title.clone(), event_id: Some(format!("g:{}", e.id)), meet_url: e.meet.clone() };
+                let p = MeetPrompt { kind: "event".into(), title: e.title.clone(), event_id: Some(format!("g:{}", e.id)), meet_url: e.meet.clone(), customer: None };
                 i.prompt = Some((p.clone(), Instant::now()));
                 return Some(p);
             }
@@ -812,7 +814,7 @@ impl Gcal {
                 if i.prefs.prompt_mic && !i.mic_prompted && i.prompt.is_none() && since.elapsed() >= Duration::from_secs(5) {
                     i.mic_prompted = true;
                     let cur = Self::current_event(&i.events, now).cloned();
-                    let p = MeetPrompt { kind: "call".into(), title: cur.as_ref().map(|e| e.title.clone()).unwrap_or_default(), event_id: cur.as_ref().map(|e| format!("g:{}", e.id)), meet_url: cur.and_then(|e| e.meet) };
+                    let p = MeetPrompt { kind: "call".into(), title: cur.as_ref().map(|e| e.title.clone()).unwrap_or_default(), event_id: cur.as_ref().map(|e| format!("g:{}", e.id)), meet_url: cur.and_then(|e| e.meet), customer: None };
                     i.prompt = Some((p.clone(), Instant::now()));
                     return Some(p);
                 }
@@ -1013,8 +1015,14 @@ pub fn gcal_set_prompts(g: GcalState, on_event: bool, on_mic: bool) -> GcalStatu
 
 /// The question "Record this meeting?" if one is waiting.
 #[tauri::command]
-pub fn meet_prompt(g: GcalState) -> Option<MeetPrompt> {
-    g.prompt()
+pub fn meet_prompt(g: GcalState, c: crate::customers::CustomersShared) -> Option<MeetPrompt> {
+    let mut p = g.prompt()?;
+    // Who is this call probably with? The same matching as after the recording, so the person sees it before they press Record.
+    if let Some(e) = p.event_id.as_deref().and_then(|id| g.event(id)) {
+        let list = c.list();
+        p.customer = crate::customers::match_event(&list, &e.title, &e.domains, &e.emails).map(|x| x.name.clone());
+    }
+    Some(p)
 }
 
 #[tauri::command]

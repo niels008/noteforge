@@ -4,4 +4,8 @@ export type MeetPrompt = {
 /**
  * "event" (a calendar event with a Meet link started) or "call" (another app began using the microphone).
  */
-kind: string, title: string, event_id: string | null, meet_url: string | null, };
+kind: string, title: string, event_id: string | null, meet_url: string | null, 
+/**
+ * The customer from your list this looks like (from the title and the attendees' company domains), if any.
+ */
+customer: string | null, };

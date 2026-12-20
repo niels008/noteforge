@@ -47,6 +47,7 @@ export function MeetPromptHost() {
         {isEvent ? <>“{p.title}” has started.</> : <>Another app is using your microphone{p.title ? <> during “{p.title}”</> : null}.</>}{" "}
         It is transcribed and summarized on this computer.
       </div>
+      {p.customer && <div className="flex items-center gap-1.5 text-sm"><Icon name="user" className="size-4 text-muted-foreground" />Looks like a call with <b>{p.customer}</b>. The note gets that customer.</div>}
       <div className="flex flex-wrap justify-end gap-2">
         {isEvent && p.meet_url && <Button onClick={() => void call("open_external", { url: p.meet_url ?? "" }).catch((e) => toast(String(e), true))}>Join Meet</Button>}
         <Button onClick={close}>Not now</Button>

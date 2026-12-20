@@ -6,6 +6,11 @@ When a feature is added, add a scenario to `scripts/whats-new/record.py`, record
 
 ## 2026-12-20
 
+### The record prompt names the customer
+When a call starts, "Record this meeting?" now says which customer from your list it looks like, based on the title and the attendees' company (never their addresses). The note gets that customer after the recording, as before.
+
+![Record prompt with the customer](prompt-customer.gif)
+
 ### A reminder to encrypt before recording or importing
 While the notes vault is still plain files, the Meetings page and the customer import say so and offer a button to the vault settings, because call transcripts and customer notes end up in the vault.
 

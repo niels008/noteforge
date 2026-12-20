@@ -107,7 +107,7 @@ function Widget() {
         <span className="inline-flex size-7 items-center justify-center rounded-full bg-muted" data-tauri-drag-region><Icon name="mic" className="size-4" /></span>
         <div className="min-w-0 grow" data-tauri-drag-region>
           <div className="truncate text-sm font-semibold" data-tauri-drag-region>{view === "done" ? "Meeting saved" : title.current || (view === "prompt" ? "A call started" : "Meeting")}</div>
-          {view === "prompt" && <div className="text-xs text-muted-foreground" data-tauri-drag-region>{prompt?.kind === "event" ? "Has started" : "Your microphone is in use"}</div>}
+          {view === "prompt" && <div className="truncate text-xs text-muted-foreground" data-tauri-drag-region>{prompt?.customer ? `Looks like a call with ${prompt.customer}` : prompt?.kind === "event" ? "Has started" : "Your microphone is in use"}</div>}
           {recording && <div className="flex items-center gap-2 text-xs text-muted-foreground" data-tauri-drag-region><span className="size-2 animate-pulse rounded-full bg-destructive" /><span className="tabular-nums">{clock(Number(st?.elapsed_ms ?? 0))}</span><Bars level={st?.level ?? 0} />{speaker && <span className="rounded-full bg-muted px-2 py-0.5 text-foreground" aria-live="polite">{speakerLabel(speaker)}</span>}</div>}
           {working && <div className="text-xs text-muted-foreground">{phase === "transcribing" ? "Transcribing…" : "Writing the summary…"}</div>}
         </div>

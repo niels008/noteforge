@@ -373,7 +373,7 @@ const handlers: Handlers = {
   gcal_disconnect: () => { gcal.connected = false; gcal.configured = false; gcal.ical = false; return gcalState(); },
   gcal_refresh: () => gcalState(),
   gcal_set_prompts: ({ onEvent, onMic }) => { gcal.prompt_event = onEvent; gcal.prompt_mic = onMic; return gcalState(); },
-  meet_prompt: () => (location.search.includes("prompt") && !promptGone ? { kind: "event", title: "Sprint planning (Google)", event_id: "g:demo", meet_url: "https://meet.google.com/abc-defg-hij" } : null),
+  meet_prompt: () => (location.search.includes("prompt") && !promptGone ? { kind: "event", title: "Sprint planning (Google)", event_id: "g:demo", meet_url: "https://meet.google.com/abc-defg-hij", customer: "Bakkerij Van Dijk" } : null),
   meet_prompt_dismiss: () => { promptGone = true; },
   open_external: () => {},
   meet_snapshot: () => "Meeting snapshot demo.jpg",
