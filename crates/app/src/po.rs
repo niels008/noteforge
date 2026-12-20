@@ -309,7 +309,7 @@ struct Saved {
 }
 
 fn load_saved(path: &PathBuf) -> Option<Saved> {
-    serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
+    crate::sealed::read_json(path)
 }
 
 /// The last saved run for other parts of the app (the MCP server): ideas with your decisions applied, and when it was saved.
@@ -325,9 +325,7 @@ fn saved_run_file(path: &PathBuf) -> Option<(u64, Vec<PoIdea>)> {
 }
 
 fn save_saved(path: &PathBuf, s: &Saved) {
-    if let Ok(text) = serde_json::to_string(s) {
-        let _ = std::fs::write(path, text); // a failed save only means the page is empty after a restart
-    }
+    let _ = crate::sealed::write_json(path, s); // a failed save only means the page is empty after a restart
 }
 
 /// Cuts a long text into pieces of at most `max` characters at line ends (at most `limit` pieces).

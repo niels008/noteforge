@@ -181,6 +181,7 @@ const handlers: Handlers = {
   attachment_url: ({ target }) => target,
   add_image: ({ name }) => name,
   mcp_status: () => ({ ...mcp }),
+  sealed_status: () => ({ active: true, sealed_files: 3, plain_files: 0, unreadable_files: 0 }),
   mcp_set_folders: ({ folders }) => { mcp.folders = folders; return { ...mcp }; },
   mcp_audit: () => [
     { ts_ms: Date.now() - 60_000, tool: "search_notes", write: false, ok: true, detail: "3 of 3 notes" },

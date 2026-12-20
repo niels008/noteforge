@@ -102,7 +102,7 @@ Device-to-device sync over Noise-encrypted connections with pinned keys. No clou
 | **No Noteforge server** | Everything runs on your computer. |
 | **AI stays local** | Speech to text (whisper.cpp) and the language model (llama.cpp) run as helper programs on your machine. |
 | **Network only if you turn it on** | Model download, Google/iCal calendars, Jira, Confluence, sync. Calendars, Jira and Confluence are read only, except the optional Jira story. |
-| **Your customer list stays local** | Kept in a file on your computer, never sent anywhere or synced; attendee addresses from invitations are held in memory only. |
+| **Your customer list stays local** | Kept in an encrypted file on your computer (key in the system keychain), never sent anywhere or synced; attendee addresses from invitations are held in memory only. |
 | **Claude for Ask (optional)** | Off by default. With your Claude account (through Claude Code) or your own API key, Ask can answer with Claude for better results: only the question and the matching passages are sent, with personal details masked, and the screen says so. Claude Code can also look things up in your notes itself, read-only and masked, unless you turn that off. You can keep chosen folders away from Claude completely. [Details](docs/REFERENCE.md#data-flows-and-network-connections) |
 | **Secrets** | Passwords and keys live in an AES-256-GCM vault; the key is in the system keychain. |
 | **Notes are not encrypted by Noteforge** | Use full-disk encryption (FileVault, BitLocker, LUKS). |

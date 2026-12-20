@@ -55,11 +55,11 @@ fn clean_weights(m: BTreeMap<String, u32>) -> Result<BTreeMap<String, u32>, Stri
 }
 
 fn read_json<T: for<'a> Deserialize<'a> + Default>(path: &std::path::Path) -> T {
-    std::fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    crate::sealed::read_json(path).unwrap_or_default()
 }
 
 fn write_json<T: Serialize>(path: &std::path::Path, v: &T) -> Result<(), String> {
-    std::fs::write(path, serde_json::to_vec(v).map_err(|e| e.to_string())?).map_err(|e| format!("could not save: {e}"))
+    crate::sealed::write_json(path, v)
 }
 
 #[tauri::command]

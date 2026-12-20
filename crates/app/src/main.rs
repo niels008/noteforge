@@ -25,6 +25,7 @@ mod recap;
 mod claude;
 mod mcp_server;
 mod samples;
+mod sealed;
 mod secrets;
 mod service;
 mod syncapp;
@@ -365,6 +366,13 @@ fn mcp_set(mcp: State<Mcp>, enabled: Option<bool>, allow_write: Option<bool>) ->
     Ok(mcp.status())
 }
 
+/// Whether the files with personal data (customer list, product ideas) are encrypted.
+#[tauri::command]
+fn sealed_status(app: tauri::AppHandle) -> Result<sealed::SealedStatus, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    Ok(sealed::status(&dir))
+}
+
 /// Limits the assistant to some folders (and everything below them); an empty list gives it the whole vault again.
 /// Read on every request, so it takes effect at once.
 #[tauri::command]
@@ -572,6 +580,10 @@ fn start_sync(app: &tauri::AppHandle, dir: &std::path::Path, notes: Arc<Mutex<No
 /// before this runs, so a locked app holds no data in memory.
 fn open_data(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let dir = app.path().app_data_dir()?;
+    // Files with personal data (customers, product ideas) are encrypted with a key from the system's secure store;
+    // plain files from earlier versions are sealed here, once. Runs after the unlock, before anything reads them.
+    sealed::init();
+    sealed::migrate(&dir);
     let notes = Arc::new(Mutex::new(Notes::open(dir.join("notes.db"))?));
     let notes_for_sync = notes.clone();
     app.manage(notes.clone());
@@ -680,7 +692,7 @@ fn main() {
             create_book, rename_book, delete_book, create_tag, rename_tag, set_tag_color, delete_tag,
             vault_info, add_sample_notes, remove_sample_notes, set_vault, refresh_vault, resolve_link, links_in, tasks_for_note, note_names, graph, attachment_url, add_image,
             lock_status, unlock, lock_app, perms::permissions_status, perms::disk_encryption_status, perms::permission_request_microphone, perms::permission_request_system_audio, perms::permission_open_settings, perms::onboarding_done, sync_status, sync_set_enabled, sync_set_name, sync_begin_pairing, sync_cancel_pairing, sync_pair_with, sync_pair_code, sync_remove_device, meetapp::meet_status, meetapp::meet_set_settings, meetapp::meet_download_model, meetapp::meet_cancel_download, meetapp::meet_dismiss_error, meetapp::meet_remove_model, meetapp::meet_start, meetapp::meet_stop, meetapp::meet_discard, meetapp::meet_regenerate, gcal::gcal_status, gcal::gcal_save_client, gcal::gcal_connect, gcal::gcal_save_ical, gcal::gcal_mac_enable, gcal::gcal_mac_select, gcal::gcal_mac_open_settings, gcal::gcal_disconnect, gcal::gcal_refresh, gcal::gcal_set_prompts, gcal::meet_prompt, gcal::meet_prompt_dismiss, gcal::open_external, snapshot::meet_snapshot, widget::widget_resize, widget::widget_hide, widget::widget_open, confluence::confluence_status, confluence::confluence_list_spaces, confluence::confluence_set_spaces, confluence::confluence_set_share_claude, confluence::confluence_open, confluence::confluence_open_page, confluence::confluence_set_ideas, jira::jira_status, jira::jira_connect, jira::jira_disconnect, jira::jira_refresh, jira::jira_set_search, jira::jira_set_create_project, jira::jira_create_story, jira::jira_open, jira::jira_issue, ask::ask_start, ask::ask_status, ask::note_tasks, ask::note_tasks_ai, brief::brief_status, brief::brief_set_settings, brief::brief_test, brief::brief_set_recap, brief::recap_now, po::po_start, po::po_status, po::po_cancel, products::products_status, products::products_create, products::products_update, products::products_rename, products::products_delete, products::products_set_active, products::products_members, products::products_assign, po::po_rollup, po::po_set_status, po::po_set_product, discovery::po_weights, discovery::po_set_weights, discovery::po_told, discovery::po_set_told, discovery::import_email, customers::customers_status, customers::customers_save, customers::customers_delete, customers::customers_mark_contacted, customers::customers_suggest, customers::customers_tag_note, customer_import::customers_import_plan, customer_import::customers_import_apply, claude::claude_status, claude::claude_save_key, claude::claude_remove_key, claude::claude_set, claude::claude_test, claude::claude_set_lookup, claude::claude_set_private_books, claude::claude_set_share_jira,
-            po::po_set_status, mcp_status, mcp_set, mcp_set_folders, mcp_audit, mcp_new_token, secrets_list, secret_get, secret_save, secret_delete
+            po::po_set_status, mcp_status, mcp_set, mcp_set_folders, mcp_audit, sealed_status, mcp_new_token, secrets_list, secret_get, secret_save, secret_delete
         ])
         .run(tauri::generate_context!())
         .expect("failed to start Noteforge");

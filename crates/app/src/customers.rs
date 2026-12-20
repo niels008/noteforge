@@ -239,7 +239,7 @@ pub struct CustomersState {
 impl CustomersState {
     pub fn open(dir: &std::path::Path) -> CustomersState {
         let path = dir.join("customers.json");
-        let list = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let list = crate::sealed::read_json(&path).unwrap_or_default();
         CustomersState { path: Some(path), list: Mutex::new(list) }
     }
 
@@ -249,7 +249,7 @@ impl CustomersState {
 
     fn persist(&self, l: &[Customer]) -> Result<(), String> {
         match &self.path {
-            Some(p) => std::fs::write(p, serde_json::to_vec(l).map_err(|e| e.to_string())?).map_err(|e| format!("could not save: {e}")),
+            Some(p) => crate::sealed::write_json(p, &l),
             None => Ok(()),
         }
     }

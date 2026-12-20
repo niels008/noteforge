@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { Args, McpStatus, VaultInfo } from "./api";
+import type { SealedStatus } from "./bindings/SealedStatus";
 import { S, reload } from "./store";
 import { motionReduced, setMotionReduced } from "./motion";
 import { DEFAULT_ZOOM, getZoom, setZoom, stepZoom } from "./zoom";
@@ -144,7 +145,8 @@ function VaultCard() {
   const [path, setPath] = useState("");
   const [error, setError] = useState("");
   const [encrypted, setEncrypted] = useState<boolean | null>(null);
-  useEffect(() => { call("disk_encryption_status").then(setEncrypted).catch(() => setEncrypted(null)); }, []);
+  const [sealed, setSealed] = useState<SealedStatus | null>(null);
+  useEffect(() => { call("disk_encryption_status").then(setEncrypted).catch(() => setEncrypted(null)); call("sealed_status").then(setSealed).catch(() => setSealed(null)); }, []);
   const paint = (v: VaultInfo) => { setInfo(v); setPath(v.path); setError(""); };
   useEffect(() => { call("vault_info").then(paint).catch((e) => setError(errText(e))); }, []);
   const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
@@ -159,6 +161,9 @@ function VaultCard() {
         <Button variant="default" onClick={() => void use()}>Use this folder</Button>
       </div>
       {encrypted === false && <Alert variant="destructive">Disk encryption (FileVault) is off. Your notes, call transcripts and customer list are stored as plain files, so anyone who gets this computer can read them. Turn it on in System Settings &gt; Privacy &amp; Security &gt; FileVault.</Alert>}
+      {sealed && sealed.unreadable_files > 0 && <Alert variant="destructive">{sealed.unreadable_files} encrypted data file(s) (customer list or product ideas) cannot be opened because their key is missing from the system keychain. The files are kept untouched (a copy ends in .unreadable in the app data folder); the lists show empty until the key is restored.</Alert>}
+      {sealed && sealed.unreadable_files === 0 && sealed.plain_files > 0 && <Alert variant="destructive">The system keychain is not available, so {sealed.plain_files} data file(s) with customers and product ideas are stored as plain text. Rely on full-disk encryption, or unlock the keychain and restart Noteforge.</Alert>}
+      {sealed && sealed.active && sealed.plain_files === 0 && sealed.unreadable_files === 0 && <div className="text-sm text-muted-foreground">The customer list and product ideas are encrypted with a key kept in the system keychain. Notes, tasks and events are not: that is what disk encryption is for.</div>}
       {encrypted === true && <div className="text-sm text-muted-foreground">FileVault is on, so the vault is encrypted on this disk.</div>}
       <div className="text-sm text-muted-foreground">Point this at an existing Obsidian vault to use it here, or at a new empty folder to start fresh (it gets the tutorial). Files are never deleted when you switch.</div>
     </div>

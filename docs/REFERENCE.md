@@ -234,9 +234,9 @@ for the notes folder), `index.rs` (search index), `secrets.rs`, `applock.rs`, `m
 | Settings, sync peers, onboarding state, reminder settings (`brief.json`) | Small JSON files in app data | Contain no secrets |
 | Briefing | Memory only | Not saved |
 | Products | `products.json` in app data | Names, notebook/tag ids and Jira/Confluence scope; no secrets |
-| Customer list | `customers.json` in app data | Names, segment, work e-mail domains and contacts you typed or imported; not encrypted by Noteforge: use full-disk encryption. Sensitive columns are never imported |
+| Customer list | `customers.json` in app data | Names, segment, work e-mail domains and contacts you typed or imported; encrypted (AES-256-GCM, key in the system keychain). Sensitive columns are never imported |
 | Customer weights, "told" log | `po-weights.json`, `po-told.json` in app data | Weights 1-5 and who was told about what; no secrets |
-| Product ideas (last finished run) | `po-ideas.json` in app data | Not encrypted by Noteforge (contains short quotes from your meeting notes): use full-disk encryption. Delete the file to forget the run |
+| Product ideas (last finished run) | `po-ideas.json` in app data | Encrypted (AES-256-GCM, key in the system keychain; it contains short quotes from your meeting notes). Delete the file to forget the run |
 
 ### Data flows and network connections
 
@@ -268,6 +268,7 @@ defaults are closed and every external connection is opt-in.
 
 **Supply chain and disk**
 - Dependencies are checked against public advisories (`cargo audit`, `npm audit`) on every lock-file change and weekly (`.github/workflows/security.yml`); Dependabot proposes updates weekly. The bundled SQLite was updated (rusqlite 0.44) after an advisory.
+- The files with personal data of customers (`customers.json`, `po-ideas*.json`, `po-weights.json`, `po-told.json`) are encrypted with AES-256-GCM. The key is created at random and kept only in the system keychain (account `data-key`), like the secrets vault. Older plain files are sealed at the first start after the update, after checking that the sealed copy reads back identically; a failed or unavailable keychain changes nothing (the files stay as they were and Settings > Vault says so). If the key is ever lost (keychain reset), the sealed files are kept untouched with a `.unreadable` copy and the lists start empty. **Not covered:** the notes (plain Markdown), the task and event database `notes.db` and the search index: use full-disk encryption for those. Encrypting `notes.db` would need SQLCipher, which changes the SQLite build on every platform. Code: `crates/app/src/sealed.rs`.
 - Settings > Vault shows whether FileVault is on (macOS) and warns when it is off, because notes, transcripts and the customer list are plain files. Other systems cannot be checked from the app: use BitLocker or LUKS.
 
 **Access to the app**
