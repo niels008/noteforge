@@ -11,8 +11,11 @@
 //! - If the key is gone (for example the keychain was reset), sealed files cannot be opened. They are kept as they are
 //!   (copied to `*.unreadable`) and the app starts with empty lists instead of failing.
 //!
-//! Not covered: the notes themselves (Markdown files in the vault), the task and event database and the search index.
-//! Use full-disk encryption for those.
+//! The task and event database `notes.db` is encrypted too (SQLCipher, see `noteforge_store`), with its own key
+//! (`database_key`) from the same secure store.
+//!
+//! Not covered: the notes themselves (Markdown files in the vault) and the search index. Use full-disk
+//! encryption for those.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -156,6 +159,30 @@ fn replace(path: &Path, bytes: &[u8]) -> Result<(), String> {
     fs::rename(&tmp, path).map_err(|e| format!("could not save: {e}"))
 }
 
+// ---- the key of the notes database -------------------------------------------------------------------------------
+
+const DB_KEY_ACCOUNT: &str = "db-key";
+
+/// The 256-bit key (64 hex digits) of `notes.db`: read from the system's secure store, created on first use.
+/// `None` when the store is not available, in which case the database stays as it is (see `Notes::open_keyed`).
+pub fn database_key() -> Option<String> {
+    database_key_in(&OsKeyStore::with_account(DB_KEY_ACCOUNT))
+}
+
+fn database_key_in(keys: &dyn KeyStore) -> Option<String> {
+    match keys.get() {
+        Ok(Some(h)) => unhex(&h).filter(|b| b.len() == 32).map(|_| h),
+        Ok(None) => {
+            let k: [u8; 32] = random().ok()?;
+            let h = hex(&k);
+            keys.set(&h).ok()?;
+            // read it back, so a store that silently drops the value never leaves a database encrypted with a lost key
+            keys.get().ok().flatten().filter(|got| *got == h)
+        }
+        Err(_) => None,
+    }
+}
+
 // ---- migration and status ----------------------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -168,6 +195,19 @@ pub struct SealedStatus {
     pub plain_files: usize,
     /// Sealed files that cannot be opened (the key is gone); they are kept as they are.
     pub unreadable_files: usize,
+    /// The task and event database: "encrypted", "plain" or "missing".
+    pub database: String,
+}
+
+/// Whether `notes.db` is a plain SQLite file (they start with a fixed text) or encrypted.
+fn database_state(dir: &Path) -> String {
+    use std::io::Read;
+    let mut head = [0u8; 16];
+    match fs::File::open(dir.join("notes.db")).and_then(|mut f| f.read_exact(&mut head)) {
+        Ok(()) if head.starts_with(b"SQLite format 3") => "plain".into(),
+        Ok(()) => "encrypted".into(),
+        Err(_) => "missing".into(),
+    }
 }
 
 fn data_files(dir: &Path) -> Vec<PathBuf> {
@@ -226,7 +266,7 @@ fn migrate_with(sealer: Option<&Sealer>, dir: &Path) -> SealedStatus {
 
 /// What the Settings page shows.
 pub fn status(dir: &Path) -> SealedStatus {
-    let mut st = SealedStatus { active: sealer().is_some_and(|s| s.key(false).is_ok()), ..Default::default() };
+    let mut st = SealedStatus { active: sealer().is_some_and(|s| s.key(false).is_ok()), database: database_state(dir), ..Default::default() };
     for p in data_files(dir) {
         match fs::read(&p) {
             Ok(b) if is_sealed(&b) => match sealer().map(|s| s.open(&b)) {
@@ -337,6 +377,17 @@ mod tests {
         // a copy under another name (the app copies po-ideas.json for the first product) still opens
         fs::copy(d.join("po-ideas-p2.json"), d.join("po-ideas-p3.json")).unwrap();
         assert!(read_with(Some(&s), &d.join("po-ideas-p3.json")).is_some());
+    }
+
+    #[test]
+    fn the_database_key_is_created_once_and_kept() {
+        let store = Mem(Mutex::new(None));
+        let k = database_key_in(&store).unwrap();
+        assert_eq!(k.len(), 64);
+        assert_eq!(database_key_in(&store).unwrap(), k, "the same key every time");
+        assert!(database_key_in(&Broken).is_none(), "no secure store, no key");
+        let bad = Mem(Mutex::new(Some("nonsense".into())));
+        assert!(database_key_in(&bad).is_none(), "a damaged key is never replaced");
     }
 
     #[test]

@@ -222,7 +222,7 @@ for the notes folder), `index.rs` (search index), `secrets.rs`, `applock.rs`, `m
 | Data | Location | Protection |
 |---|---|---|
 | Notes, attachments | Vault folder (`~/Documents/Noteforge Vault` by default), plain `.md` files, `.trash` for deleted | Not encrypted by Noteforge: use full-disk encryption |
-| Tasks, events, folders, tags | `notes.db` (SQLite) in the OS app-data folder | Same |
+| Tasks, events, folders, tags | `notes.db` (SQLite) in the OS app-data folder | Encrypted with SQLCipher, key in the system keychain |
 | Secrets | `secrets.vault` in app data | AES-256-GCM; key only in the OS keychain |
 | Device key for sync | OS keychain | Never in a file, never synced |
 | Calendar/Jira/Google credentials | OS keychain (`google-oauth`, `google-ical`, `jira-api`) | Never in files, never shown in the window |
@@ -268,7 +268,7 @@ defaults are closed and every external connection is opt-in.
 
 **Supply chain and disk**
 - Dependencies are checked against public advisories (`cargo audit`, `npm audit`) on every lock-file change and weekly (`.github/workflows/security.yml`); Dependabot proposes updates weekly. The bundled SQLite was updated (rusqlite 0.44) after an advisory.
-- The files with personal data of customers (`customers.json`, `po-ideas*.json`, `po-weights.json`, `po-told.json`) are encrypted with AES-256-GCM. The key is created at random and kept only in the system keychain (account `data-key`), like the secrets vault. Older plain files are sealed at the first start after the update, after checking that the sealed copy reads back identically; a failed or unavailable keychain changes nothing (the files stay as they were and Settings > Vault says so). If the key is ever lost (keychain reset), the sealed files are kept untouched with a `.unreadable` copy and the lists start empty. **Not covered:** the notes (plain Markdown), the task and event database `notes.db` and the search index: use full-disk encryption for those. Encrypting `notes.db` would need SQLCipher, which changes the SQLite build on every platform. Code: `crates/app/src/sealed.rs`.
+- The files with personal data of customers (`customers.json`, `po-ideas*.json`, `po-weights.json`, `po-told.json`) are encrypted with AES-256-GCM. The key is created at random and kept only in the system keychain (account `data-key`), like the secrets vault. Older plain files are sealed at the first start after the update, after checking that the sealed copy reads back identically; a failed or unavailable keychain changes nothing (the files stay as they were and Settings > Vault says so). If the key is ever lost (keychain reset), the sealed files are kept untouched with a `.unreadable` copy and the lists start empty. The task and event database `notes.db` is encrypted too, with SQLCipher (AES-256 on every page and the write-ahead log) and its own random key in the keychain (account `db-key`). A plain database from an earlier version is converted at the first start: an encrypted copy is made, checked (it opens with the key and holds the same number of documents) and only then replaces the plain file and its `-wal`/`-shm` files. Without a working keychain the database is opened as before; if it is already encrypted and the key is missing, the app reports that it cannot open it and leaves the file untouched. **Not covered:** the notes (plain Markdown files in the vault) and the search index: use full-disk encryption for those. Code: `crates/app/src/sealed.rs`.
 - Settings > Vault shows whether FileVault is on (macOS) and warns when it is off, because notes, transcripts and the customer list are plain files. Other systems cannot be checked from the app: use BitLocker or LUKS.
 
 **Access to the app**
@@ -286,7 +286,7 @@ defaults are closed and every external connection is opt-in.
 - All third-party credentials (Google client and refresh token, secret iCal address, Jira site, email and API
   token) are stored only in the OS keychain.
 - Calendar and Jira data, and the Ask chat, are held in memory only.
-- Notes, attachments and `notes.db` are not encrypted by Noteforge itself. Use FileVault, BitLocker or LUKS
+- Notes and attachments are not encrypted by Noteforge itself (the task database and customer data are, see above). Use FileVault, BitLocker or LUKS
   (encryption at rest is expected for anything containing personal data).
 
 **Data in transit**

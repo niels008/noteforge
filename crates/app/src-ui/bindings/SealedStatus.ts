@@ -8,4 +8,8 @@ active: boolean, sealed_files: number, plain_files: number,
 /**
  * Sealed files that cannot be opened (the key is gone); they are kept as they are.
  */
-unreadable_files: number, };
+unreadable_files: number, 
+/**
+ * The task and event database: "encrypted", "plain" or "missing".
+ */
+database: string, };

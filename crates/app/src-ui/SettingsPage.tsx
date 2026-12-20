@@ -100,7 +100,7 @@ export function SettingsPage({ theme, setTheme }: { theme: () => string; setThem
         <Section active={active} shown={shown} id="mcp"><McpCard /></Section>
         <Section active={active} shown={shown} id="examples">
           <ExamplesCard />
-          <SettingRow icon="folder" title="Stored on this computer" text="Tasks and events live in a local database. Notes are plain Markdown files in your vault. Neither is encrypted by Noteforge, so use full-disk encryption (FileVault, BitLocker, LUKS)." />
+          <SettingRow icon="folder" title="Stored on this computer" text="Tasks and events live in a local database that Noteforge encrypts with a key from the system keychain. Notes are plain Markdown files in your vault and are not encrypted by Noteforge, so use full-disk encryption (FileVault, BitLocker, LUKS)." />
         </Section>
         <Section active={active} shown={shown} id="shortcuts">
           <Card className="flex flex-col divide-y divide-border p-0">
@@ -163,7 +163,8 @@ function VaultCard() {
       {encrypted === false && <Alert variant="destructive">Disk encryption (FileVault) is off. Your notes, call transcripts and customer list are stored as plain files, so anyone who gets this computer can read them. Turn it on in System Settings &gt; Privacy &amp; Security &gt; FileVault.</Alert>}
       {sealed && sealed.unreadable_files > 0 && <Alert variant="destructive">{sealed.unreadable_files} encrypted data file(s) (customer list or product ideas) cannot be opened because their key is missing from the system keychain. The files are kept untouched (a copy ends in .unreadable in the app data folder); the lists show empty until the key is restored.</Alert>}
       {sealed && sealed.unreadable_files === 0 && sealed.plain_files > 0 && <Alert variant="destructive">The system keychain is not available, so {sealed.plain_files} data file(s) with customers and product ideas are stored as plain text. Rely on full-disk encryption, or unlock the keychain and restart Noteforge.</Alert>}
-      {sealed && sealed.active && sealed.plain_files === 0 && sealed.unreadable_files === 0 && <div className="text-sm text-muted-foreground">The customer list and product ideas are encrypted with a key kept in the system keychain. Notes, tasks and events are not: that is what disk encryption is for.</div>}
+      {sealed && sealed.database === "plain" && <Alert variant="destructive">The task and event database is not encrypted because the system keychain is not available. Unlock the keychain and restart Noteforge, and it is converted.</Alert>}
+      {sealed && sealed.active && sealed.plain_files === 0 && sealed.unreadable_files === 0 && sealed.database !== "plain" && <div className="text-sm text-muted-foreground">The customer list, product ideas and the task and event database are encrypted with keys kept in the system keychain. The notes themselves are plain Markdown files: that is what disk encryption is for.</div>}
       {encrypted === true && <div className="text-sm text-muted-foreground">FileVault is on, so the vault is encrypted on this disk.</div>}
       <div className="text-sm text-muted-foreground">Point this at an existing Obsidian vault to use it here, or at a new empty folder to start fresh (it gets the tutorial). Files are never deleted when you switch.</div>
     </div>

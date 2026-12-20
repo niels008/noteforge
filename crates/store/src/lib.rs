@@ -5,8 +5,10 @@
 //! checkpoints and a few counters. [`Store::save`] writes only documents whose change-feed position is
 //! newer than the last save, in a single transaction, so a crash leaves either the old or the new state.
 //!
-//! Note: payloads are stored unencrypted for now. Sealing them with an AEAD is the end-to-end
-//! encryption milestone; until then rely on full-disk encryption (FileVault, BitLocker, LUKS).
+//! The database file can be encrypted with SQLCipher (AES-256, every page, also the write-ahead log): give
+//! [`Store::open_keyed`] a 256-bit key as 64 hex digits. A plain database from an earlier version is converted
+//! on the first keyed open, after checking that the encrypted copy holds the same data. Without a key the file is
+//! plain, so rely on full-disk encryption (FileVault, BitLocker, LUKS) in that case.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -24,6 +26,10 @@ pub enum Error {
     Core(noteforge_core::Error),
     /// The database was written by a newer version of the app.
     NewerSchema(i64),
+    /// The database is encrypted and this key does not open it (or the file is not a database).
+    WrongKey,
+    /// The key is not 64 hex digits.
+    BadKey,
     /// Another Noteforge window or program saved to this database after it was loaded here.
     ChangedElsewhere,
 }
@@ -34,6 +40,8 @@ impl fmt::Display for Error {
             Error::Sql(e) => write!(f, "database error: {e}"),
             Error::Core(e) => write!(f, "{e}"),
             Error::NewerSchema(v) => write!(f, "database schema {v} is newer than this app supports"),
+            Error::WrongKey => write!(f, "the notes database is encrypted and the key from the system keychain does not open it (or the file is damaged)"),
+            Error::BadKey => write!(f, "the database key is not valid"),
             Error::ChangedElsewhere => write!(f, "the data was changed by another Noteforge window or program since it was loaded; nothing was saved. Close the other one and reopen Noteforge"),
         }
     }
@@ -53,6 +61,52 @@ impl From<noteforge_core::Error> for Error {
     }
 }
 
+fn set_key(conn: &Connection, key: &str) -> Result<(), Error> {
+    conn.pragma_update(None, "key", format!("x'{key}'"))?;
+    Ok(())
+}
+
+/// Whether the database can be read (with the key set on this connection, if any).
+fn readable(conn: &Connection) -> bool {
+    conn.query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get::<_, i64>(0)).is_ok()
+}
+
+fn count_docs(conn: &Connection) -> i64 {
+    conn.query_row("SELECT count(*) FROM docs", [], |r| r.get(0)).unwrap_or(0)
+}
+
+/// Replaces the plain database at `path` by an encrypted copy. The copy is checked (same number of documents,
+/// opens with the key) before the plain file and its write-ahead files are removed.
+fn convert_to_encrypted(plain: Connection, path: &Path, key: &str) -> Result<(), Error> {
+    let mut tmp = path.as_os_str().to_owned();
+    tmp.push(".encrypting");
+    let tmp = std::path::PathBuf::from(tmp);
+    let _ = std::fs::remove_file(&tmp);
+    let docs = count_docs(&plain);
+    let version: i64 = plain.pragma_query_value(None, "user_version", |r| r.get(0))?;
+    let _ = plain.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()));
+    plain.execute("ATTACH DATABASE ?1 AS enc KEY ?2", params![tmp.to_string_lossy(), format!("x'{key}'")])?;
+    plain.query_row("SELECT sqlcipher_export('enc')", [], |_| Ok(()))?;
+    plain.pragma_update(Some("enc"), "user_version", version)?;
+    plain.execute("DETACH DATABASE enc", [])?;
+    drop(plain);
+    let check = Connection::open(&tmp)?;
+    set_key(&check, key)?;
+    if !readable(&check) || count_docs(&check) != docs {
+        drop(check);
+        let _ = std::fs::remove_file(&tmp);
+        return Err(Error::WrongKey);
+    }
+    drop(check);
+    for ext in ["-wal", "-shm"] {
+        let mut side = path.as_os_str().to_owned();
+        side.push(ext);
+        let _ = std::fs::remove_file(side);
+    }
+    std::fs::rename(&tmp, path).map_err(|_| Error::WrongKey)?;
+    Ok(())
+}
+
 pub struct Store {
     conn: Connection,
     /// Highest replica sequence number already on disk.
@@ -62,6 +116,31 @@ pub struct Store {
 impl Store {
     pub fn open(path: impl AsRef<Path>) -> Result<Self, Error> {
         Self::init(Connection::open(path)?)
+    }
+
+    /// Opens the database encrypted with `key` (64 hex digits). A new database is created encrypted; a plain one
+    /// from an earlier version is converted first. `None` opens it without encryption, as [`Store::open`].
+    pub fn open_keyed(path: impl AsRef<Path>, key: Option<&str>) -> Result<Self, Error> {
+        let path = path.as_ref();
+        let Some(key) = key else { return Self::open(path) };
+        if key.len() != 64 || !key.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(Error::BadKey);
+        }
+        let exists = std::fs::metadata(path).map(|m| m.len() > 0).unwrap_or(false);
+        let conn = Connection::open(path)?;
+        set_key(&conn, key)?;
+        if !exists || readable(&conn) {
+            return Self::init(conn);
+        }
+        drop(conn);
+        let plain = Connection::open(path)?;
+        if !readable(&plain) {
+            return Err(Error::WrongKey);
+        }
+        convert_to_encrypted(plain, path, key)?;
+        let conn = Connection::open(path)?;
+        set_key(&conn, key)?;
+        Self::init(conn)
     }
 
     pub fn open_in_memory() -> Result<Self, Error> {
@@ -367,4 +446,60 @@ mod tests {
         }
         assert!(matches!(Store::open(&path), Err(Error::NewerSchema(_))));
     }
+
+    const KEY: &str = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+
+    fn fill(store: &mut Store, names: &[&str]) {
+        let mut r = store.open_replica(Box::new(SystemTimeSource)).unwrap();
+        for n in names { r.create_note(n, "body"); }
+        store.save(&r).unwrap();
+    }
+
+    #[test]
+    fn an_encrypted_database_holds_no_readable_data_and_reopens_with_the_key() {
+        let path = temp_db("enc");
+        {
+            let mut s = Store::open_keyed(&path, Some(KEY)).unwrap();
+            fill(&mut s, &["Salary talk with Acme"]);
+        }
+        let raw = std::fs::read(&path).unwrap();
+        assert!(!raw.starts_with(b"SQLite format 3"), "the file does not look like a plain database");
+        assert!(!raw.windows(5).any(|w| w == b"Acme"), "no note text in the file");
+        let mut s = Store::open_keyed(&path, Some(KEY)).unwrap();
+        assert_eq!(s.open_replica(Box::new(SystemTimeSource)).unwrap().notes().len(), 1);
+    }
+
+    #[test]
+    fn the_wrong_key_or_no_key_does_not_open_an_encrypted_database() {
+        let path = temp_db("enc-wrong");
+        fill(&mut Store::open_keyed(&path, Some(KEY)).unwrap(), &["a"]);
+        let other = "ff".repeat(32);
+        assert!(matches!(Store::open_keyed(&path, Some(&other)), Err(Error::WrongKey)));
+        assert!(Store::open_keyed(&path, None).is_err(), "without a key it is not readable");
+        assert!(matches!(Store::open_keyed(&path, Some("short")), Err(Error::BadKey)));
+        // and the data is still there afterwards
+        let mut s = Store::open_keyed(&path, Some(KEY)).unwrap();
+        assert_eq!(s.open_replica(Box::new(SystemTimeSource)).unwrap().notes().len(), 1);
+    }
+
+    #[test]
+    fn a_plain_database_is_converted_with_all_its_data() {
+        let path = temp_db("enc-migrate");
+        {
+            let mut s = Store::open(&path).unwrap();
+            fill(&mut s, &["one", "two", "three"]);
+        }
+        assert!(std::fs::read(&path).unwrap().starts_with(b"SQLite format 3"));
+        let mut s = Store::open_keyed(&path, Some(KEY)).unwrap();
+        let mut r = s.open_replica(Box::new(SystemTimeSource)).unwrap();
+        assert_eq!(r.notes().len(), 3);
+        r.create_note("four", "");
+        s.save(&r).unwrap();
+        drop(s);
+        assert!(!std::fs::read(&path).unwrap().starts_with(b"SQLite format 3"), "now encrypted");
+        let mut again = Store::open_keyed(&path, Some(KEY)).unwrap();
+        assert_eq!(again.open_replica(Box::new(SystemTimeSource)).unwrap().notes().len(), 4);
+        assert!(!std::path::Path::new(&format!("{}.encrypting", path.display())).exists(), "no temporary file is left");
+    }
+
 }

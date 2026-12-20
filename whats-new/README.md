@@ -6,8 +6,8 @@ When a feature is added, add a scenario to `scripts/whats-new/record.py`, record
 
 ## 2026-12-20
 
-### Customer data is encrypted on disk
-The customer list, product ideas (with their quotes), customer weights and the "told" log are now stored encrypted (AES-256-GCM), with a key that lives only in the system keychain. Files from earlier versions are sealed automatically at the first start. Settings > Your vault says whether this is active, and also warns when FileVault is off.
+### Customer data and the task database are encrypted on disk
+The task and event database is encrypted with SQLCipher too, and a database from an earlier version is converted automatically at the first start. The customer list, product ideas (with their quotes), customer weights and the "told" log are now stored encrypted (AES-256-GCM), with a key that lives only in the system keychain. Files from earlier versions are sealed automatically at the first start. Settings > Your vault says whether this is active, and also warns when FileVault is off.
 
 ### Limit an assistant to some folders, and see what it did
 **Settings > AI assistants** has a new "Limit the assistant to some folders" list. Tick a folder and the assistant sees and changes only that folder (and the folders inside it) with its tasks and events. Other notes, the trash, Jira issues, the briefing and the product ideas stay out of its reach, and it cannot even tell that other notes link to the ones it can read. Below it, "What assistants did lately" shows the audit log: which tool, read or change, and whether it was refused.

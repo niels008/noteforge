@@ -275,6 +275,11 @@ impl Notes {
     /// first run it is `~/Documents/Noteforge Vault`, filled with the tutorial, and notes from an
     /// older database are exported into it (the old copies are left in place).
     pub fn open(path: impl AsRef<Path>) -> Result<Self, String> {
+        Self::open_keyed(path, None)
+    }
+
+    /// Like `open`, with the key that encrypts the database (64 hex digits; see `noteforge_store::Store::open_keyed`).
+    pub fn open_keyed(path: impl AsRef<Path>, key: Option<&str>) -> Result<Self, String> {
         let path = path.as_ref();
         let config = path.with_file_name("vault-path.txt");
         let saved = std::fs::read_to_string(&config).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
@@ -283,7 +288,7 @@ impl Notes {
             Some(s) => PathBuf::from(s),
             None => default_vault()?,
         };
-        let mut notes = Self::open_with_vault(path, &root)?;
+        let mut notes = Self::open_with_vault_keyed(path, &root, key)?;
         notes.config = Some(config.clone());
         if first_run {
             tutorial::seed(&root).map_err(|e| e.to_string())?;
@@ -296,7 +301,11 @@ impl Notes {
 
     /// Opens with an explicit vault folder, without tutorial or migration.
     pub fn open_with_vault(path: impl AsRef<Path>, vault: &Path) -> Result<Self, String> {
-        let mut store = Store::open(path).map_err(|e| e.to_string())?;
+        Self::open_with_vault_keyed(path, vault, None)
+    }
+
+    pub fn open_with_vault_keyed(path: impl AsRef<Path>, vault: &Path, key: Option<&str>) -> Result<Self, String> {
+        let mut store = Store::open_keyed(path, key).map_err(|e| e.to_string())?;
         let replica = store.open_replica(Box::new(SystemTimeSource)).map_err(|e| e.to_string())?;
         let index = Index::open(vault)?;
         let mut notes = Self { replica, store, index, config: None };

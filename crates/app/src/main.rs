@@ -584,7 +584,10 @@ fn open_data(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     // plain files from earlier versions are sealed here, once. Runs after the unlock, before anything reads them.
     sealed::init();
     sealed::migrate(&dir);
-    let notes = Arc::new(Mutex::new(Notes::open(dir.join("notes.db"))?));
+    // The task and event database is encrypted with a key from the same secure store; a plain one from an earlier
+    // version is converted on this first start. Without a secure store it is opened as before.
+    let db_key = sealed::database_key();
+    let notes = Arc::new(Mutex::new(Notes::open_keyed(dir.join("notes.db"), db_key.as_deref())?));
     let notes_for_sync = notes.clone();
     app.manage(notes.clone());
     app.manage(meetapp::MeetState::open(&dir));

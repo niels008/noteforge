@@ -105,7 +105,8 @@ Device-to-device sync over Noise-encrypted connections with pinned keys. No clou
 | **Your customer list stays local** | Kept in an encrypted file on your computer (key in the system keychain), never sent anywhere or synced; attendee addresses from invitations are held in memory only. |
 | **Claude for Ask (optional)** | Off by default. With your Claude account (through Claude Code) or your own API key, Ask can answer with Claude for better results: only the question and the matching passages are sent, with personal details masked, and the screen says so. Claude Code can also look things up in your notes itself, read-only and masked, unless you turn that off. You can keep chosen folders away from Claude completely. [Details](docs/REFERENCE.md#data-flows-and-network-connections) |
 | **Secrets** | Passwords and keys live in an AES-256-GCM vault; the key is in the system keychain. |
-| **Notes are not encrypted by Noteforge** | Use full-disk encryption (FileVault, BitLocker, LUKS). |
+| **Encrypted data files** | The task and event database, the customer list and product ideas are encrypted with keys in the system keychain. |
+| **Notes are not encrypted by Noteforge** | They are plain Markdown files: use full-disk encryption (FileVault, BitLocker, LUKS). |
 
 Details: [where data lives and every connection](docs/REFERENCE.md#where-data-lives).
 
