@@ -23,7 +23,7 @@ export class Fire {
   private ctx: CanvasRenderingContext2D;
   /** `total` is how long the flames take to climb the page, in seconds. */
   /** `scale` sizes the flames (1 = the flames of a 600 px tall page; by default they follow the canvas height). */
-  constructor(private canvas: HTMLCanvasElement, private total = .95, private scale?: number) { this.ctx = canvas.getContext("2d")!; }
+  constructor(private canvas: HTMLCanvasElement, private total = .95, private scale?: number, private amount = 1) { this.ctx = canvas.getContext("2d")!; }
 
   private spawn(x: number, y: number, size: number, up: number) {
     this.ps.push({ x, y, vx: (Math.random() - .5) * 40, vy: -up * (.6 + Math.random() * .8), size: size * (.6 + Math.random() * .8), life: .45 + Math.random() * .5, age: 0, seed: Math.random() * 6.28 });
@@ -31,7 +31,7 @@ export class Fire {
 
   step(dt: number) {
     const W = this.canvas.width, H = this.canvas.height, k = this.scale ?? H / 600; // sizes and speeds follow the scale
-    const dens = Math.min(1, W / 700); // a narrow canvas gets fewer particles
+    const dens = Math.min(1, W / 700) * this.amount; // a narrow canvas gets fewer particles
     this.t += dt;
     const p = Math.min(this.t / this.total, 1), ease = 1 - (1 - p) ** 2.2;
     // a wall of flames climbs from the bottom edge to the top, thicker as it rises
@@ -53,7 +53,7 @@ export class Fire {
     for (const q of this.ps) {
       const a = q.age / q.life;
       const s = q.size * (1 - a * .45);
-      ctx.globalAlpha = Math.min(1, (1 - a) ** 1.1 * 0.26);
+      ctx.globalAlpha = Math.min(1, (1 - a) ** 1.1 * 0.26 * Math.min(1, .5 + this.amount));
       ctx.drawImage(this.sp[Math.min(4, Math.min(4, (a < .12 ? 1 : 2) + Math.floor(a * 3)))], q.x - s * .8, q.y - s * 1.8, s * 1.6, s * 3.6); // taller than wide: a flame's tongue
     }
     ctx.globalAlpha = 1;
