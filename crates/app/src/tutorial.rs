@@ -29,7 +29,7 @@ fn files() -> Vec<(String, String)> {
         (f("3 Tags and properties.md"), TAGS.to_string()),
         (f("4 Embeds and attachments.md"), EMBEDS.to_string()),
         (f("5 Tasks, events and Quick Add.md"), PLANNER.to_string()),
-        (f("6 Your vault and Obsidian.md"), VAULT.to_string()),
+        (f("6 Your vault.md"), VAULT.to_string()),
         (f("7 Shortcuts.md"), SHORTCUTS.to_string()),
         (f("attachments/noteforge-map.svg"), MAP_SVG.to_string()),
     ]
@@ -61,8 +61,7 @@ tags:
 # Welcome to Noteforge
 
 Noteforge is a planner and a notebook in one. Your **notes are plain Markdown files** in a folder
-(your *vault*), so you can open them in any editor, back them up like normal files, or use the same
-folder in Obsidian. Your **tasks and events** live inside the app.
+(your *vault*), so you can open them in any editor, back them up like normal files. Your **tasks and events** live inside the app.
 
 Work through these notes in order. Each one is short and shows the feature on itself.
 
@@ -71,7 +70,7 @@ Work through these notes in order. Each one is short and shows the feature on it
 3. [[3 Tags and properties]] - `#tags` and the properties block at the top of a note
 4. [[4 Embeds and attachments]] - show images and other notes inside a note
 5. [[5 Tasks, events and Quick Add]] - plan your days
-6. [[6 Your vault and Obsidian]] - where your files are and how to use them elsewhere
+6. [[6 Your vault]] - where your files are and how they are saved
 7. [[7 Shortcuts]] - go faster
 
 When you are done you can delete the whole `Start here` folder. It will not come back.
@@ -197,7 +196,7 @@ pinned: true
 | `pinned: true` | Shows the note under Favorites (the star button sets it) |
 
 The editor hides this block to keep your writing clean; open the file in any text editor to see or
-change it. Any other property you add there (dates, aliases, whatever you use in Obsidian) is kept
+change it. Any other property you add there (dates, aliases, whatever you need) is kept
 exactly as you wrote it. Noteforge only changes `tags` and `pinned`, and only when you change them
 in the app.
 
@@ -266,7 +265,7 @@ Click the circle to complete a task. Click the task to open its details: priorit
 (todo, doing, waiting, done), folder, tags, notes and sub-tasks. The Tasks page can also show a
 board, where you drag tasks between columns.
 
-Next: [[6 Your vault and Obsidian]].
+Next: [[6 Your vault]].
 
 #tutorial
 "####;
@@ -275,7 +274,7 @@ const VAULT: &str = r####"---
 tags:
   - tutorial
 ---
-# 6 Your vault and Obsidian
+# 6 Your vault
 
 ## Where is my vault?
 
@@ -283,12 +282,6 @@ Open **Settings** to see the folder, or to point Noteforge at another one. Every
 a note is saved to a `.md` file there a moment after you stop typing. There is no export step and
 no lock-in. The note's file name is its title: renaming a note renames the file and updates the
 `[[links]]` that point to it.
-
-## Use it with Obsidian
-
-Open the same folder in Obsidian as a vault, or choose an existing Obsidian vault as your Noteforge
-vault. Links, tags, properties and embeds are compatible. Noteforge never touches the `.obsidian`
-folder.
 
 ## Editing outside Noteforge
 
