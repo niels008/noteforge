@@ -86,6 +86,7 @@ const perms = { microphone: "undetermined", onboarded: !location.search.includes
 const meet = { phase: "idle", startedAt: 0, installed: new Set<string>(["whisper-small-q5_1", "gemma-4-e4b"]), settings: { language: "auto", keep_audio: false, vocabulary: "", system_audio: false, audio_days: 0, asr: "whisper-small-q5_1", llm: "gemma-4-e4b" }, download: null as { id: string; done: number; total: number; error: string | null } | null, lines: [] as { start_ms: number; text: string; speaker: string }[] };
 const MEET_MODELS = [
   { id: "whisper-small-q5_1", name: "Whisper small", kind: "speech", bytes: 190_085_487, license: "MIT" },
+  { id: "whisper-large-v3-turbo-q5_0", name: "Whisper large v3 turbo (most accurate)", kind: "speech", bytes: 574_041_195, license: "MIT" },
   { id: "whisper-base-q5_1", name: "Whisper base (faster, less accurate)", kind: "speech", bytes: 59_707_625, license: "MIT" },
   { id: "gemma-4-e4b", name: "Gemma 4 E4B (best summaries)", kind: "summary", bytes: 5_530_000_000, license: "Apache-2.0" },
   { id: "gemma-4-e2b", name: "Gemma 4 E2B (smaller)", kind: "summary", bytes: 3_600_000_000, license: "Apache-2.0" },
