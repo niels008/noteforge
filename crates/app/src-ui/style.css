@@ -881,7 +881,10 @@ body.widget #widget-root { width: 100%; }
 .card { border-radius: 10px; border: 1px solid var(--line); box-shadow: none; }
 #sidebar { flex-direction: row; gap: 6px; }
 #strip { width: 40px; flex: none; display: flex; flex-direction: column; justify-content: space-between; align-items: center; padding: 4px 0 6px; }
+.strip-top { display: flex; flex-direction: column; align-items: center; }
 .strip-group { display: flex; flex-direction: column; gap: 4px; align-items: center; }
+.strip-top .strip-group + .strip-group { margin-top: 4px; }
+.strip-sep { width: 20px; height: 1px; margin: 2px 0 4px; background: var(--frame-muted); opacity: .35; }
 .strip-btn { width: 34px; height: 34px; border-radius: 8px; color: var(--frame-muted); }
 .strip-btn:hover { background: var(--frame-hover); color: var(--frame-text); }
 .strip-btn.on { background: var(--frame-active); color: var(--frame-text); }

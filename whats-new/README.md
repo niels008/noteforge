@@ -6,6 +6,11 @@ When a feature is added, add a scenario to `scripts/whats-new/record.py`, record
 
 ## 2026-12-20
 
+### A clearer icon strip
+The icons at the left edge are grouped by purpose with a thin line between the groups: planning (Today, Upcoming, Calendar, Board, Events), notes and meetings (Notes, Meetings, Graph), and ask and insight (Ask, Briefing, Product). Secrets sits alone at the bottom. Upcoming, Calendar and Events no longer share one calendar icon, and the briefing is a newspaper instead of a bell.
+
+![The grouped icon strip](sidebar-icons.gif)
+
 ### Join online meetings from the calendar
 Events with a Google Meet, Zoom or Microsoft Teams link get a small video button in the lists and in the event panel ("Join Meet", "Join Zoom", "Join Teams"). Only links to those services are recognised, from Google Calendar, the Mac calendar, an iCal address, or typed in a local event's notes.
 

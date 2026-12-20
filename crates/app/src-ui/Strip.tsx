@@ -8,11 +8,14 @@ import { Icon } from "./components/ui/icon";
 import { S } from "./store";
 import { Tip } from "./components/ui/tooltip";
 
-const TOP: [Page, string, string][] = [
-  ["today", "Today", NAV_ICONS.today], ["upcoming", "Upcoming", NAV_ICONS.upcoming], ["calendar", "Calendar", NAV_ICONS.calendar], ["tasks", "Board", NAV_ICONS.tasks], ["events", "Events", NAV_ICONS.events], ["notes", "Notes", NAV_ICONS.notes],
-  ["meetings", "Meetings", NAV_ICONS.meetings], ["ask", "Ask", NAV_ICONS.ask], ["graph", "Graph", NAV_ICONS.graph],
+type Entry = [Page, string, string];
+// Grouped by what they are for, with a thin line between groups: planning, notes and meetings, then insight.
+const GROUPS: { label: string; items: Entry[] }[] = [
+  { label: "Planning", items: [["today", "Today", NAV_ICONS.today], ["upcoming", "Upcoming", NAV_ICONS.upcoming], ["calendar", "Calendar", NAV_ICONS.calendar], ["tasks", "Board", NAV_ICONS.tasks], ["events", "Events", NAV_ICONS.events]] },
+  { label: "Notes and meetings", items: [["notes", "Notes", NAV_ICONS.notes], ["meetings", "Meetings", NAV_ICONS.meetings], ["graph", "Graph", NAV_ICONS.graph]] },
+  { label: "Ask and insight", items: [["ask", "Ask", NAV_ICONS.ask], ["brief", "Briefing", NAV_ICONS.brief], ["product", "Product", NAV_ICONS.product]] },
 ];
-const BOTTOM: [Page, string, string][] = [["brief", "Briefing", NAV_ICONS.brief], ["product", "Product", NAV_ICONS.product], ["secrets", "Secrets", NAV_ICONS.secrets]];
+const BOTTOM: Entry[] = [["secrets", "Secrets", NAV_ICONS.secrets]];
 
 function StripButton({ page, label, icon }: { page: Page; label: string; icon: string }) {
   const on = nav.route.page === page;
@@ -30,7 +33,14 @@ function StripButton({ page, label, icon }: { page: Page; label: string; icon: s
 export function Strip() {
   return (
     <>
-      <div className="strip-group">{TOP.map(([p, l, i]) => <StripButton key={p} page={p} label={l} icon={i} />)}</div>
+      <div className="strip-top">
+        {GROUPS.map((g, n) => (
+          <div key={g.label} role="group" aria-label={g.label} className="strip-group">
+            {n > 0 && <span className="strip-sep" aria-hidden="true" />}
+            {g.items.map(([p, l, i]) => <StripButton key={p} page={p} label={l} icon={i} />)}
+          </div>
+        ))}
+      </div>
       <div className="strip-group">{BOTTOM.map(([p, l, i]) => <StripButton key={p} page={p} label={l} icon={i} />)}</div>
     </>
   );
