@@ -274,7 +274,7 @@ defaults are closed and every external connection is opt-in.
 
 **Reminder to encrypt:** while the vault is plain files, the Meetings page and the customer import show a hint with a button to the vault settings, because transcripts and customer notes are written into the vault.
 
-**Lock when idle:** Settings > Your vault > Lock when idle (default 15 minutes; 5, 15, 30, 60 or never). Locking restarts the app on the lock page, so nothing stays in memory; a running recording postpones it. The lock page shows the Noteforge logo; after unlocking, flames sweep out from it for one second before the app appears (a plain switch when the system's Reduce motion is on).
+**Lock when idle:** Settings > Your vault > Lock when idle (default 15 minutes; 5, 15, 30, 60 or never). Locking restarts the app on the lock page, so nothing stays in memory; a running recording postpones it. The lock page shows the Noteforge logo; after unlocking, a wall of realistic flames (a particle fire drawn on a canvas, `flames.ts`) climbs the page for about a second before the app appears. The same fire burns a note or task when you move it to Trash (a plain switch when the system's Reduce motion is on).
 
 **Icon strip** (left edge, `Strip.tsx`): grouped with thin lines: Planning (Today, Upcoming, Calendar, Board, Events), Notes and meetings (Notes, Meetings, Graph), Ask and insight (Ask, Briefing, Product); Secrets is at the bottom. The Today badge counts tasks due and events today.
 

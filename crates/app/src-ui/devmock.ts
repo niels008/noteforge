@@ -225,7 +225,7 @@ const handlers: Handlers = {
     return { path: item.path, notes: 12, data_files: 3, recovery_key: first ? "9d41c7a2-5be08f13-a6c3d927-0e1b4f58-73c9a2d0-b8e615f4-2a7d90c3-e4f1b682" : null };
   },
   backup_restore: () => ({ notes_added: 2, notes_as_copy: 1, notes_unchanged: 9, planner_merged: true, data_added: 0, data_kept: 3, settings_restored: 2 }),
-  unlock: () => new Promise<void>((done) => setTimeout(() => { locked = false; done(); }, 4000)),
+  unlock: () => new Promise<void>((done) => setTimeout(() => { locked = false; done(); }, location.search.includes("lockhold") ? 600_000 : 4000)), // &lockhold keeps the lock page up (for recording)
   permissions_status: () => ({ ...perms }),
   disk_encryption_status: () => (new URLSearchParams(location.search).has("nodisk") ? false : true),
   permission_request_microphone: () => { perms.microphone = "granted"; return { ...perms }; },

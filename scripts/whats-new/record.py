@@ -84,11 +84,11 @@ def shot(hold: int = 700, crop: tuple[int, int, int, int] | None = None) -> None
     frames.append((img, hold))
 
 
-def save(name: str) -> str:
+def save(name: str, colors: int = 96) -> str:
     if not frames:
         raise SystemExit("no frames")
     frames[-1] = (frames[-1][0], max(frames[-1][1], 1800))  # rest on the last frame
-    pal = [im.quantize(colors=96, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE) for im, _ in frames]
+    pal = [im.quantize(colors=colors, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE) for im, _ in frames]
     path = os.path.join(OUT, f"{name}.gif")
     pal[0].save(path, save_all=True, append_images=pal[1:], duration=[d for _, d in frames], loop=0, optimize=True, disposal=1)
     print(f"{name}.gif  {len(frames)} frames  {os.path.getsize(path) // 1024} KB")
@@ -547,14 +547,19 @@ def auto_lock():
 
 
 def flame_unlock():
-    """The lock page with the logo; after Touch ID the flames sweep out and burn it away. Frozen at set moments of the 1 s animation, since a screenshot takes longer than that."""
+    """The lock page with the logo; after Touch ID flames climb up the page and burn it away.
+    A screenshot takes longer than a frame, so the effect is stepped by hand: the fire and the CSS animations are advanced 33 ms at a time and each step is photographed (about 30 frames a second when played)."""
+    global WIDTH
+    WIDTH = 620  # many frames: a narrower picture keeps the file small
     frames.clear()
-    js(f'(()=>{{location.href={json.dumps(BASE + "/?mock&locked#/today")}; location.reload(); return 1}})()'); wait(1.6)
-    shot(1600)
-    for t in (150, 300, 450, 600, 750, 900):
-        js(f'(()=>{{document.querySelector(".lock-screen")?.classList.add("opening"); document.getAnimations().forEach(a=>{{a.pause(); a.currentTime={t}}}); return 1}})()'); wait(.15)
-        shot(260)
-    wait(4); shot(1800)
+    js(f'(()=>{{const u={json.dumps(BASE + "/?mock&locked&lockhold#/today")}; const same=location.href===u; location.href=u; if(same) location.reload(); return 1}})()'); wait(2)
+    shot(1400)
+    js('''(async()=>{const {Fire}=await import("/flames.ts"); const m=document.querySelector(".lock-screen"); const c=document.createElement("canvas"); c.className="lock-fire";
+      c.width=Math.ceil(innerWidth/2); c.height=Math.ceil(innerHeight/2); m.prepend(c); window.__fire=new Fire(c); m.classList.add("opening"); window.__t=0; return 1})()'''); wait(.4)
+    for _ in range(45):  # 45 steps of 33 ms
+        js('(()=>{window.__t+=33; document.getAnimations().forEach(a=>{a.pause(); a.currentTime=window.__t}); window.__fire.step(.0165); window.__fire.step(.0165); window.__fire.draw(); return 1})()'); wait(.12)
+        shot(30)
+    js(f'(()=>{{location.href={json.dumps(BASE + "/?mock#/today")}; return 1}})()'); wait(2.5); shot(1800)
 
 
 def encrypt_nudge():
@@ -610,4 +615,4 @@ if __name__ == "__main__":
         raise SystemExit
     for n in (sys.argv[1:] or SCENARIOS):
         SCENARIOS[n]()
-        save(n)
+        save(n, 128 if n == "flame-unlock" else 96)

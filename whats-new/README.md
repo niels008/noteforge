@@ -7,9 +7,11 @@ When a feature is added, add a scenario to `scripts/whats-new/record.py`, record
 ## 2026-12-20
 
 ### The logo on the lock page, and flames when the vault opens
-The lock page now shows the Noteforge logo. After Touch ID (or the recovery key) flames sweep out from the logo and burn the page away, and the app appears. With "Reduce motion" on in macOS the page just switches. The GIF is frozen at set moments of the one-second effect, so it plays slower than the real thing.
+The lock page now shows the Noteforge logo. After Touch ID (or the recovery key) a wall of flames climbs the page and burns it away, and the app appears. With "Reduce motion" on in macOS the page just switches. The GIF is recorded frame by frame (about 30 a second) from the real fire, so it matches the app.
 
 ![The lock page and the flames that open the vault](flame-unlock.gif)
+
+The same fire burns a note or task when you move it to Trash: it chars while flames climb through it, then a small flame licks the Trash row.
 
 ### A clearer icon strip
 The icons at the left edge are grouped by purpose with a thin line between the groups: planning (Today, Upcoming, Calendar, Board, Events), notes and meetings (Notes, Meetings, Graph), and ask and insight (Ask, Briefing, Product). Secrets sits alone at the bottom. Upcoming, Calendar and Events no longer share one calendar icon, and the briefing is a newspaper instead of a bell.

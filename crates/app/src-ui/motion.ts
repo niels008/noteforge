@@ -1,6 +1,8 @@
 // Animation preference. Noteforge animates small things (menus, dialogs, page changes) so changes are easier to follow.
 // It follows the system's "reduce motion" setting, and the user can also switch animations off here.
 
+import { Fire } from "./flames";
+
 const KEY = "nf.motion";
 
 export const systemReducesMotion = (): boolean => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
@@ -19,24 +21,37 @@ export function applyMotion(): void {
   document.documentElement.dataset.motion = motionReduced() ? "reduced" : "full";
 }
 
-/** Flies the card or row with this id into the sidebar's Trash row and shrinks it away, so it is clear where it went.
- *  Resolves when the animation is over (at once when animations are off or there is nothing to animate). */
+/** Sets fire to the card or row with this id: flames climb through it while it chars and crumbles, then a small flame licks the Trash row.
+ *  Resolves when the animation is over (at once when animations are off or there is nothing to animate). Function name kept: it is what "move to Trash" calls. */
 export async function flyToTrash(id: string): Promise<void> {
   if (motionReduced()) return;
   const el = document.querySelector<HTMLElement>(`.item[data-id="${CSS.escape(id)}"], .task-card[data-id="${CSS.escape(id)}"]`);
   const bin = document.getElementById("nav-trash");
-  if (!el || !bin) return;
-  const a = el.getBoundingClientRect(), b = bin.getBoundingClientRect();
-  const dx = b.left + 20 - (a.left + a.width / 2), dy = b.top + b.height / 2 - (a.top + a.height / 2);
-  bin.classList.add("lid-open"); // the lid swings open while the file flies over
+  if (!el) return;
+  const r = el.getBoundingClientRect();
   el.style.zIndex = "40";
   el.style.pointerEvents = "none";
+  const flames = fireOver(r.left - 6, r.top - 46, r.width + 12, r.height + 52, .5, .55);
   await el.animate(
-    [{ transform: "none", opacity: 1 }, { transform: `translate(${dx * 0.5}px, ${dy * 0.5 - 24}px) scale(.6)`, opacity: .9, offset: .5 }, { transform: `translate(${dx}px, ${dy}px) scale(.08)`, opacity: 0 }],
-    { duration: 380, easing: "cubic-bezier(.5, 0, .75, .4)", fill: "forwards" },
+    [{ filter: "none", opacity: 1, transform: "none" }, { filter: "sepia(1) saturate(3) brightness(.7)", opacity: .9, offset: .4 }, { filter: "sepia(1) brightness(.15)", opacity: 0, transform: "translateY(4px) scale(.97)" }],
+    { duration: 640, easing: "ease-in", fill: "forwards" },
   ).finished.catch(() => {});
-  bin.classList.remove("bump"); void bin.offsetWidth; bin.classList.add("bump");
-  window.setTimeout(() => bin.classList.remove("lid-open"), 260); // the file is in: the lid closes
+  flames();
+  if (bin) { const b = bin.getBoundingClientRect(); fireOver(b.left, b.top - 22, b.width, b.height + 24, .22, .2); bin.classList.remove("bump"); void bin.offsetWidth; bin.classList.add("bump"); }
+}
+
+/** A short burst of flames in a rectangle of the window (a canvas that removes itself). Returns a function that stops it early. */
+function fireOver(left: number, top: number, width: number, height: number, scale: number, total: number): () => void {
+  const c = document.createElement("canvas");
+  c.width = Math.max(8, Math.round(width)); c.height = Math.max(8, Math.round(height));
+  Object.assign(c.style, { position: "fixed", left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px`, pointerEvents: "none", zIndex: "95" });
+  c.setAttribute("aria-hidden", "true");
+  document.body.appendChild(c);
+  let stop = () => {};
+  const end = () => { stop(); c.remove(); };
+  stop = new Fire(c, total, scale).play(end);
+  window.setTimeout(end, 1400);
+  return () => window.setTimeout(end, 250);
 }
 
 const CONFETTI = ["#3fb870", "#f5c542", "#4c9aff", "#ff6b81", "#b48cff", "#ff9f43"];
