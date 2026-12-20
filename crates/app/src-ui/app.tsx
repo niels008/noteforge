@@ -175,7 +175,7 @@ function toggleAssistant(open = $("assistant").hidden) {
 $("tb-ai").addEventListener("click", () => toggleAssistant());
 $("tb-vault").addEventListener("click", () => go({ page: "settings" }));
 // Loaded after the unlock: before it nothing is open, and a failed call would show an error toast on the lock page.
-const paintVaultChip = () => call("vault_info").then((v) => { const name = v.path.split(/[\\/]/).filter(Boolean).pop() ?? "Noteforge"; $("tb-vault-name").textContent = name; $("tb-vault").querySelector(".vault-badge")!.textContent = name.slice(0, 1).toUpperCase(); }).catch(() => {});
+const paintVaultChip = () => call("vault_info").then((v) => { const name = v.path.split(/[\\/]/).filter(Boolean).pop() ?? "Noteforge"; $("tb-vault-name").textContent = name; }).catch(() => {});
 
 document.addEventListener("keydown", (e) => {
   const mod = e.ctrlKey || e.metaKey;

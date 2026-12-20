@@ -902,7 +902,7 @@ body.widget #widget-root { width: 100%; }
 .searchbar { height: 30px; border-radius: 8px; padding: 0 12px; }
 .vault-chip { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px 0 6px; border: 0; border-radius: 8px; background: transparent; color: var(--frame-text); font-weight: 600; }
 .vault-chip:hover { background: var(--frame-hover); }
-.vault-badge { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; background: var(--accent-fill); color: var(--on-accent-fill); font-size: 12px; font-weight: 700; }
+.vault-badge { width: 22px; height: 22px; background: url(./logo.svg) center / contain no-repeat; font-size: 0; } /* the Noteforge logo, whatever the vault is called */
 .tb-left { align-items: center; }
 
 /* the status bar */
