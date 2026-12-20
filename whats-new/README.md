@@ -6,6 +6,12 @@ When a feature is added, add a scenario to `scripts/whats-new/record.py`, record
 
 ## 2026-12-20
 
+### A new flame logo and a flame-orange accent
+The icon is a new flame-shaped N (vector, `assets/icon.svg`), also shown in the top bar's vault chip and on the lock page. The app's accent colour changed from blue to flame orange: bright orange with dark text for filled things (buttons, badges, the selected day), a darker orange for links, text and focus rings so everything stays readable in the light and dark themes.
+
+### Items burn when moved to Trash
+A note or task that goes to Trash now chars while a short fire climbs through it, and the Trash row glows briefly. The older Trash GIF in the main README shows the previous fly-to-Trash effect.
+
 ### The logo on the lock page, and flames when the vault opens
 The lock page now shows the Noteforge logo. After Touch ID (or the recovery key) a wall of flames climbs the page and burns it away, and the app appears. With "Reduce motion" on in macOS the page just switches. The GIF is recorded frame by frame (about 30 a second) from the real fire, so it matches the app.
 
