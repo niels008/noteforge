@@ -40,12 +40,15 @@ export function sampleBody(s: Sample): string {
   return `> Recorded sample · ${s.lines.length} min · made-up example for trying Noteforge\n\n## Summary\n${s.summary}\n\n## Transcript\n\n${lines}\n`;
 }
 
-/** Creates the sample notes in the Meetings folder (where recorded meetings go, and where the Product page looks); returns how many. */
+/** Creates the sample notes in the Meetings folder (where recorded meetings go, and where the Product page looks; inside the selected product's notebook when there is one); returns how many. */
 export async function addSampleMeetings(): Promise<number> {
   const { call } = await import("./ui"); // loaded on use, so the pure helpers above work without a window
   const { S } = await import("./store");
-  const book = S.side.books.find((b) => b.name === "Meetings" && b.parent === null)?.id ?? await call("create_book", { name: "Meetings", parent: null });
-  const tags = [await call("create_tag", { name: "meeting" }), await call("create_tag", { name: "sample" })]; // tags are set by id
+  // With a product selected they are filed in its notebook (Meetings inside it) and carry its tag, so Find ideas for that product reads them.
+  const filing = (await import("./store")).productFiling();
+  const parent = filing.book ?? null;
+  const book = S.side.books.find((b) => b.name === "Meetings" && b.parent === parent)?.id ?? await call("create_book", { name: "Meetings", parent });
+  const tags = [await call("create_tag", { name: "meeting" }), await call("create_tag", { name: "sample" }), ...(filing.tag ? [filing.tag] : [])]; // tags are set by id
   for (const s of SAMPLES) {
     const n = await call("create_note", { book, tag: null, status: null });
     await call("update_note", { id: n.id, title: s.title, body: sampleBody(s), pinned: false });

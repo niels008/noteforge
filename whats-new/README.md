@@ -6,6 +6,9 @@ When a feature is added, add a scenario to `scripts/whats-new/record.py`, record
 
 ## 2026-12-20
 
+### Examples are visible in every product
+The example notes, tasks and events (tag `sample`, the Examples folder) now stay visible while a product is selected, so they no longer disappear when you choose a product. **Add sample meetings** on the Product page files them in the selected product's notebook (in its Meetings folder) with its tag, so Find ideas for that product can read them. **Remove examples** in Settings removes them everywhere, as before.
+
 ### Meetings and notes in the product's folder
 With a product selected, recorded meetings are saved in the product's notebook, in a **Meetings** folder inside it (`Products/<product>/Meetings`), and so are the weekly recap (**Recaps**) and emails you add (**Emails**). The product tag stays the source of truth, so a note can still belong to two products. On the **No product** view, a new option **Also move them into its notebook** moves the notes you give to a product into its folder too (meetings into its Meetings folder); it is off unless you tick it, because moving files is harder to undo than tagging. Product ideas, the recap and the briefing recognise calls in any Meetings folder.
 

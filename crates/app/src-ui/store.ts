@@ -71,8 +71,11 @@ export async function reload(from = ""): Promise<void> {
   if (products.active) { // a product, or "none" (what belongs to no product)
     const m = await call("products_members", { id: products.active });
     const noteIds = new Set(m.notes), taskIds = new Set(m.tasks);
-    notes = allNotes.filter((n) => noteIds.has(n.id));
-    tasks = allTasks.filter((t) => (t.id.startsWith("j:") ? !product || inProject(t.id, product) : taskIds.has(t.id)));
+    // The examples (tag "sample", the Examples folder) stay visible in a product: they are there to learn from, and removing them is one click.
+    const sample = product ? side.tags.find((t) => t.name.toLowerCase() === "sample")?.id : undefined;
+    const isExample = (tags: string[]) => sample !== undefined && tags.includes(sample);
+    notes = allNotes.filter((n) => noteIds.has(n.id) || isExample(n.tags));
+    tasks = allTasks.filter((t) => (t.id.startsWith("j:") ? !product || inProject(t.id, product) : taskIds.has(t.id) || isExample(t.tags)));
   }
   let shownEvents = events, shownSide = side;
   if (products.active) {
