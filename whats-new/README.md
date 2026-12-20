@@ -6,6 +6,9 @@ When a feature is added, add a scenario to `scripts/whats-new/record.py`, record
 
 ## 2026-12-20
 
+### Page headers wrap instead of squeezing the title
+On narrow windows the Product page title and its description were squeezed into a thin column next to the buttons. The buttons now drop below the title. All GIFs on this page were re-recorded with the current app.
+
 ### Example products with their folders
 **Settings > Example data > Add example products** adds two made-up products, *Payslip portal* and *Rota planner*, so you can see how products, folders and customers fit together. Each has its notebook under **Products**, a **Meetings** folder inside it with made-up customer calls (tagged with the customer and segment), an overview note and a task. Pick a product in the top bar to see only its notes; **All products** shows everything and the folder tree always lists every folder. Examples that belong to no product stay visible in every product, but the ones inside an example product stay in that product. **Remove examples** takes the example products, their notes (to the trash) and their folders away again; your own notes are never touched.
 

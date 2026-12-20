@@ -1,13 +1,13 @@
 # Noteforge architecture
 
-Noteforge is a local-first Markdown note app for macOS (Tauri 2). Notes, meeting transcripts and AI answers stay on the user's computer. Network use is limited to optional features: device sync (end-to-end encrypted), Google Calendar / iCal and Jira (read only).
+Noteforge is a local-first Markdown note app for macOS (Tauri 2). Notes, meeting transcripts and AI answers stay on the user's computer. Network use is limited to optional features: device sync (end-to-end encrypted), Google Calendar / iCal and Jira and Confluence (read only).
 
 ## Overview
 
 ```mermaid
 flowchart TB
   subgraph UI["Webview UI (crates/app/src-ui: React 19, Tailwind 4, shadcn-style components)"]
-    Pages["Pages: Notes, Board, Calendar, Meetings, Ask, Product, Brief, Secrets, Settings"]
+    Pages["Pages: Notes, Board, Calendar, Meetings, Ask, Product, Brief, Secrets, Settings (incl. Products, Customers)"]
     NotePanel["Note panel: CodeMirror editor, Ask bar, Transcript view"]
     Widget["Floating meeting widget (widget.html)"]
     API["api.ts: typed commands + ts-rs bindings"]
@@ -16,8 +16,9 @@ flowchart TB
   subgraph App["Tauri backend (crates/app, Rust)"]
     Cmds["#[tauri::command] handlers"]
     Meetapp["meetapp / callwatch / widget / snapshot / perms"]
-    AI["ask / po / brief (prompts on local LLM)"]
-    Integ["gcal / ical / maccal / jira"]
+    AI["ask / po / discovery / brief / recap (prompts on local LLM)"]
+    Prod["products / customers / customer_import (local lists, product lens)"]
+    Integ["gcal / ical / maccal / jira / confluence"]
     SecretsMod["secrets / vault / applock"]
     Mcp["mcp / mcp_server"]
   end

@@ -181,8 +181,17 @@ def action_items():
     click_text("Make tasks", ".note-editor button"); wait(1); shot(1800)
 
 
+def _name_product():
+    """Fills in the one-time product setup on the Product page (no reload)."""
+    wait(.8)
+    type_into('input[aria-label="Product 1 name"]', "Payslip portal"); wait(.3)
+    click_text("Continue", "button"); wait(1.5)
+    click_text("Find ideas for Payslip portal", "button"); wait(3.5)
+
+
 def product_ideas():
-    start("/?mock#/product")
+    start("/?mock#/product"); wait(1.0)
+    _name_product()
     shot(900)
     click_text("Add sample meetings", "button"); wait(1.2); shot(1100)
     click_text("Find ideas", "button"); wait(2.6); js('document.querySelector("#page")?.scrollTo(0, 99999); 1'); wait(.4); shot(1600)
@@ -196,6 +205,7 @@ def product_jira():
     # the mock backend resets on every reload, so connect it and move on without reloading
     run('await call("jira_connect",{site:"example.atlassian.net",email:"me@example.com",token:"demo-token-0000"}); await call("jira_set_create_project",{key:"PAY"})')
     js('location.hash="#/product"; 1'); wait(1.5)
+    _name_product()
     click_text("Find ideas", "button"); wait(2.6); js('document.querySelector("#page")?.scrollTo(0, 99999); 1'); wait(.4); shot(1400)
     click_text("Create story in PAY", "button"); wait(.8); shot(2200)
     click_text("Create story", "[role=dialog] button,dialog button"); wait(.8); shot(1800)
@@ -260,6 +270,7 @@ def research_proof():
     type_into('[aria-label="Customer of this note"]', "Harbor Logistics"); type_into('[aria-label="Segment of this note"]', "Logistics")
     js('document.querySelector("[aria-label=\\"Segment of this note\\"]").blur(); 1'); wait(1.0); shot(1600)
     js('location.hash="#/product"; 1'); wait(1.2)
+    _name_product()
     click_text("Find ideas", "button"); wait(3.5)
     js('document.querySelector("h2.text-lg")?.scrollIntoView(); 1'); wait(.5); shot(1800)
     click_text("Show what people said (3)", "button"); wait(.6); shot(3200)
@@ -268,6 +279,7 @@ def research_proof():
 def research_overview():
     js('localStorage.setItem("nf.po.view","cards"); 1')
     start("/?mock#/product"); wait(.6)
+    _name_product()
     click_text("Find ideas", "button"); wait(3.5)
     js('document.querySelector("h2.text-lg")?.scrollIntoView(); 1'); wait(.5); shot(1500)
     click('button[aria-label="Who asked for what"]'); wait(.8)
@@ -305,6 +317,7 @@ def atlassian_in_ask():
 def research_digest():
     js('localStorage.setItem("nf.po.view","cards"); 1')
     start("/?mock#/product"); wait(.6)
+    _name_product()
     click_text("Find ideas", "button"); wait(3.5)
     click_text("Show what people said (3)", "button"); wait(.6)
     js('document.querySelector("figure")?.scrollIntoView({block:"center"}); 1'); wait(.4); shot(2200)
@@ -325,11 +338,13 @@ def confluence_on_ideas():
     click_text("Choose spaces", "button"); wait(.8)
     click('button[aria-label="Let Ask search Payroll product"]'); wait(.8); shot(1800)
     js('location.hash="#/product"; 1'); wait(1.2)
-    type_into('input[aria-label="Product name"]', "Payslip portal")
-    type_into('input[aria-label="What the product is for"]', "HR admins publish payslips to employees.")
-    js('document.querySelector("input[aria-label=\\"Product name\\"]")?.scrollIntoView({block:"center"}); 1'); wait(.4); shot(2200)
-    click_text("Save", "button"); wait(.8)
-    click_text("Find ideas", "button"); wait(3.5)
+    wait(.8)
+    type_into('input[aria-label="Product 1 name"]', "Payslip portal")
+    type_into('input[aria-label="What product 1 is for"]', "HR admins publish payslips to employees.")
+    click_text("Continue", "button"); wait(1.0)
+    click('button[aria-label="Payslip portal: Confluence space PAY"]'); wait(.5); shot(2200)
+    click_text("Create", "button"); wait(1.8)
+    click_text("Find ideas for Payslip portal", "button"); wait(3.5)
     js('document.querySelector("h2.text-lg")?.scrollIntoView(); 1'); wait(.5); shot(3200)
     js('localStorage.removeItem("nf.po.view"); 1')
 

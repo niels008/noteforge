@@ -10,7 +10,7 @@ Markdown notes, a planner, and an AI that reads your meetings on your own machin
 Notes are ordinary `.md` files in a folder you choose, so you own them (an existing Obsidian vault works too). Folders, `[[wikilinks]]`, backlinks, `#tags`, embeds and a graph view are built in.
 
 ### Plan your days
-Today, Upcoming, a calendar with day, week, month, 4-day and work-week views, a Board, and events you can tick off. `⌘K` searches everything (pages, settings, notes and their text, tasks, events, folders, tags) and adds anything from anywhere.
+Today, Upcoming, a calendar with day, week, month, 4-day and work-week views (events carry a product label, with an optional "only this product" switch), a Board, and events you can tick off. `⌘K` searches everything (pages, settings, notes and their text, tasks, events, folders, tags) and adds anything from anywhere.
 
 | | |
 |---|---|
@@ -34,17 +34,55 @@ A small floating window appears when a call starts. Noteforge transcribes it and
 | ![Transcript](whats-new/transcript-view.gif) | ![Ask bar](whats-new/ask-bar.gif) |
 
 ### Turn meetings into product decisions
-For product owners: the Product page finds feature ideas in your recent calls and customer notes and checks them against your Jira list. Each idea comes with its proof: every quote with who said it and when, how many different customers asked, which segments, and whether it is rising. Give a note a Customer and Segment (kept as `customer/…` and `segment/…` tags), and turn an idea into an evidence pack with one click.
+For product owners. Everything below runs on your computer; Jira and Confluence are only read.
+
+**Products give you context.** Pick a product in the top bar and notes, tasks, search, Ask, the Briefing and Product show only what belongs to it. Each product has its own notebook (`Products/<name>`, with `Meetings`, `Recaps` and `Emails` inside), a tag, and optionally Jira projects and Confluence spaces. No product yet? **Settings > Example data > Add example products** makes two made-up ones to try.
+
+| | |
+|---|---|
+| ![Products](whats-new/products-context.gif) | ![Assign notes to a product](whats-new/products-assign.gif) |
+| **Context**: the product chip filters the whole app. | **Assign**: tag existing notes, optionally move them into the notebook. |
+| ![Roll-up](whats-new/products-rollup.gif) | ![Example products](whats-new/example-products.gif) |
+| **Roll-up**: all products side by side. | **Examples**: try it with made-up products. |
+
+**Know your customers.** Keep a customer list (companies, contacts and individuals) in Settings > Customers, or import a CSV or Excel file: columns are sorted automatically and sensitive ones (IBAN, BSN, salary, phone, address) are never imported. When you start a recording from a calendar event, Noteforge recognises the customer from the attendees, tags the call and teaches the speech engine their names. The list also shows who you have not spoken to in 30 days.
+
+| | |
+|---|---|
+| ![Customer list](whats-new/customer-list.gif) | ![Import customers](whats-new/customer-import.gif) |
+
+**Find ideas with proof.** The Product page finds feature ideas in your calls, customer emails and Confluence pages and checks them against your Jira list. Each idea shows every quote with who said it and when, how many different customers asked, which segments, and whether it is rising.
 
 <p align="center"><img src="docs/images/product.png" alt="The Product page with feature ideas" width="820"></p>
 
-- Decide on each idea (Planned / Done / Rejected), group by theme, and see how many runs an idea came up in.
-- **Draft story** with the local model; **Show in transcript** jumps to the quote.
-- Copying masks e-mail addresses, IBANs and phone numbers.
-- Optional: create a Jira story (off by default, one project, confirmed each time).
-- Optional: a **weekly recap** written into a note every Friday.
+| | |
+|---|---|
+| ![Product ideas](whats-new/product-ideas.gif) | ![Proof](whats-new/research-proof.gif) |
+| ![Weights](whats-new/research-weights.gif) | ![Digest](whats-new/research-digest.gif) |
+| **Weights**: count key customers and segments for more. | **Digest**: what changed since last time. |
+| ![Confluence](whats-new/confluence-on-ideas.gif) | ![Email source](whats-new/email-source.gif) |
+| **Confluence**: pages as a source, and "already documented". | **Emails**: paste or drop a customer email; names and numbers are masked. |
 
-![Product ideas](whats-new/product-ideas.gif)
+- Decide on each idea (Planned / Done / Rejected), group by theme, **Draft story** with the local model, **Show in transcript** jumps to the quote.
+- **Close the loop**: for Done ideas, see which customers asked and were not told yet, and copy a Dutch thank-you message.
+- Optional: create a Jira story (off by default, one project, confirmed each time); a **weekly recap** written into the product's `Recaps` folder every Friday.
+- Copying masks e-mail addresses, IBANs and phone numbers.
+
+![Weekly recap](whats-new/weekly-recap.gif)
+
+### Ask across everything
+The Ask page answers from your notes, tasks, events, Jira issues and Confluence pages, on your computer by default. Optionally Claude can answer instead, with personal details masked and chosen folders kept away from it.
+
+| | |
+|---|---|
+| ![Ask agent](whats-new/ask-agent.gif) | ![Atlassian in Ask](whats-new/atlassian-in-ask.gif) |
+| ![Claude for Ask](whats-new/claude-ask.gif) | ![Privacy controls](whats-new/privacy-controls.gif) |
+
+### A tidy workspace
+| | |
+|---|---|
+| ![Search](whats-new/search-everything.gif) | ![Sidebar groups](whats-new/sidebar-groups.gif) |
+| ![Trash](whats-new/trash-lid.gif) | ![Restore](whats-new/trash-restore.gif) |
 
 ### Daily briefing
 What is overdue, due today and still loose in your meeting notes, from your tasks, Jira and calendars, with an optional daily reminder.
@@ -63,7 +101,8 @@ Device-to-device sync over Noise-encrypted connections with pinned keys. No clou
 |---|---|
 | **No Noteforge server** | Everything runs on your computer. |
 | **AI stays local** | Speech to text (whisper.cpp) and the language model (llama.cpp) run as helper programs on your machine. |
-| **Network only if you turn it on** | Model download, Google/iCal calendars, Jira, sync. Calendar and Jira are read only, except the optional Jira story. |
+| **Network only if you turn it on** | Model download, Google/iCal calendars, Jira, Confluence, sync. Calendars, Jira and Confluence are read only, except the optional Jira story. |
+| **Your customer list stays local** | Kept in a file on your computer, never sent anywhere or synced; attendee addresses from invitations are held in memory only. |
 | **Claude for Ask (optional)** | Off by default. With your Claude account (through Claude Code) or your own API key, Ask can answer with Claude for better results: only the question and the matching passages are sent, with personal details masked, and the screen says so. Claude Code can also look things up in your notes itself, read-only and masked, unless you turn that off. You can keep chosen folders away from Claude completely. [Details](docs/REFERENCE.md#data-flows-and-network-connections) |
 | **Secrets** | Passwords and keys live in an AES-256-GCM vault; the key is in the system keychain. |
 | **Notes are not encrypted by Noteforge** | Use full-disk encryption (FileVault, BitLocker, LUKS). |
