@@ -105,6 +105,7 @@ export interface Commands {
   vault_encrypt: Cmd<{}, string>;
   vault_decrypt: Cmd<{}, number>;
   backup_status: Cmd<{}, BackupStatus>;
+  backup_open_folder: Cmd<{}, void>;
   backup_create: Cmd<{}, BackupCreated>;
   backup_restore: Cmd<{ path: string; recoveryKey?: string | null }, RestoreReport>;
   lock_app: Cmd<{}, void>;

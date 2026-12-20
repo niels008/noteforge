@@ -52,7 +52,10 @@ export function Backup() {
     <>
       <SettingRow icon="download" title="Backup"
         text={`Saves your notes, tasks, events, customer data and settings in one encrypted file in ${status.folder}. Only the backup key opens it. Tokens for Claude, Jira and Google are not included.`}>
-        <Button variant="default" disabled={busy} onClick={() => void make()}>{busy && !restoring ? "Backing up…" : "Back up now"}</Button>
+        <div className="flex gap-2">
+          <Button onClick={() => void call("backup_open_folder").catch((e) => toast(errText(e), true))}>Show in folder</Button>
+          <Button variant="default" disabled={busy} onClick={() => void make()}>{busy && !restoring ? "Backing up…" : "Back up now"}</Button>
+        </div>
       </SettingRow>
       {status.backups.length > 0 && (
         <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm" aria-label="Backups">

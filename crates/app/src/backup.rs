@@ -459,6 +459,15 @@ pub fn backup_status(app: tauri::AppHandle) -> Result<BackupStatus, String> {
     Ok(BackupStatus { folder: folder.to_string_lossy().to_string(), has_key, backups: list(&folder) })
 }
 
+/// Shows the backup folder in the file manager. The path is always the fixed backup folder, never a caller's.
+#[tauri::command]
+pub fn backup_open_folder(app: tauri::AppHandle) -> Result<(), String> {
+    let folder = backup_folder(&app)?;
+    fs::create_dir_all(&folder).map_err(|e| format!("could not create the backup folder: {e}"))?;
+    let opener = if cfg!(target_os = "macos") { "open" } else if cfg!(target_os = "windows") { "explorer" } else { "xdg-open" };
+    std::process::Command::new(opener).arg(&folder).spawn().map(|_| ()).map_err(|e| format!("could not open the folder: {e}"))
+}
+
 #[tauri::command]
 pub async fn backup_create(app: tauri::AppHandle, state: Shared<'_>) -> Result<BackupCreated, String> {
     let notes = state.inner().clone();

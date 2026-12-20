@@ -201,6 +201,7 @@ const handlers: Handlers = {
   vault_encrypt: () => { vaultEncrypted = true; return "3f2a9c1d-b7e04a55-9c3d12ef-0a8b6d71-e45c2f90-1b7a3d68-c0e9f512-84ad6b37"; },
   vault_decrypt: () => { vaultEncrypted = false; return 12; },
   backup_status: () => ({ folder: "~/Documents/Noteforge Backups", has_key: backupKey, backups: backups.slice() }),
+  backup_open_folder: () => {},
   backup_create: () => {
     const first = !backupKey;
     backupKey = true;
