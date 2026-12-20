@@ -5,6 +5,7 @@ import type { Args, McpStatus, VaultInfo } from "./api";
 import type { SealedStatus } from "./bindings/SealedStatus";
 import { S, reload } from "./store";
 import { motionReduced, setMotionReduced } from "./motion";
+import { startTour } from "./Tour";
 import { DEFAULT_ZOOM, getZoom, setZoom, stepZoom } from "./zoom";
 import { addExampleProducts, addExamples, hasExamples, removeExamples } from "./examples";
 import { call, toast } from "./ui";
@@ -92,6 +93,7 @@ export function SettingsPage({ theme, setTheme }: { theme: () => string; setThem
           </div>
           <SizeCard />
           <MotionCard />
+          <TourRow />
         </Section>
         <Section active={active} shown={shown} id="vault"><VaultCard /></Section>
         <Section active={active} shown={shown} id="google"><GoogleCard /></Section>
@@ -130,6 +132,14 @@ function SizeCard() {
       <b className="w-12 text-center">{pct}%</b>
       <Button aria-label="Larger" onClick={() => void to(stepZoom(getZoom(), 1))}>+</Button>
       <Button onClick={() => void to(DEFAULT_ZOOM)}>Reset</Button>
+    </SettingRow>
+  );
+}
+
+function TourRow() {
+  return (
+    <SettingRow icon="sparkles" title="Take the tour" text="A one-minute walk through the main parts of Noteforge, the same one shown on first start.">
+      <Button variant="outline" size="sm" onClick={startTour}>Start the tour</Button>
     </SettingRow>
   );
 }

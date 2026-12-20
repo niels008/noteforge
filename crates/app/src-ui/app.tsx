@@ -20,6 +20,7 @@ import { lockApp } from "./lock";
 import { startAutolock } from "./autolock";
 import { initResize, showPane, syncPanes, togglePane } from "./resize";
 import { LockScreen } from "./LockScreen";
+import { TourHost } from "./Tour";
 import { DialogHost } from "./DialogHost";
 import { AskAboutHost } from "./AskAbout";
 import { CommandPalette, closePalette, openPalette, paletteOpen } from "./CommandPalette";
@@ -255,7 +256,7 @@ async function onboardFirst() {
   createRoot($("tb-product")).render(<ProductSwitcher />);
   paintVaultChip();
   startAutolock(() => void lockApp(), async () => (await call("meet_status")).phase !== "idle"); // a recording is never interrupted
-  createRoot($("prompt-root")).render(<><MeetPromptHost /><TaskPickerHost /></>); // only now: it needs the opened data
+  createRoot($("prompt-root")).render(<><MeetPromptHost /><TaskPickerHost /><TourHost /></>); // only now: it needs the opened data
   const p = pageFromHash(), it = itemFromHash();
   if (p) nav.route = { page: p };
   if (it) { nav.route = { page: it.kind === "note" ? "notes" : it.kind === "event" ? "calendar" : "tasks" }; nav.item = it; }

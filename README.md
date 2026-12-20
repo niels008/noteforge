@@ -7,6 +7,8 @@ Markdown notes, a planner, and an AI that reads your meetings on your own machin
 
 ## What you can do
 
+New here? Noteforge shows a one-minute tour on first start (replay it from Settings > Appearance).
+
 ### Take notes in plain Markdown
 Notes are ordinary `.md` files in a folder you choose, so you own them. Folders, `[[wikilinks]]`, backlinks, `#tags`, embeds and a graph view are built in.
 

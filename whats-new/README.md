@@ -6,6 +6,11 @@ When a feature is added, add a scenario to `scripts/whats-new/record.py`, record
 
 ## 2026-12-20
 
+### A tour for first-time users
+On the first start, after unlocking, a short tour lights up one part of the window at a time (Today, Notes, Meetings, search and Ask, Product, and your vault) with a sentence on what it is for. It has Next, Back and Skip, works with the arrow keys and Esc, and can be replayed from Settings > Appearance > Take the tour.
+
+![The first-run tour](first-run-tour.gif)
+
 ### A new flame logo and a flame-orange accent
 The icon is a new flame-shaped N (vector, `assets/icon.svg`), also shown in the top bar's vault chip and on the lock page. The app's accent colour changed from blue to flame orange: bright orange with dark text for filled things (buttons, badges, the selected day), a darker orange for links, text and focus rings so everything stays readable in the light and dark themes.
 
