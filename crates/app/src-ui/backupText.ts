@@ -12,5 +12,6 @@ export function restoreSummary(r: RestoreReport): string {
   if (r.planner_merged) parts.push("tasks and events merged");
   if (r.data_added) parts.push(`${r.data_added} data file${r.data_added === 1 ? "" : "s"} restored`);
   if (r.data_kept) parts.push(`${r.data_kept} data file${r.data_kept === 1 ? "" : "s"} kept as they are`);
+  if (r.settings_restored) parts.push(`${r.settings_restored} settings file${r.settings_restored === 1 ? "" : "s"} restored (restart Noteforge to use them)`);
   return parts.length ? parts.join(", ") + "." : "Nothing to restore: everything was already here.";
 }

@@ -4,4 +4,8 @@ export type RestoreReport = { notes_added: number,
 /**
  * Notes that exist here with other content: the backup's version was saved next to it.
  */
-notes_as_copy: number, notes_unchanged: number, planner_merged: boolean, data_added: number, data_kept: number, };
+notes_as_copy: number, notes_unchanged: number, planner_merged: boolean, data_added: number, data_kept: number, 
+/**
+ * Settings files taken from the backup; the file they replaced is kept as `<name>.before-restore`.
+ */
+settings_restored: number, };

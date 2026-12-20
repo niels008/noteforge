@@ -38,6 +38,11 @@ const KIND_VAULT: u8 = 1;
 const KIND_PLANNER: u8 = 2;
 const KIND_DATA: u8 = 3;
 const KIND_INFO: u8 = 4;
+const KIND_SETTING: u8 = 5;
+
+/// Settings files: preferences only (no tokens, those are in the keychain and the secrets vault). The MCP server's
+/// file is left out because it holds the hash of a token that is not part of a backup.
+const SETTINGS: [&str; 6] = ["claude.json", "confluence.json", "gcal.json", "jira.json", "meet.json", "brief.json"];
 
 pub struct Record {
     pub kind: u8,
@@ -201,7 +206,7 @@ impl<R: Read> ArchiveReader<R> {
 
 /// Data files (by name) that belong in a backup. Settings and tokens are not included.
 fn is_data_file(name: &str) -> bool {
-    matches!(name, "customers.json" | "products.json" | "brief.json" | "po-weights.json" | "po-told.json" | "po-product.json")
+    matches!(name, "customers.json" | "products.json" | "po-weights.json" | "po-told.json" | "po-product.json")
         || (name.starts_with("po-") && name.ends_with(".json"))
 }
 
@@ -260,6 +265,8 @@ pub struct RestoreReport {
     pub planner_merged: bool,
     pub data_added: usize,
     pub data_kept: usize,
+    /// Settings files taken from the backup; the file they replaced is kept as `<name>.before-restore`.
+    pub settings_restored: usize,
 }
 
 fn key_store() -> OsKeyStore {
@@ -312,6 +319,11 @@ pub fn create_archive(host: &mut AppHost, data_dir: &Path, key: &[u8; 32], targe
             if let Some(bytes) = crate::sealed::read(&p) {
                 w.record(KIND_DATA, name, &bytes)?;
                 data += 1;
+            }
+        }
+        for name in SETTINGS {
+            if let Ok(bytes) = fs::read(data_dir.join(name)) {
+                w.record(KIND_SETTING, name, &bytes)?;
             }
         }
         let info = Info { app_version: env!("CARGO_PKG_VERSION").into(), created_ms: now_ms(), notes, data_files: data };
@@ -395,6 +407,19 @@ pub fn restore_archive(host: &mut AppHost, data_dir: &Path, key: &[u8; 32], sour
                 } else {
                     crate::sealed::write(&p, &rec.data)?;
                     report.data_added += 1;
+                }
+            }
+            KIND_SETTING if SETTINGS.contains(&rec.path.as_str()) => {
+                let p = data_dir.join(&rec.path);
+                match fs::read(&p) {
+                    Ok(have) if have == rec.data => {}
+                    have => {
+                        if let Ok(old) = have {
+                            fs::write(data_dir.join(format!("{}.before-restore", rec.path)), old).map_err(|e| e.to_string())?;
+                        }
+                        fs::write(&p, &rec.data).map_err(|e| format!("could not restore a setting: {e}"))?;
+                        report.settings_restored += 1;
+                    }
                 }
             }
             _ => {}
@@ -544,6 +569,7 @@ mod tests {
 
     #[test]
     fn data_files_are_chosen_by_name() {
+        assert!(!is_data_file("brief.json"), "settings are a separate kind");
         assert!(is_data_file("customers.json") && is_data_file("po-ideas-abc.json") && is_data_file("products.json"));
         assert!(!is_data_file("secrets.vault") && !is_data_file("claude.json") && !is_data_file("meet.json") && !is_data_file("notes.db"));
     }
@@ -576,11 +602,12 @@ mod tests {
         n.encrypt_vault().unwrap(); // a backup of an encrypted vault holds the plain notes, inside the archive
         let notes = Arc::new(Mutex::new(n));
         fs::write(dir.join("data/customers.json"), b"[1]").unwrap();
-        fs::write(dir.join("data/claude.json"), b"{}").unwrap();
+        fs::write(dir.join("data/claude.json"), b"{\"model\":\"a\"}").unwrap();
+        fs::write(dir.join("data/mcp.json"), b"{\"token_hash\":\"x\"}").unwrap();
 
         let target = dir.join("out/b.nfbackup");
         let (count, data) = create_archive(&mut AppHost::new(notes.clone()), &dir.join("data"), &key(), &target).unwrap();
-        assert_eq!((count, data), (2, 1), "two notes and one data file; settings are left out");
+        assert_eq!((count, data), (2, 1), "two notes and one data file");
         assert!(!fs::read(&target).unwrap().windows(11).any(|w| w == b"first words"));
         assert!(!dir.join("out/b.nfbackup-tmp").exists());
 
@@ -589,6 +616,8 @@ mod tests {
         host.write_file("Plan.md", b"edited since").unwrap();
         host.delete_file("Other.md").unwrap();
         fs::remove_file(dir.join("data/customers.json")).unwrap();
+        fs::write(dir.join("data/claude.json"), b"{\"model\":\"b\"}").unwrap();
+        fs::remove_file(dir.join("data/mcp.json")).unwrap();
 
         let report = restore_archive(&mut host, &dir.join("data"), &key(), &target).unwrap();
         assert_eq!((report.notes_added, report.notes_as_copy, report.notes_unchanged), (1, 1, 0));
@@ -598,6 +627,10 @@ mod tests {
         assert_eq!(host.read_file("Plan (from backup).md").unwrap().unwrap(), b"first words");
         assert_eq!(host.read_file("Other.md").unwrap().unwrap(), b"second words");
         assert_eq!(fs::read(dir.join("data/customers.json")).unwrap(), b"[1]");
+        assert_eq!(report.settings_restored, 1);
+        assert_eq!(fs::read(dir.join("data/claude.json")).unwrap(), b"{\"model\":\"a\"}");
+        assert_eq!(fs::read(dir.join("data/claude.json.before-restore")).unwrap(), b"{\"model\":\"b\"}", "the replaced setting is kept");
+        assert!(!dir.join("data/mcp.json").exists(), "the MCP file (token hash) is not in a backup");
 
         // restoring again changes nothing and adds no further copies of what is the same
         let again = restore_archive(&mut host, &dir.join("data"), &key(), &target).unwrap();

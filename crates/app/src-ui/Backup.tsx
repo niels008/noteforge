@@ -51,7 +51,7 @@ export function Backup() {
   return (
     <>
       <SettingRow icon="download" title="Backup"
-        text={`Saves your notes, tasks, events and customer data in one encrypted file in ${status.folder}. Only the backup key opens it. Tokens for Claude, Jira and Google are not included.`}>
+        text={`Saves your notes, tasks, events, customer data and settings in one encrypted file in ${status.folder}. Only the backup key opens it. Tokens for Claude, Jira and Google are not included.`}>
         <Button variant="default" disabled={busy} onClick={() => void make()}>{busy && !restoring ? "Backing up…" : "Back up now"}</Button>
       </SettingRow>
       {status.backups.length > 0 && (
@@ -75,7 +75,7 @@ export function Backup() {
           <DialogTitle>Restore this backup?</DialogTitle>
           <DialogDescription asChild>
             <div className="flex flex-col gap-2 text-sm">
-              <p className="m-0">Nothing here is overwritten. Notes that you already have stay as they are; if the backup has another version, it is saved next to it as "(from backup)". Tasks and events are merged, and data files you already have are kept.</p>
+              <p className="m-0">Nothing here is overwritten. Notes that you already have stay as they are; if the backup has another version, it is saved next to it as "(from backup)". Tasks and events are merged, and data files you already have are kept. Settings come from the backup (the ones they replace are kept as .before-restore files).</p>
               {!status.has_key && <p className="m-0">This computer does not have the backup key. Enter the recovery key that was shown when the first backup was made.</p>}
               <Input aria-label="Recovery key" placeholder={status.has_key ? "Recovery key (only if this computer does not hold it)" : "xxxxxxxx-xxxxxxxx-…"} spellCheck={false} autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} />
             </div>
