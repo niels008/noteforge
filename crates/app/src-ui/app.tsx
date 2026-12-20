@@ -29,7 +29,6 @@ import { StatusBar } from "./StatusBar";
 import { Sidebar } from "./Sidebar";
 
 const page = $("page"), rail = $("rail"), nav_ = $("nav");
-createRoot($("tb-product")).render(<ProductSwitcher />);
 createRoot($("dialog-root")).render(<><Toaster /><DialogHost /><AskAboutHost /><CommandPalette setTheme={(id) => setTheme(id)} /></>);
 if (/Mac/i.test(navigator.platform)) document.body.classList.add("mac");
 
@@ -175,7 +174,8 @@ function toggleAssistant(open = $("assistant").hidden) {
 }
 $("tb-ai").addEventListener("click", () => toggleAssistant());
 $("tb-vault").addEventListener("click", () => go({ page: "settings" }));
-call("vault_info").then((v) => { const name = v.path.split(/[\\/]/).filter(Boolean).pop() ?? "Noteforge"; $("tb-vault-name").textContent = name; $("tb-vault").querySelector(".vault-badge")!.textContent = name.slice(0, 1).toUpperCase(); }).catch(() => {});
+// Loaded after the unlock: before it nothing is open, and a failed call would show an error toast on the lock page.
+const paintVaultChip = () => call("vault_info").then((v) => { const name = v.path.split(/[\\/]/).filter(Boolean).pop() ?? "Noteforge"; $("tb-vault-name").textContent = name; $("tb-vault").querySelector(".vault-badge")!.textContent = name.slice(0, 1).toUpperCase(); }).catch(() => {});
 
 document.addEventListener("keydown", (e) => {
   const mod = e.ctrlKey || e.metaKey;
@@ -252,6 +252,8 @@ async function onboardFirst() {
 (async function init() {
   await unlockFirst();
   await onboardFirst();
+  createRoot($("tb-product")).render(<ProductSwitcher />);
+  paintVaultChip();
   startAutolock(() => void lockApp(), async () => (await call("meet_status")).phase !== "idle"); // a recording is never interrupted
   createRoot($("prompt-root")).render(<><MeetPromptHost /><TaskPickerHost /></>); // only now: it needs the opened data
   const p = pageFromHash(), it = itemFromHash();
