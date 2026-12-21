@@ -16,4 +16,8 @@ jira_projects: Array<string>,
 /**
  * Confluence space keys.
  */
-confluence_spaces: Array<string>, };
+confluence_spaces: Array<string>, 
+/**
+ * Folders on this computer where the product's git repositories are cloned (read-only; see `repos.rs`).
+ */
+repos: Array<string>, };

@@ -562,6 +562,17 @@ def flame_unlock():
     js(f'(()=>{{location.href={json.dumps(BASE + "/?mock#/today")}; return 1}})()'); wait(2.5); shot(1800)
 
 
+def product_repos():
+    """A product with two repositories: what is built, the suggestion, and the badge on an idea."""
+    start("/?mock#/product"); wait(.6)
+    run('S.products = await call("products_create", {name: "Payslip portal", about: "HR admins publish payslips and employees read them.", book: null}); S.products = await call("products_set_repos", {id: S.products.active, repos: ["/Users/you/code/payslip-portal", "/Users/you/code/payslip-mobile"]}); await call("po_start", {days: 30}).catch(() => {}); await reload(); location.hash = "#/today"; await new Promise(r => setTimeout(r, 300)); location.hash = "#/product"'); wait(3)
+    js('document.querySelector("h3")?.scrollIntoView({block:"start"}); 1'); wait(.6); shot(2600)
+    click_text("What it says it can do (5)", "summary"); wait(.5); shot(2400)
+    click_text("Suggest what to build next", "button"); wait(1.2); shot(3000)
+    click_text("Find ideas", "button"); wait(3.5)
+    js('(()=>{const el=[...document.querySelectorAll("*")].find(e=>e.children.length===0&&e.textContent.includes("Looks built")); el?.scrollIntoView({block:"center"}); return 1})()'); wait(.7); shot(3000)
+
+
 def first_run_tour():
     """The first-run tour: each step lights up one part of the window."""
     frames.clear()
@@ -615,7 +626,7 @@ def sidebar_icons():
 
 IMAGES = {"notes": img_notes, "board": img_board, "calendar": img_calendar, "meeting": img_meeting, "product": img_product, "briefing": img_briefing}
 
-SCENARIOS = {"sidebar-groups": sidebar_groups, "board-done": board_done, "calendar-views": calendar_views, "trash-lid": trash_lid, "trash-restore": trash_restore, "event-done": event_done, "meeting-widget": widget, "ask-bar": ask_bar, "transcript-view": transcript, "action-items": action_items, "product-ideas": product_ideas, "product-jira-story": product_jira, "weekly-recap": weekly_recap, "claude-ask": claude_ask, "islands": islands, "ask-agent": ask_agent, "assistant": assistant, "search-everything": search_everything, "claude-steps": claude_steps, "research-proof": research_proof, "research-overview": research_overview, "privacy-controls": privacy_controls, "atlassian-in-ask": atlassian_in_ask, "research-digest": research_digest, "confluence-on-ideas": confluence_on_ideas, "products-context": products_context, "products-assign": products_assign, "products-rollup": products_rollup, "research-weights": research_weights, "close-the-loop": close_the_loop, "email-source": email_source, "customer-list": customer_list, "customer-import": customer_import, "calendar-products": calendar_products, "example-products": example_products, "mcp-folders": mcp_folders, "vault-encryption": vault_encryption, "first-run-encryption": first_run_encryption, "auto-lock": auto_lock, "encrypt-nudge": encrypt_nudge, "prompt-customer": prompt_customer, "backup": backup, "meetings-overview": meetings_overview, "join-links": join_links, "sidebar-icons": sidebar_icons, "flame-unlock": flame_unlock, "first-run-tour": first_run_tour}
+SCENARIOS = {"sidebar-groups": sidebar_groups, "board-done": board_done, "calendar-views": calendar_views, "trash-lid": trash_lid, "trash-restore": trash_restore, "event-done": event_done, "meeting-widget": widget, "ask-bar": ask_bar, "transcript-view": transcript, "action-items": action_items, "product-ideas": product_ideas, "product-jira-story": product_jira, "weekly-recap": weekly_recap, "claude-ask": claude_ask, "islands": islands, "ask-agent": ask_agent, "assistant": assistant, "search-everything": search_everything, "claude-steps": claude_steps, "research-proof": research_proof, "research-overview": research_overview, "privacy-controls": privacy_controls, "atlassian-in-ask": atlassian_in_ask, "research-digest": research_digest, "confluence-on-ideas": confluence_on_ideas, "products-context": products_context, "products-assign": products_assign, "products-rollup": products_rollup, "research-weights": research_weights, "close-the-loop": close_the_loop, "email-source": email_source, "customer-list": customer_list, "customer-import": customer_import, "calendar-products": calendar_products, "example-products": example_products, "mcp-folders": mcp_folders, "vault-encryption": vault_encryption, "first-run-encryption": first_run_encryption, "auto-lock": auto_lock, "encrypt-nudge": encrypt_nudge, "prompt-customer": prompt_customer, "backup": backup, "meetings-overview": meetings_overview, "join-links": join_links, "sidebar-icons": sidebar_icons, "flame-unlock": flame_unlock, "first-run-tour": first_run_tour, "product-repos": product_repos}
 
 if __name__ == "__main__":
     if "--images" in sys.argv:

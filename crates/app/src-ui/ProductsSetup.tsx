@@ -5,6 +5,7 @@ import type { Product } from "./bindings/Product";
 import { call, toast } from "./ui";
 import { S, reload } from "./store";
 import { Button, Chip } from "./components/ui/button";
+import { RepoList } from "./ProductRepos";
 import { Input } from "./components/ui/input";
 import { Checkbox } from "./components/ui/checkbox";
 import { Monogram } from "./ProductSwitcher";
@@ -146,6 +147,7 @@ function ProductRow({ p, busy, onSave, onDelete }: { p: Product; busy: boolean; 
       <Input aria-label={`What ${p.name} is for`} placeholder="Who uses it and what for" value={about} maxLength={400} onChange={(e) => setAbout(e.target.value)} />
       <Input aria-label={`Jira projects of ${p.name}`} placeholder="Jira projects, for example PAY, HR2 (empty: all Jira issues)" value={jira} onChange={(e) => setJira(e.target.value)} />
       <Input aria-label={`Confluence spaces of ${p.name}`} placeholder="Confluence spaces, for example PAY (empty: every space you chose)" value={spaces} onChange={(e) => setSpaces(e.target.value)} />
+      <RepoList id={p.id} repos={p.repos} onChange={() => window.dispatchEvent(new Event("nf-repos"))} />
       <div className="flex gap-2">
         <Button variant="default" disabled={busy || !changed} onClick={() => onSave(about, listOf(jira), listOf(spaces))}>Save</Button>
         <Button onClick={onDelete} title="Removes it from the list. Its notes, notebook and tag stay.">Remove product</Button>

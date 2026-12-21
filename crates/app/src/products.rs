@@ -44,6 +44,9 @@ pub struct Product {
     /// Confluence space keys.
     #[serde(default)]
     pub confluence_spaces: Vec<String>,
+    /// Folders on this computer where the product's git repositories are cloned (read-only; see `repos.rs`).
+    #[serde(default)]
+    pub repos: Vec<String>,
 }
 
 #[derive(Clone, Serialize, Deserialize, PartialEq, Debug, Default, TS)]
@@ -136,7 +139,7 @@ impl ProductsState {
         };
         let tag = notes.create_tag(&tag_name(&name))?;
         let id = format!("p{}", chrono::Utc::now().timestamp_millis().max(0) as u64 * 1000 + s.products.len() as u64);
-        let p = Product { id, name, about: about.trim().chars().take(400).collect(), color: COLORS[s.products.len() % COLORS.len()].into(), book: Some(book), tag: Some(tag), jira_projects: vec![], confluence_spaces: vec![] };
+        let p = Product { id, name, about: about.trim().chars().take(400).collect(), color: COLORS[s.products.len() % COLORS.len()].into(), book: Some(book), tag: Some(tag), jira_projects: vec![], confluence_spaces: vec![], repos: vec![] };
         s.products.push(p.clone());
         self.save(&s)?;
         Ok(p)
@@ -157,6 +160,18 @@ impl ProductsState {
         p.confluence_spaces.sort();
         let snapshot = s.clone();
         self.save(&snapshot)
+    }
+
+    pub fn set_repos(&self, id: &str, repos: Vec<String>) -> Result<(), String> {
+        let mut s = self.inner.lock().unwrap();
+        s.products.iter_mut().find(|p| p.id == id).ok_or("that product does not exist")?.repos = repos;
+        let snapshot = s.clone();
+        self.save(&snapshot)
+    }
+
+    pub fn repos_of(&self, id: &str) -> Result<Vec<String>, String> {
+        let s = self.inner.lock().unwrap();
+        Ok(s.products.iter().find(|p| p.id == id).ok_or("that product does not exist")?.repos.clone())
     }
 
     pub fn rename(&self, id: &str, name: &str) -> Result<(), String> {

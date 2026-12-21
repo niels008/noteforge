@@ -503,6 +503,16 @@ Icons are [Lucide](https://lucide.dev) (ISC licence), the set used by Rust/UI an
 [rust-ui.com](https://rust-ui.com)'s theme colours and its button, badge, card and input sizes. Its components are
 Dioxus/Leptos code, so they are not used directly: this app's window is React 19 with strict TypeScript and Tailwind 4. Pages are built from [shadcn/ui](https://ui.shadcn.com) components in `crates/app/src-ui/components/ui/` (`components.json` is set up for the shadcn CLI, with the `@` alias). Radix-based: Button (with `class-variance-authority`), Dialog, Select (used like a native select, with `<option>` children), Switch, Checkbox, Tabs, ToggleGroup, Tooltip, Popover, Command (cmdk, as the searchable "Link a note" and "Tag" pickers) , Progress and Label; also Badge, Alert, Card, Input/Textarea and Sonner (toasts, via `toast()` in `ui.ts`). `cn()` is `clsx` + `tailwind-merge`. Use `Button`, `RowButton`, `Chip` or `LinkButton` instead of a bare `<button>` (there is no CSS reset). Still custom on purpose: the round task checkbox (priority ring and status), the calendar's quick-create popover, the tag chips, and the command palette's search box (it tints what you type; its window is the shadcn Dialog). 
 
+## Code repositories (Product)
+
+**Settings > Products > Code repositories** takes folders on this computer where a product's git repositories are cloned (each must be the top of a repository; at most 10 per product). They are saved in `products.json`.
+
+- **Already built** (Product page): per repository the branch, the time of the last commit, commits in the last 90 days, the newest tags, the first paragraph of the README, the headings and bullet points of the README and the changelog ("what it says it can do"), the subject lines of the last 90 days of commits and the names of the markdown files in `docs/`.
+- **Looks built:** when Find ideas runs, an idea whose title shares at least two words (covering most of the title) with a README or changelog line, or else with a recent commit subject, gets a green "Looks built" badge naming the repository. This is plain word matching, done on this computer.
+- **Suggest what to build next:** the model on this computer compares what the repositories do with the open customer requests of the last Find ideas run (ideas not built, not matching a Jira issue, not done or rejected) and lists up to five that look missing.
+
+What is read: `git rev-parse`, `git log` (subjects only), `git rev-list`, `git for-each-ref`, and the README, changelog and `docs/` file names. Never read: source files, other files, commit authors or e-mail addresses. Never done: fetch, pull, push, checkout, or anything that changes the repository or needs a password or network. Files larger than 96 KB and links that point outside the repository are skipped.
+
 ## Research proof (Product)
 
 - **Customer and segment** of a call or note are tags: `customer/<name>` and `segment/<name>` (two small boxes under the note's title set them). Nothing else is stored; they are plain tags in the note. Use the company and the segment, not the names of people.

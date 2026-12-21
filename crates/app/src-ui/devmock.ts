@@ -48,7 +48,7 @@ const events: EventView[] = [
   { id: "e5", title: "Dentist", notes: "", date: day(3), start: "09:00", end: "09:45", book: null, tags: [], done: false, readonly: false, link: null },
 ];
 const jira = { connected: false, site: "", email: "", jql: "assignee = currentUser() AND resolution = Unresolved", create_project: "" };
-type MockProduct = { id: string; name: string; about: string; color: string; book: string | null; tag: string | null; jira_projects: string[]; confluence_spaces: string[] };
+type MockProduct = { id: string; name: string; about: string; color: string; book: string | null; tag: string | null; jira_projects: string[]; confluence_spaces: string[]; repos: string[] };
 const products: MockProduct[] = [];
 let activeProductId: string | null = null;
 const confluence = { spaces: [] as string[], share_claude: false, ideas: true };
@@ -278,7 +278,7 @@ const handlers: Handlers = {
       const root = books.find((b) => b.name === "Products" && b.parent === null)?.id ?? (() => { const id = newId("b"); books.push({ id, name: "Products", parent: null }); return id; })();
       book = newId("b"); books.push({ id: book, name: name.trim(), parent: root });
     }
-    const p = { id: "p" + (products.length + 1), name: name.trim(), about, color: ["blue", "green", "amber", "red"][products.length % 4]!, book, tag: "product/" + name.trim().split(/\s+/).join("-"), jira_projects: [] as string[], confluence_spaces: [] as string[] };
+    const p = { id: "p" + (products.length + 1), name: name.trim(), about, color: ["blue", "green", "amber", "red"][products.length % 4]!, book, tag: "product/" + name.trim().split(/\s+/).join("-"), jira_projects: [] as string[], confluence_spaces: [] as string[], repos: [] as string[] };
     products.push(p); activeProductId = p.id;
     return { products: products.map((x) => ({ ...x })), active: activeProductId };
   },
@@ -286,6 +286,17 @@ const handlers: Handlers = {
     const p = products.find((x) => x.id === id); if (p) { p.about = about; p.jira_projects = jiraProjects; p.confluence_spaces = confluenceSpaces; }
     return { products: products.map((x) => ({ ...x })), active: activeProductId };
   },
+  products_set_repos: ({ id, repos }) => {
+    const p = products.find((x) => x.id === id);
+    for (const r of repos) if (!r.startsWith("/")) throw "that folder does not exist";
+    if (p) p.repos = repos;
+    return { products: products.map((x) => ({ ...x })), active: activeProductId };
+  },
+  repos_digest: ({ id }) => {
+    const p = products.find((x) => x.id === id); const DAY = 86_400_000;
+    return (p?.repos ?? []).map((path) => ({ path, name: path.split("/").filter(Boolean).pop() ?? path, branch: "main", last_commit_ms: Date.now() - 2 * DAY, commits_90d: 64, releases: [{ name: "v2.4.0", date: "2026-12-02" }, { name: "v2.3.0", date: "2026-11-10" }], summary: "HR admins publish payslips and employees read them, on the web and in the app.", capabilities: ["Publish payslips to every employee in one click", "Export payroll runs to a spreadsheet file", "Two-factor sign-in for employees", "Payslip archive with search by month", "Email reminder when a new payslip is available"], recent: ["Add archive search by month", "Fix rounding in the overtime report", "Send reminder email for new payslips", "Speed up the payslip list on slow connections"], docs: ["setup.md", "roles.md", "api.md"], error: null }));
+  },
+  repos_suggest: () => [{ title: "Bulk PDF export of payslips", why: "three customers asked for it and the repository only exports to a spreadsheet" }, { title: "Single sign-on with Microsoft", why: "Harbor Logistics could not go live without it; the repository only has two-factor sign-in" }],
   products_rename: ({ id, name }) => { const p = products.find((x) => x.id === id); if (p) p.name = name; return { products: products.map((x) => ({ ...x })), active: activeProductId }; },
   products_delete: ({ id }) => { const i = products.findIndex((x) => x.id === id); if (i >= 0) products.splice(i, 1); if (activeProductId === id) activeProductId = null; return { products: products.map((x) => ({ ...x })), active: activeProductId }; },
   products_set_active: ({ id }) => { activeProductId = id; return { products: products.map((x) => ({ ...x })), active: activeProductId }; },
@@ -352,11 +363,13 @@ const handlers: Handlers = {
     const src = (k: number, customer: string, segment: string, ageDays: number) => ({ id: notes[k % notes.length]?.id ?? "x", title: ["Customer call, Harbor Logistics", "Sales feedback, Delta Retail", "Support sync, Northwind Care"][k] ?? "Call", customer, segment, date_ms: Date.now() - ageDays * DAY, url: "" });
     const [s1, s2, s3] = [src(0, "Harbor Logistics", "Logistics", 3), src(1, "Delta Retail", "Retail", 9), src(2, "Northwind Care", "Healthcare", 20)];
     const ev = (s: typeof s1, quote: string, found = true, kind = "") => ({ source: s, quote, quote_found: found, kind });
-    const base = { docs: [] as { title: string; url: string }[], similar_key: null as string | null, similar_title: null as string | null, is_new: false, status: "", runs: 1 };
+    const poBuilt = () => (products.some((p) => p.repos.length) ? { repo: products.find((p) => p.repos.length)!.repos[0]!.split("/").filter(Boolean).pop()!, line: "Two-factor sign-in for employees", kind: "docs" } : null);
+    const base = { built: null as { repo: string; line: string; kind: string } | null, docs: [] as { title: string; url: string }[], similar_key: null as string | null, similar_title: null as string | null, is_new: false, status: "", runs: 1 };
     const ideas = [
       { ...base, title: "Bulk PDF export of payslips", docs: confluence.spaces.length ? [{ title: "Payslip export: design notes", url: "https://acme.atlassian.net/wiki/spaces/PAY/pages/101/Payslip+export" }] : [], why: "HR admins want to download all payslips of a month at once.", quote: "customers keep asking whether they can export the payslips as a PDF in bulk", quote_found: true, sources: [s1, s2, s3], similar_key: jira.connected ? "PAY-12" : null, similar_title: jira.connected ? "Export payslips to PDF" : null, runs: 3,
         evidence: [ev(s1, "we have to download every payslip one by one, a bulk PDF export would save us hours", true, "request"), ev(s2, "customers keep asking whether they can export the payslips as a PDF in bulk", true, "request"), ev(s3, "our HR team wants one PDF per month for the audit", true, "pain")] },
       { ...base, title: "Single sign-on with Microsoft", why: "IT wants one login.", quote: "we need SSO", quote_found: false, sources: [s2, s1], is_new: true, evidence: [ev(s2, "we could not go live without single sign-on with their own identity provider", true, "pain"), ev(s1, "we need SSO", false, "request")] },
+      { ...base, title: "Two-factor sign-in for employees", why: "Security teams want a second factor.", quote: "we need two-factor for the employee portal", quote_found: true, sources: [s2], built: poBuilt(), evidence: [ev(s2, "we need two-factor for the employee portal")] },
       { ...base, title: "Audit trail view for rota changes", why: "People ask who changed a rota entry.", quote: "there is no audit trail in the UI, only in the logs", quote_found: true, sources: [s3], evidence: [ev(s3, "there is no audit trail in the UI, only in the logs")] },
     ];
     return { phase: po.phase, progress: po.phase === "running" ? "Reading 1 of 2: Payroll migration" : "", ideas: po.done ? ideas.map((x) => ({ ...x, status: poMarks[x.title.toLowerCase()] ?? "" })) : [], notes_read: po.done ? [s1, s2, s3] : [], jira_issues: jira.connected ? 2 : 0, error: null, job: po.job, product: { ...poProduct }, done: po.done, saved_ms: po.done ? Date.now() - 3600_000 : null };

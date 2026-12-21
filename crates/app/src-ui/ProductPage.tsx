@@ -31,6 +31,7 @@ import { ResearchOverview } from "./ResearchOverview";
 import { S, activeProduct, noProductLens, productsKnown, reload, subscribe } from "./store";
 import { Monogram } from "./ProductSwitcher";
 import { ProductsSetup } from "./ProductsSetup";
+import { ReposCard } from "./ProductRepos";
 import { chooseProduct } from "./ProductSwitcher";
 import type { Product } from "./bindings/Product";
 import type { PoRollupItem } from "./bindings/PoRollupItem";
@@ -39,6 +40,7 @@ import type { PoRollupItem } from "./bindings/PoRollupItem";
 export function ideaText(i: PoIdea, mask = false): string {
   const lines = [`Feature idea: ${i.title}`, i.why && `Why: ${i.why}`, `Proof: ${strengthText(strength(i, Date.now()), Date.now())}`, i.quote && `Evidence: "${i.quote}"${i.quote_found ? "" : " (not found word for word in the notes)"}`, `Raised in: ${i.sources.map((s) => s.title).join(", ")}`];
   if (i.similar_key) lines.push(`Possibly the same as ${i.similar_key}: ${i.similar_title}`);
+  if (i.built) lines.push(`Looks built already (${i.built.repo}): ${i.built.line}`);
   if (i.docs.length) lines.push(`Already in Confluence: ${i.docs.map((d) => d.title).join(", ")}`);
   const text = lines.filter(Boolean).join("\n");
   return mask ? maskPersonal(text) : text;
@@ -127,6 +129,7 @@ function Idea({ i, mask, project: settingsProject, onStatus }: { i: PoIdea; mask
         {i.is_new && <Badge variant="green">New</Badge>}
         {i.runs >= 2 && <span title="In how many of your saved runs an idea like this came up"><Badge>Seen in {i.runs} runs</Badge></span>}
         {i.similar_key && <span title={i.similar_title ?? ""}><Badge variant="amber">Maybe already {i.similar_key}</Badge></span>}
+        {i.built && <span title={`${i.built.kind === "commit" ? "Recent commit" : "README or changelog"} in ${i.built.repo}: ${i.built.line}`}><Badge variant="green">Looks built · {i.built.repo}</Badge></span>}
       </div>
         {i.why && <div className="text-[15px] leading-relaxed">{i.why}</div>}
         <div className="text-xs text-muted-foreground" aria-label="How strong the proof is">{strengthText(sg, now)}</div>
@@ -263,6 +266,7 @@ export function ProductPage() {
       {setupDone && !rollupMode && <div className={"mx-auto mt-10 flex flex-col gap-3 " + (view === "overview" ? "max-w-5xl" : "max-w-3xl")}>
         <h2 className="text-lg font-semibold">Feature ideas</h2>
         {st && S.products.products.length > 0 && <ProductLine />}
+        <ReposCard />
         {ready === false && (
           <Card className="flex flex-wrap items-center gap-3 p-4 text-sm">
             <Icon name="download" /><span className="grow">This needs the summary model that writes your meeting notes. Download it once, then it works offline.</span>

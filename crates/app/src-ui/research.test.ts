@@ -6,7 +6,7 @@ const NOW = Date.UTC(2026, 11, 19);
 const D = 86_400_000;
 const src = (id: string, customer: string, ageDays: number, segment = "") => ({ id, title: `Call ${id}`, customer, segment, date_ms: NOW - ageDays * D, url: "" });
 const idea = (sources: ReturnType<typeof src>[], extra: Partial<PoIdea> = {}): PoIdea => ({
-  title: "Excel export", why: "Admins copy by hand", quote: "we need Excel export", quote_found: true, sources, docs: [], similar_key: null, similar_title: null, is_new: false, status: "", runs: 1,
+  title: "Excel export", why: "Admins copy by hand", quote: "we need Excel export", quote_found: true, sources, docs: [], built: null, similar_key: null, similar_title: null, is_new: false, status: "", runs: 1,
   evidence: sources.map((s) => ({ source: s, quote: `quote from ${s.id}`, quote_found: true, kind: "" })), ...extra,
 });
 

@@ -124,6 +124,9 @@ pub struct PoIdea {
     /// Confluence pages (in the spaces chosen in Settings) that seem to cover this idea already. Empty when Confluence is not set up.
     #[serde(default)]
     pub docs: Vec<PoDoc>,
+    /// The README, changelog or a recent commit of one of the product's repositories already covers this idea.
+    #[serde(default)]
+    pub built: Option<crate::repos::PoBuilt>,
 }
 
 fn one() -> u32 {
@@ -191,6 +194,11 @@ const STOP: &[&str] = &[
     "niet", "naar", "bij", "als", "maar", "wordt", "zijn", "functie", "mogelijkheid",
 ];
 
+/// The words that count when comparing an idea with other text.
+pub fn idea_tokens(s: &str) -> HashSet<String> {
+    tokens(s)
+}
+
 fn tokens(s: &str) -> HashSet<String> {
     plain(s)
         .split(' ')
@@ -229,7 +237,7 @@ fn merge(found: Vec<(Raw, PoSource)>) -> Vec<PoIdea> {
             None => out.push((
                 PoIdea {
                     evidence: if raw.quote.is_empty() { vec![] } else { vec![PoEvidence { source: src.clone(), quote: raw.quote.clone(), quote_found: raw.quote_found, kind: raw.kind.clone() }] },
-                    title: raw.title, why: raw.why, quote: raw.quote, quote_found: raw.quote_found, sources: vec![src], similar_key: None, similar_title: None, is_new: false, status: String::new(), runs: 1, docs: vec![],
+                    title: raw.title, why: raw.why, quote: raw.quote, quote_found: raw.quote_found, sources: vec![src], similar_key: None, similar_title: None, is_new: false, status: String::new(), runs: 1, docs: vec![], built: None,
                 },
                 t,
             )),
@@ -250,6 +258,16 @@ fn mark_known(ideas: &mut [PoIdea], issues: &[(String, String)]) {
             idea.similar_key = Some(issues[k].0.clone());
             idea.similar_title = Some(issues[k].1.clone());
         }
+    }
+}
+
+/// Marks the ideas that the product's repositories seem to cover already.
+fn mark_built(ideas: &mut [PoIdea], repos: &[crate::repos::RepoDigest]) {
+    if repos.is_empty() {
+        return;
+    }
+    for idea in ideas {
+        idea.built = crate::repos::built_match(&idea.title, repos);
     }
 }
 
@@ -627,8 +645,10 @@ pub fn po_start(app: tauri::AppHandle, p: PoShared, a: AskShared, days: u32) -> 
     }
     p.cancel.store(false, Ordering::SeqCst);
     let spaces_of_product: Vec<String> = active.as_ref().map(|a| a.confluence_spaces.clone()).unwrap_or_default();
+    let repo_paths: Vec<String> = active.as_ref().map(|a| a.repos.clone()).unwrap_or_default();
     let (app2, p2, a2) = (app.clone(), p.inner().clone(), a.inner().clone());
     tauri::async_runtime::spawn_blocking(move || {
+        let repo_digests = crate::repos::digests(&repo_paths); // read once: what the product's repositories already do
         let system = format!("{SYSTEM}{}", product_rules(&product));
         let meet = app2.state::<MeetState>();
         let qwen = meet_is_qwen(&app2);
@@ -675,6 +695,7 @@ pub fn po_start(app: tauri::AppHandle, p: PoShared, a: AskShared, days: u32) -> 
                 }
                 let mut ideas = merge(found.clone());
                 mark_known(&mut ideas, &issues);
+                mark_built(&mut ideas, &repo_digests);
                 mark_new(&mut ideas, &previous);
                 apply_marks(&mut ideas, &marks);
                 count_runs(&mut ideas, &earlier);
@@ -748,7 +769,7 @@ mod tests {
 
     #[test]
     fn ideas_missing_from_the_previous_run_are_new_and_a_run_is_saved_and_loaded() {
-        let idea = |t: &str| PoIdea { title: t.into(), why: String::new(), quote: String::new(), quote_found: false, sources: vec![], similar_key: None, similar_title: None, is_new: false, status: String::new(), runs: 1, evidence: vec![], docs: vec![] };
+        let idea = |t: &str| PoIdea { title: t.into(), why: String::new(), quote: String::new(), quote_found: false, sources: vec![], similar_key: None, similar_title: None, is_new: false, status: String::new(), runs: 1, evidence: vec![], docs: vec![], built: None };
         let mut ideas = vec![idea("Export schedules to Excel"), idea("Single sign-on with own identity provider")];
         mark_new(&mut ideas, &["Excel export of schedules".to_string(), "Export schedules to Excel".to_string()]);
         assert_eq!((ideas[0].is_new, ideas[1].is_new), (false, true));
@@ -768,7 +789,7 @@ mod tests {
 
     #[test]
     fn decisions_are_remembered_for_similar_ideas_and_runs_are_counted() {
-        let idea = |t: &str| PoIdea { title: t.into(), why: String::new(), quote: String::new(), quote_found: false, sources: vec![], similar_key: None, similar_title: None, is_new: true, status: String::new(), runs: 1, evidence: vec![], docs: vec![] };
+        let idea = |t: &str| PoIdea { title: t.into(), why: String::new(), quote: String::new(), quote_found: false, sources: vec![], similar_key: None, similar_title: None, is_new: true, status: String::new(), runs: 1, evidence: vec![], docs: vec![], built: None };
         let mut ideas = vec![idea("Export schedules to Excel"), idea("Single sign-on")];
         let marks: HashMap<String, String> = [("excel export of schedules".to_string(), "rejected".to_string())].into_iter().collect();
         apply_marks(&mut ideas, &marks);

@@ -130,3 +130,5 @@ Nothing is sent to an external service; the model runs on the user's machine.
 - Sync uses Noise-encrypted connections with pinned keys, only while sync is on.
 - Windows and capabilities are scoped: the `default` capability applies only to the `main` and `widget` windows.
 - The `api.test.ts` test keeps the Rust `#[tauri::command]` list and `api.ts` in sync.
+
+**Code repositories** (`crates/app/src/repos.rs`): read-only digests of a product's local git clones (`git` queries plus README, changelog and `docs/` names), word-overlap matching of ideas against them (`built_match`), and a model call for next-step suggestions. No network, no credentials, no authors.

@@ -4,6 +4,13 @@ Short GIFs of what was added, newest first. They are recorded from the app's **p
 
 When a feature is added, add a scenario to `scripts/whats-new/record.py`, record it, and put it at the top of this list with its date.
 
+## 2026-12-21
+
+### See what is already built in your git repositories
+Add the folders where a product's repositories are cloned (Settings > Products). The Product page shows what each repository says it does, its recent changes and releases, marks ideas that look built already, and can suggest what to build next. Read-only and local: no password, no source code, no authors.
+
+![Repositories on the Product page](product-repos.gif)
+
 ## 2026-12-20
 
 ### A tour for first-time users
