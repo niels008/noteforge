@@ -6,6 +6,11 @@ When a feature is added, add a scenario to `scripts/whats-new/record.py`, record
 
 ## 2026-12-21
 
+### Updates with one click
+When a newer version is out, a bar says so with an **Install and restart** button; it downloads the update, checks its signature, installs it and restarts. Choose Later to hide it for that version. Settings > Appearance shows the version you have, a switch for the automatic check and a Check now button. Only GitHub is asked, and nothing about you or your notes is sent. It will not install while a meeting is being recorded.
+
+![The update bar](update-available.gif)
+
 ### A setup stepper for everything
 On first start, after the permissions page, a stepper walks through every option Noteforge has, one step at a time: look and feel, notes and security, meetings (models, language, what is recorded), calendar, Jira and Confluence, products and code, customers, the daily brief, Claude, sync and AI assistants. Each step is the same card you find in Settings and saves as you change it, so you are done when you reach the end. Every step is optional, and you can jump between steps or skip the whole setup.
 

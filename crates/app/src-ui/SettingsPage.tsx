@@ -6,6 +6,7 @@ import type { SealedStatus } from "./bindings/SealedStatus";
 import { S, reload } from "./store";
 import { motionReduced, setMotionReduced } from "./motion";
 import { startTour } from "./Tour";
+import { UpdateRow } from "./Updates";
 import { DEFAULT_ZOOM, getZoom, setZoom, stepZoom } from "./zoom";
 import { addExampleProducts, addExamples, hasExamples, removeExamples } from "./examples";
 import { call, toast } from "./ui";
@@ -123,6 +124,7 @@ export function AppearanceCard({ current, setCurrent, setTheme, tour = true }: {
           <SizeCard />
           <MotionCard />
           {tour && <TourRow />}
+      {tour && <UpdateRow />}
     </>
   );
 }

@@ -14,6 +14,7 @@ Only the latest release receives security fixes.
 - The notes database and vault files are encrypted at rest; backups (`.nfbackup`) are encrypted with their own recovery key.
 - Network access is limited to the services you switch on (AI provider, calendar, Jira, Confluence, sync), over TLS.
 - Optional read-only tokens for GitHub, GitHub Enterprise Cloud (one per `company.ghe.com` address) and Azure DevOps (to read a product's repositories) live in the system keychain and are only sent to the address they belong to (`api.github.com`, `api.company.ghe.com` or `dev.azure.com`), over https, without redirects. Create them with the smallest scope: Contents read-only on GitHub, Code read on Azure DevOps.
+- Updates: the app checks GitHub's newest published release (it can be switched off) and installs an update only if its signature verifies against the public key built into the app. The private key is a CI secret, never in the repository.
 - The MCP server is off by default, needs a token, and is read-only unless you allow writes.
 
 See the privacy table in the [README](README.md) for details.

@@ -262,6 +262,10 @@ helper programs with `crates/app/scripts/helpers.mjs` and places them next to th
 usage strings for the microphone, calendars and system audio. CI runs `cargo test --workspace --locked`,
 the TypeScript check and the front-end tests.
 
+## Updates
+
+Noteforge asks `github.com/niels008/noteforge/releases/latest/download/latest.json` (over https) a few times a day whether a newer published release exists, and shows a bar with **Install and restart**. Nothing about you or your notes is sent. The check can be switched off in Settings > Appearance, where **Check now** also lives. An update is installed only if its file carries a valid minisign signature made with the project's update key; the public key is built into the app (`plugins.updater.pubkey` in `tauri.conf.json`), so a changed or foreign file is refused. It never installs while a meeting is being recorded or processed. Releases are signed in CI with the `TAURI_SIGNING_PRIVATE_KEY` secret (and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` if the key has one); drafts are not offered until published. Updates are independent of Apple/Microsoft code signing.
+
 ## Security
 
 What was done, by area. Noteforge handles personal and sometimes sensitive text (meetings, tasks, secrets), so the

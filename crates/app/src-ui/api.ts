@@ -16,6 +16,7 @@ import type { PoStatus } from "./bindings/PoStatus";
 import type { PoNext } from "./bindings/PoNext";
 import type { RepoDigest } from "./bindings/RepoDigest";
 import type { HostingStatus } from "./bindings/HostingStatus";
+import type { UpdateInfo } from "./bindings/UpdateInfo";
 import type { AskStatus } from "./bindings/AskStatus";
 import type { AskTurn } from "./bindings/AskTurn";
 import type { EventInput } from "./bindings/EventInput";
@@ -114,6 +115,9 @@ export interface Commands {
   backup_create: Cmd<{}, BackupCreated>;
   backup_restore: Cmd<{ path: string; recoveryKey?: string | null }, RestoreReport>;
   lock_app: Cmd<{}, void>;
+  app_version: Cmd<{}, string>;
+  update_check: Cmd<{}, UpdateInfo | null>;
+  update_install: Cmd<{ version: string }, void>;
   permissions_status: Cmd<{}, Permissions>;
   disk_encryption_status: Cmd<{}, boolean | null>;
   permission_request_microphone: Cmd<{}, Permissions>;

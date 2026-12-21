@@ -35,6 +35,7 @@ mod secrets;
 mod service;
 mod syncapp;
 mod tutorial;
+mod updates;
 mod vault;
 mod vaultcrypt;
 
@@ -696,6 +697,7 @@ struct UnlockGate(tauri::async_runtime::Mutex<()>);
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
@@ -724,6 +726,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            updates::update_check, updates::update_install, updates::app_version,
             list_notes, sidebar, get_note, create_note, update_note, delete_note, set_note_book, set_note_tags, set_note_status, trash_note, restore_note, empty_trash,
             list_tasks, create_task, update_task, delete_task, list_events, create_event, update_event, delete_event,
             create_book, rename_book, delete_book, create_tag, rename_tag, set_tag_color, delete_tag,

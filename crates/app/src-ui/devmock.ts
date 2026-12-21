@@ -233,6 +233,9 @@ const handlers: Handlers = {
   permission_request_microphone: () => { perms.microphone = "granted"; return { ...perms }; },
   permission_request_system_audio: () => {},
   permission_open_settings: () => {},
+  app_version: () => "0.3.27",
+  update_check: () => (location.search.includes("update") ? { version: "0.3.28", current: "0.3.27", notes: "Setup stepper, GitHub Enterprise repositories." } : null),
+  update_install: () => new Promise<void>(() => {}), // the real app restarts; the preview just waits
   onboarding_done: () => { perms.onboarded = true; },
   meet_status: () => meetState(),
   meet_set_settings: ({ settings }) => { meet.settings = settings; return meetState(); },

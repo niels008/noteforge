@@ -133,4 +133,6 @@ Nothing is sent to an external service; the model runs on the user's machine.
 
 **Code repositories** (`crates/app/src/repos.rs`): read-only digests of a product's local git clones (`git` queries plus README, changelog and `docs/` names), word-overlap matching of ideas against them (`built_match`), and a model call for next-step suggestions. No network, no credentials, no authors.
 
+**Updates** (`crates/app/src/updates.rs`, `src-ui/Updates.tsx`): `tauri-plugin-updater` checks the `latest.json` of the newest published release; `update_install` downloads, verifies the signature against the built-in public key, installs and restarts. The window asks a few times a day and refuses to install during a recording.
+
 **Code hosting** (`crates/app/src/hosting.rs`): the same digest for repositories on GitHub and Azure DevOps over their web APIs. Two fixed hosts, https only, no redirects, GET only; the token (account `github-token` or `azure-devops-token`) comes from the system's secure store and is only put in the `Authorization` header of those hosts.

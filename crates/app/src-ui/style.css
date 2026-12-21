@@ -1052,3 +1052,6 @@ body.sidebar-hidden #sidebar { display: none; }
 .setup-skip { background: none; border: 0; padding: 2px 6px; font-size: 12px; color: var(--muted); text-decoration: underline; cursor: pointer; border-radius: 4px; }
 .setup-skip:hover { color: var(--text); }
 @media (max-width: 760px) { .setup-card { grid-template-columns: 1fr; } .setup-rail { display: none; } }
+
+/* A newer version is out: a bar at the bottom right with one button. */
+.update-bar { position: fixed; right: 16px; bottom: 40px; z-index: 90; display: flex; align-items: center; gap: 10px; width: min(480px, calc(100vw - 32px)); padding: 12px 14px; background: var(--card); color: var(--text); border: 1px solid var(--line); border-left: 4px solid var(--accent-fill); border-radius: 12px; box-shadow: 0 12px 32px rgb(0 0 0 / .3); }

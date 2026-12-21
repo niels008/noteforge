@@ -577,6 +577,13 @@ def product_repos():
     js('(()=>{const el=[...document.querySelectorAll("*")].find(e=>e.children.length===0&&e.textContent.includes("Looks built")); el?.scrollIntoView({block:"center"}); return 1})()'); wait(.7); shot(3000)
 
 
+def update_available():
+    """A newer version is out: the bar, then one click (the preview only waits where the real app restarts)."""
+    start("/?mock&update#/today", 2.0); wait(8)
+    shot(2800)
+    click_text("Install and restart", "button"); wait(.6); shot(2600)
+
+
 def first_run_tour():
     """The first-run tour: each step lights up one part of the window."""
     frames.clear()
@@ -647,7 +654,7 @@ def sidebar_icons():
 
 IMAGES = {"notes": img_notes, "board": img_board, "calendar": img_calendar, "meeting": img_meeting, "product": img_product, "briefing": img_briefing}
 
-SCENARIOS = {"sidebar-groups": sidebar_groups, "board-done": board_done, "calendar-views": calendar_views, "trash-lid": trash_lid, "trash-restore": trash_restore, "event-done": event_done, "meeting-widget": widget, "ask-bar": ask_bar, "transcript-view": transcript, "action-items": action_items, "product-ideas": product_ideas, "product-jira-story": product_jira, "weekly-recap": weekly_recap, "claude-ask": claude_ask, "islands": islands, "ask-agent": ask_agent, "assistant": assistant, "search-everything": search_everything, "claude-steps": claude_steps, "research-proof": research_proof, "research-overview": research_overview, "privacy-controls": privacy_controls, "atlassian-in-ask": atlassian_in_ask, "research-digest": research_digest, "confluence-on-ideas": confluence_on_ideas, "products-context": products_context, "products-assign": products_assign, "products-rollup": products_rollup, "research-weights": research_weights, "close-the-loop": close_the_loop, "email-source": email_source, "customer-list": customer_list, "customer-import": customer_import, "calendar-products": calendar_products, "example-products": example_products, "mcp-folders": mcp_folders, "vault-encryption": vault_encryption, "first-run-encryption": first_run_encryption, "auto-lock": auto_lock, "encrypt-nudge": encrypt_nudge, "prompt-customer": prompt_customer, "backup": backup, "meetings-overview": meetings_overview, "join-links": join_links, "sidebar-icons": sidebar_icons, "flame-unlock": flame_unlock, "first-run-tour": first_run_tour, "first-run-setup": first_run_setup, "product-repos": product_repos}
+SCENARIOS = {"sidebar-groups": sidebar_groups, "board-done": board_done, "calendar-views": calendar_views, "trash-lid": trash_lid, "trash-restore": trash_restore, "event-done": event_done, "meeting-widget": widget, "ask-bar": ask_bar, "transcript-view": transcript, "action-items": action_items, "product-ideas": product_ideas, "product-jira-story": product_jira, "weekly-recap": weekly_recap, "claude-ask": claude_ask, "islands": islands, "ask-agent": ask_agent, "assistant": assistant, "search-everything": search_everything, "claude-steps": claude_steps, "research-proof": research_proof, "research-overview": research_overview, "privacy-controls": privacy_controls, "atlassian-in-ask": atlassian_in_ask, "research-digest": research_digest, "confluence-on-ideas": confluence_on_ideas, "products-context": products_context, "products-assign": products_assign, "products-rollup": products_rollup, "research-weights": research_weights, "close-the-loop": close_the_loop, "email-source": email_source, "customer-list": customer_list, "customer-import": customer_import, "calendar-products": calendar_products, "example-products": example_products, "mcp-folders": mcp_folders, "vault-encryption": vault_encryption, "first-run-encryption": first_run_encryption, "auto-lock": auto_lock, "encrypt-nudge": encrypt_nudge, "prompt-customer": prompt_customer, "backup": backup, "meetings-overview": meetings_overview, "join-links": join_links, "sidebar-icons": sidebar_icons, "flame-unlock": flame_unlock, "first-run-tour": first_run_tour, "first-run-setup": first_run_setup, "update-available": update_available, "product-repos": product_repos}
 
 if __name__ == "__main__":
     if "--images" in sys.argv:
