@@ -1032,3 +1032,10 @@ body.sidebar-hidden #sidebar { display: none; }
 .tour-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--line); }
 .tour-dots i.on { background: var(--accent-fill); width: 16px; border-radius: 3px; }
 @media (prefers-reduced-motion: reduce) { .tour-spot, .tour-card { transition: none; } }
+
+/* First-run setup: progress dots. */
+.setup-dots { display: flex; gap: 6px; }
+.setup-dots span { width: 22px; height: 4px; border-radius: 2px; background: var(--line); }
+.setup-dots span.on { background: var(--accent-fill); }
+.setup-skip { background: none; border: 0; padding: 2px 6px; font-size: 12px; color: var(--muted); text-decoration: underline; cursor: pointer; border-radius: 4px; }
+.setup-skip:hover { color: var(--text); }

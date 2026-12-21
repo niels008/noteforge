@@ -7,6 +7,7 @@ import { RecoveryKeyBox } from "./VaultEncryption";
 import { Button } from "./components/ui/button";
 import { Icon } from "./components/ui/icon";
 import { TranscribeSetup, usePermissions } from "./PermissionRows";
+import { SetupSteps } from "./Setup";
 
 /** First step on a brand-new vault: offer to encrypt it while there is nothing to convert yet. */
 function ProtectNotes({ onNext }: { onNext: () => void }) {
@@ -52,15 +53,18 @@ function ProtectNotes({ onNext }: { onNext: () => void }) {
 
 export function Onboarding({ onDone }: { onDone: () => void }) {
   const [protect, setProtect] = useState<boolean | null>(null); // null: still checking
+  const [asked, setAsked] = useState(false); // the permissions page is done; the setup questions come next
+  const finish = async () => { try { await call("onboarding_done"); } catch { /* shown again next time at worst */ } onDone(); };
   useEffect(() => { call("vault_encryption_status").then((on) => setProtect(!on)).catch(() => setProtect(false)); }, []);
   if (protect === null) return null;
   if (protect) return <ProtectNotes onNext={() => setProtect(false)} />;
-  return <Permissions onDone={onDone} />;
+  if (!asked) return <Permissions onDone={() => setAsked(true)} />;
+  return <SetupSteps onDone={() => void finish()} />;
 }
 
 function Permissions({ onDone }: { onDone: () => void }) {
   const [p, setP] = usePermissions();
-  const finish = async () => { try { await call("onboarding_done"); } catch { /* shown again next time at worst */ } onDone(); };
+  const finish = onDone;
   return (
     <main className="lock-screen" aria-labelledby="onboard-title">
       <div className="lock-card onboard-card">

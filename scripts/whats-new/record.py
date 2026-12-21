@@ -582,6 +582,18 @@ def first_run_tour():
         js('document.querySelector(".tour-actions button:last-child")?.click(); 1'); wait(.7)
 
 
+def first_run_setup():
+    """The first-run setup: pick what Noteforge is for, answer a question per choice, finish."""
+    start("/?mock&onboard#/today", 2.4)
+    click_text("Keep them as plain files", "button"); wait(.8)
+    click_text("Continue", "button"); wait(.9)
+    shot(2600)
+    js('[...document.querySelectorAll("label")].filter(l=>/^(Record and transcribe|Get a morning)/.test(l.textContent.trim())).forEach(l=>l.querySelector("button").click()); 1'); wait(.5); shot(2600)
+    click_text("Continue", "button"); wait(.7); shot(2400)
+    click_text("Continue", "button"); wait(.7); shot(2200)
+    click_text("Continue", "button"); wait(.7); shot(2800)
+
+
 def encrypt_nudge():
     start("/?mock#/meetings"); wait(.9); shot(2800)
     click_text("Open vault settings", "button"); wait(.9); shot(2400)
@@ -626,7 +638,7 @@ def sidebar_icons():
 
 IMAGES = {"notes": img_notes, "board": img_board, "calendar": img_calendar, "meeting": img_meeting, "product": img_product, "briefing": img_briefing}
 
-SCENARIOS = {"sidebar-groups": sidebar_groups, "board-done": board_done, "calendar-views": calendar_views, "trash-lid": trash_lid, "trash-restore": trash_restore, "event-done": event_done, "meeting-widget": widget, "ask-bar": ask_bar, "transcript-view": transcript, "action-items": action_items, "product-ideas": product_ideas, "product-jira-story": product_jira, "weekly-recap": weekly_recap, "claude-ask": claude_ask, "islands": islands, "ask-agent": ask_agent, "assistant": assistant, "search-everything": search_everything, "claude-steps": claude_steps, "research-proof": research_proof, "research-overview": research_overview, "privacy-controls": privacy_controls, "atlassian-in-ask": atlassian_in_ask, "research-digest": research_digest, "confluence-on-ideas": confluence_on_ideas, "products-context": products_context, "products-assign": products_assign, "products-rollup": products_rollup, "research-weights": research_weights, "close-the-loop": close_the_loop, "email-source": email_source, "customer-list": customer_list, "customer-import": customer_import, "calendar-products": calendar_products, "example-products": example_products, "mcp-folders": mcp_folders, "vault-encryption": vault_encryption, "first-run-encryption": first_run_encryption, "auto-lock": auto_lock, "encrypt-nudge": encrypt_nudge, "prompt-customer": prompt_customer, "backup": backup, "meetings-overview": meetings_overview, "join-links": join_links, "sidebar-icons": sidebar_icons, "flame-unlock": flame_unlock, "first-run-tour": first_run_tour, "product-repos": product_repos}
+SCENARIOS = {"sidebar-groups": sidebar_groups, "board-done": board_done, "calendar-views": calendar_views, "trash-lid": trash_lid, "trash-restore": trash_restore, "event-done": event_done, "meeting-widget": widget, "ask-bar": ask_bar, "transcript-view": transcript, "action-items": action_items, "product-ideas": product_ideas, "product-jira-story": product_jira, "weekly-recap": weekly_recap, "claude-ask": claude_ask, "islands": islands, "ask-agent": ask_agent, "assistant": assistant, "search-everything": search_everything, "claude-steps": claude_steps, "research-proof": research_proof, "research-overview": research_overview, "privacy-controls": privacy_controls, "atlassian-in-ask": atlassian_in_ask, "research-digest": research_digest, "confluence-on-ideas": confluence_on_ideas, "products-context": products_context, "products-assign": products_assign, "products-rollup": products_rollup, "research-weights": research_weights, "close-the-loop": close_the_loop, "email-source": email_source, "customer-list": customer_list, "customer-import": customer_import, "calendar-products": calendar_products, "example-products": example_products, "mcp-folders": mcp_folders, "vault-encryption": vault_encryption, "first-run-encryption": first_run_encryption, "auto-lock": auto_lock, "encrypt-nudge": encrypt_nudge, "prompt-customer": prompt_customer, "backup": backup, "meetings-overview": meetings_overview, "join-links": join_links, "sidebar-icons": sidebar_icons, "flame-unlock": flame_unlock, "first-run-tour": first_run_tour, "first-run-setup": first_run_setup, "product-repos": product_repos}
 
 if __name__ == "__main__":
     if "--images" in sys.argv:
