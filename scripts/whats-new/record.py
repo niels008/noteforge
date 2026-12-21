@@ -583,15 +583,20 @@ def first_run_tour():
 
 
 def first_run_setup():
-    """The first-run setup: pick what Noteforge is for, answer a question per choice, finish."""
+    """The first-run setup stepper: every option of the app, one step at a time."""
+    global WIDTH
+    WIDTH = 760
     start("/?mock&onboard#/today", 2.4)
     click_text("Keep them as plain files", "button"); wait(.8)
-    click_text("Continue", "button"); wait(.9)
-    shot(2600)
-    js('[...document.querySelectorAll("label")].filter(l=>/^(Record and transcribe|Get a morning)/.test(l.textContent.trim())).forEach(l=>l.querySelector("button").click()); 1'); wait(.5); shot(2600)
-    click_text("Continue", "button"); wait(.7); shot(2400)
-    click_text("Continue", "button"); wait(.7); shot(2200)
-    click_text("Continue", "button"); wait(.7); shot(2800)
+    click_text("Continue", "button"); wait(1.0)
+    nxt = '[...document.querySelectorAll(".setup-foot button")].find(b=>b.textContent==="Next").click(); 1'
+    for n in range(12):
+        if n == 5:  # the products step: add one
+            type_into('input[aria-label="Product name"]', "Payroll"); type_into('input[aria-label="What the product is for"]', "Monthly payroll runs for Dutch employers")
+            click_text("Add product", "button"); wait(.8)
+        shot(2200 if n not in (0, 11) else 2800)
+        if n < 11:
+            js(nxt); wait(.7)
 
 
 def encrypt_nudge():

@@ -6,8 +6,8 @@ When a feature is added, add a scenario to `scripts/whats-new/record.py`, record
 
 ## 2026-12-21
 
-### A setup that asks what you want
-On first start, after the permissions page, Noteforge asks what you will use it for (meetings, products and customers, a morning brief) and then only the questions that matter: the meeting language, a first product, the brief time. It applies those settings for you and lists what needs your own sign-in or token (Jira, calendar, Claude) for later. Everything is optional and can be skipped.
+### A setup stepper for everything
+On first start, after the permissions page, a stepper walks through every option Noteforge has, one step at a time: look and feel, notes and security, meetings (models, language, what is recorded), calendar, Jira and Confluence, products and code, customers, the daily brief, Claude, sync and AI assistants. Each step is the same card you find in Settings and saves as you change it, so you are done when you reach the end. Every step is optional, and you can jump between steps or skip the whole setup.
 
 ![The first-run setup](first-run-setup.gif)
 

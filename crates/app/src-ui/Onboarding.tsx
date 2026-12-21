@@ -51,7 +51,7 @@ function ProtectNotes({ onNext }: { onNext: () => void }) {
   );
 }
 
-export function Onboarding({ onDone }: { onDone: () => void }) {
+export function Onboarding({ onDone, theme, setTheme }: { onDone: () => void; theme: () => string; setTheme: (id: string) => void }) {
   const [protect, setProtect] = useState<boolean | null>(null); // null: still checking
   const [asked, setAsked] = useState(false); // the permissions page is done; the setup questions come next
   const finish = async () => { try { await call("onboarding_done"); } catch { /* shown again next time at worst */ } onDone(); };
@@ -59,7 +59,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   if (protect === null) return null;
   if (protect) return <ProtectNotes onNext={() => setProtect(false)} />;
   if (!asked) return <Permissions onDone={() => setAsked(true)} />;
-  return <SetupSteps onDone={() => void finish()} />;
+  return <SetupSteps onDone={() => void finish()} theme={theme} setTheme={setTheme} />;
 }
 
 function Permissions({ onDone }: { onDone: () => void }) {

@@ -84,16 +84,7 @@ export function SettingsPage({ theme, setTheme }: { theme: () => string; setThem
         </header>
         {shown && shown.size === 0 && <div className="text-sm text-muted-foreground">No setting matches “{q}”. Try another word, or search everything with Cmd/Ctrl+K.</div>}
         <Section active={active} shown={shown} id="appearance">
-          <div className="theme-grid">
-            {THEMES.map(([id, label, text]) => (
-              <button key={id} className={"theme-card" + (current === id ? " on" : "")} aria-pressed={current === id} onClick={() => { setTheme(id); setCurrent(id); }}>
-                <span className={`swatch sw-${id}`} aria-hidden="true"><i><b /><b /><b /></i><i><b /><b /><b /><b /></i><i><b /><b /><b /><b /><b /></i></span><b>{label}</b><span className="muted">{text}</span>
-              </button>
-            ))}
-          </div>
-          <SizeCard />
-          <MotionCard />
-          <TourRow />
+          <AppearanceCard current={current} setCurrent={setCurrent} setTheme={setTheme} />
         </Section>
         <Section active={active} shown={shown} id="vault"><VaultCard /></Section>
         <Section active={active} shown={shown} id="google"><GoogleCard /></Section>
@@ -115,6 +106,24 @@ export function SettingsPage({ theme, setTheme }: { theme: () => string; setThem
         </Section>
       </div>
     </div>
+  );
+}
+
+/** Theme, interface size and motion. Also used by the first-run setup. */
+export function AppearanceCard({ current, setCurrent, setTheme, tour = true }: { current: string; setCurrent: (id: string) => void; setTheme: (id: string) => void; tour?: boolean }) {
+  return (
+    <>
+          <div className="theme-grid">
+            {THEMES.map(([id, label, text]) => (
+              <button key={id} className={"theme-card" + (current === id ? " on" : "")} aria-pressed={current === id} onClick={() => { setTheme(id); setCurrent(id); }}>
+                <span className={`swatch sw-${id}`} aria-hidden="true"><i><b /><b /><b /></i><i><b /><b /><b /><b /></i><i><b /><b /><b /><b /><b /></i></span><b>{label}</b><span className="muted">{text}</span>
+              </button>
+            ))}
+          </div>
+          <SizeCard />
+          <MotionCard />
+          {tour && <TourRow />}
+    </>
   );
 }
 
@@ -154,7 +163,7 @@ function MotionCard() {
 }
 
 // Where the notes live: a folder of plain Markdown files.
-function VaultCard() {
+export function VaultCard() {
   const [info, setInfo] = useState<VaultInfo | null>(null);
   const [path, setPath] = useState("");
   const [error, setError] = useState("");
@@ -236,7 +245,7 @@ const configFor = (url: string) => JSON.stringify({ mcpServers: { noteforge: { t
 const addCmd = (url: string, tok: string) => `claude mcp add --transport http noteforge ${url} --header "Authorization: Bearer ${tok}"`;
 async function copy(text: string, what: string) { try { await navigator.clipboard.writeText(text); toast(`${what} copied`); } catch { toast("Copy failed: select the text and copy it by hand", true); } }
 
-function McpCard() {
+export function McpCard() {
   const [st, setSt] = useState<McpStatus | null>(null);
   const [token, setToken] = useState<string | null>(null); // kept only while this page is open
   const [error, setError] = useState("");

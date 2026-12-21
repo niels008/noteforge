@@ -246,7 +246,7 @@ async function unlockFirst() {
 async function onboardFirst() {
   try { if ((await call("permissions_status")).onboarded) return; } catch { return; }
   const root = createRoot($("lock-root"));
-  await new Promise<void>((done) => root.render(<Onboarding onDone={done} />));
+  await new Promise<void>((done) => root.render(<Onboarding onDone={done} theme={theme} setTheme={(id) => { if (isThemeId(id)) setTheme(id); }} />));
   root.unmount();
 }
 
