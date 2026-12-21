@@ -30,7 +30,7 @@ export function RepoList({ id, repos, onChange }: { id: string; repos: string[];
   return (
     <div className="flex flex-col gap-1.5">
       <div className="text-sm font-medium">Code repositories</div>
-      <p className="text-xs text-muted-foreground">Folders on this computer where the product's git repositories are cloned (nothing else needed), or repositories on GitHub (github:owner/repo) and Azure DevOps (paste the address of the repository). Noteforge only reads them: commit subjects, README, changelog and the file names in docs/. It never changes a repository.</p>
+      <p className="text-xs text-muted-foreground">Folders on this computer where the product's git repositories are cloned (nothing else needed), or repositories on GitHub, GitHub Enterprise Cloud (company.ghe.com) and Azure DevOps (paste the address of the repository). Noteforge only reads them: commit subjects, README, changelog and the file names in docs/. It never changes a repository.</p>
       {repos.map((r) => (
         <div key={r} className="flex items-center gap-2 text-sm">
           <Icon name="folder" className="size-4 text-muted-foreground" /><span className="grow truncate" title={r}>{r}</span>
@@ -38,7 +38,7 @@ export function RepoList({ id, repos, onChange }: { id: string; repos: string[];
         </div>
       ))}
       <div className="flex gap-2">
-        <Input aria-label="Folder of a git repository" placeholder="/Users/you/code/app, github:owner/repo, or an Azure DevOps repo address" value={path} onChange={(e) => setPath(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && path.trim()) void save([...repos, path.trim()]); }} />
+        <Input aria-label="Folder of a git repository" placeholder="/Users/you/code/app, a GitHub or company.ghe.com repo address, or an Azure DevOps repo address" value={path} onChange={(e) => setPath(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && path.trim()) void save([...repos, path.trim()]); }} />
         <Button variant="outline" disabled={busy || !path.trim()} onClick={() => void save([...repos, path.trim()])}>Add</Button>
       </div>
     </div>
@@ -46,34 +46,52 @@ export function RepoList({ id, repos, onChange }: { id: string; repos: string[];
 }
 
 
-/** Settings > Products: the read-only access tokens for GitHub and Azure DevOps. Kept in the system's secure store, never shown again. */
+const GHE = /^[a-z0-9][a-z0-9-]*\.ghe\.com$/;
+
+/** Settings > Products: the read-only access tokens for GitHub, Azure DevOps and each GitHub Enterprise Cloud address. Kept in the system's secure store, never shown again. */
 export function HostingCard() {
   const [st, setSt] = useState<HostingStatus | null>(null);
-  useEffect(() => { void call("hosting_status").then(setSt).catch(() => {}); }, []);
+  const [extra, setExtra] = useState<string[]>([]);
+  const [addr, setAddr] = useState("");
+  // company addresses already used by a repository, plus the ones added here
+  const fromRepos = S.products.products.flatMap((p) => p.repos).map((r) => /^github:([^/]+)\//.exec(r)?.[1] ?? "").filter((h) => GHE.test(h));
+  const hosts = [...new Set([...fromRepos, ...extra])];
+  const key = hosts.join("|");
+  useEffect(() => { void call("hosting_status", { enterprise: hosts }).then(setSt).catch(() => {}); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const add = () => {
+    const h = addr.trim().toLowerCase().replace(/^https:\/\//, "").split("/")[0] ?? "";
+    if (!GHE.test(h)) { toast("Use the address of your company GitHub, like company.ghe.com", true); return; }
+    setExtra((x) => (x.includes(h) ? x : [...x, h])); setAddr("");
+  };
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-border p-4">
       <div className="font-semibold">Code hosting access</div>
-      <p className="text-xs text-muted-foreground">Only needed for repositories on GitHub or Azure DevOps (a public GitHub repository works without). Create a token that can only read: on GitHub a fine-grained token limited to the repositories you need with Contents: Read-only; on Azure DevOps a token with only the Code: Read scope. Noteforge keeps it in your computer's secure store and sends it only to github.com or dev.azure.com.</p>
-      <TokenRow host="github" label="GitHub" saved={st?.github ?? false} onStatus={setSt} />
-      <TokenRow host="ado" label="Azure DevOps" saved={st?.azure_devops ?? false} onStatus={setSt} />
+      <p className="text-xs text-muted-foreground">Only needed for repositories on GitHub, GitHub Enterprise Cloud or Azure DevOps (a public GitHub.com repository works without). Create a token that can only read: on GitHub a fine-grained token limited to the repositories you need with Contents: Read-only; on Azure DevOps a token with only the Code: Read scope. Every address has its own token. Noteforge keeps it in your computer's secure store and sends it only to the address it belongs to.</p>
+      <TokenRow host="github" label="GitHub" saved={st?.github ?? false} hosts={hosts} onStatus={setSt} />
+      {hosts.map((h) => <TokenRow key={h} host={`github:${h}`} label={h} saved={st?.enterprise.find((e) => e.host === h)?.saved ?? false} hosts={hosts} onStatus={setSt} />)}
+      <TokenRow host="ado" label="Azure DevOps" saved={st?.azure_devops ?? false} hosts={hosts} onStatus={setSt} />
+      <div className="flex gap-2">
+        <Input aria-label="GitHub Enterprise Cloud address" placeholder="GitHub Enterprise Cloud address, like company.ghe.com" value={addr} onChange={(e) => setAddr(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && addr.trim()) add(); }} />
+        <Button variant="outline" disabled={!addr.trim()} onClick={add}>Add address</Button>
+      </div>
     </div>
   );
 }
 
-function TokenRow({ host, label, saved, onStatus }: { host: "github" | "ado"; label: string; saved: boolean; onStatus: (s: HostingStatus) => void }) {
+function TokenRow({ host, label, saved, hosts, onStatus }: { host: string; label: string; saved: boolean; hosts: string[]; onStatus: (s: HostingStatus) => void }) {
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
   async function save() {
     setBusy(true);
-    try { onStatus(await call("hosting_save_token", { host, token })); setToken(""); toast(`${label} token saved`); } catch (e) { toast(String(e), true); } finally { setBusy(false); }
+    try { onStatus(await call("hosting_save_token", { host, token, enterprise: hosts })); setToken(""); toast(`${label} token saved`); } catch (e) { toast(String(e), true); } finally { setBusy(false); }
   }
   async function remove() {
     setBusy(true);
-    try { onStatus(await call("hosting_remove_token", { host })); toast(`${label} token removed`); } catch (e) { toast(String(e), true); } finally { setBusy(false); }
+    try { onStatus(await call("hosting_remove_token", { host, enterprise: hosts })); toast(`${label} token removed`); } catch (e) { toast(String(e), true); } finally { setBusy(false); }
   }
   return (
     <div className="flex items-center gap-2 text-sm">
-      <span className="w-28 shrink-0 font-medium">{label}</span>
+      <span className="w-40 shrink-0 truncate font-medium" title={label}>{label}</span>
       {saved ? (
         <><span className="grow text-muted-foreground">A token is saved</span><Button variant="outline" size="sm" disabled={busy} onClick={() => void remove()}>Remove token</Button></>
       ) : (

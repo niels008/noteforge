@@ -1,7 +1,8 @@
 //! Repositories on GitHub and Azure DevOps, read with an access token you create yourself (read-only).
 //!
-//! Only two fixed hosts are ever contacted (`api.github.com` and `dev.azure.com`), always over https, with no redirects,
-//! so the token cannot be sent anywhere else. The token lives in the system's secure store, never in a file or a log, and
+//! Only these hosts are ever contacted: `api.github.com`, `dev.azure.com` and the API of a company's GitHub Enterprise Cloud
+//! address (`api.<company>.ghe.com`), always over https, with no redirects, so the token cannot be sent anywhere else.
+//! Every address has its own token. The token lives in the system's secure store, never in a file or a log, and
 //! is only used for GET requests. Like local clones, a remote repository gives a `RepoDigest`: README and changelog lines,
 //! commit subjects of the last 90 days (never authors), release tags and the file names in `docs/`.
 
@@ -20,13 +21,19 @@ const MAX_RECENT: usize = 40;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Remote {
-    Github { owner: String, repo: String },
+    /// `host` is `github.com`, or a company's GitHub Enterprise Cloud address such as `acme.ghe.com`.
+    Github { host: String, owner: String, repo: String },
     Ado { org: String, project: String, repo: String },
 }
 
 /// A name on either service: letters, digits, `.`, `_`, `-` and (for Azure DevOps projects) spaces.
 fn valid_name(s: &str) -> bool {
     !s.is_empty() && s.len() <= 100 && s != "." && s != ".." && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | ' ')) && !s.starts_with(' ') && !s.ends_with(' ')
+}
+
+/// `github.com`, or a GitHub Enterprise Cloud address: `<company>.ghe.com` (not the API host itself).
+fn valid_github_host(h: &str) -> bool {
+    h == "github.com" || (h.len() <= 80 && h.ends_with(".ghe.com") && !h.starts_with("api.") && h.trim_end_matches(".ghe.com").chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') && !h.starts_with('-') && h.len() > ".ghe.com".len())
 }
 
 fn unescape(s: &str) -> String {
@@ -37,17 +44,18 @@ fn unescape(s: &str) -> String {
 /// `Ok(None)` means "this is a folder on this computer"; an error means it looks remote but is not valid.
 pub fn parse_remote(input: &str) -> Result<Option<Remote>, String> {
     let s = input.trim();
-    let bad = || "use github:owner/repo, or the address of the repository on github.com or dev.azure.com".to_string();
+    let bad = || "use github:owner/repo, github:company.ghe.com/owner/repo, or the address of the repository on GitHub or dev.azure.com".to_string();
     let (kind, rest) = if let Some(r) = s.strip_prefix("github:") {
         ("github-short", r.to_string())
     } else if let Some(r) = s.strip_prefix("ado:") {
         ("ado", r.to_string())
     } else if let Some(r) = s.strip_prefix("https://") {
         let r = r.split_once('@').filter(|(u, _)| !u.contains('/')).map(|(_, rest)| rest).unwrap_or(r); // https://org@dev.azure.com/…
-        if let Some(p) = r.strip_prefix("github.com/") {
-            ("github", p.to_string())
-        } else if let Some(p) = r.strip_prefix("dev.azure.com/") {
-            ("ado-url", p.to_string())
+        let host = r.split('/').next().unwrap_or("").to_ascii_lowercase();
+        if valid_github_host(&host) {
+            ("github-url", r.to_string())
+        } else if host == "dev.azure.com" {
+            ("ado-url", r["dev.azure.com/".len().min(r.len())..].to_string())
         } else {
             return Err(bad());
         }
@@ -57,15 +65,21 @@ pub fn parse_remote(input: &str) -> Result<Option<Remote>, String> {
         return Ok(None);
     };
     let clean = |p: &str| unescape(p.split(['?', '#']).next().unwrap_or("")).trim_matches('/').to_string();
-    let parts: Vec<String> = clean(&rest).split('/').map(String::from).collect();
+    let mut parts: Vec<String> = clean(&rest).split('/').map(String::from).collect();
     match kind {
-        "github" | "github-short" => {
+        "github-short" | "github-url" => {
+            // github:owner/repo, github:company.ghe.com/owner/repo, https://github.com/owner/repo[/tree/main/docs]
+            let host = if kind == "github-url" || parts.first().is_some_and(|p| p.contains('.') && valid_github_host(&p.to_ascii_lowercase())) {
+                parts.remove(0).to_ascii_lowercase()
+            } else {
+                "github.com".to_string()
+            };
             let repo = parts.get(1).map(|r| r.trim_end_matches(".git").to_string()).unwrap_or_default();
             // the short form is exactly owner/repo; a web address may continue (/tree/main/docs), which is ignored
-            if parts.len() < 2 || (kind == "github-short" && parts.len() != 2) || !valid_name(&parts[0]) || !valid_name(&repo) || parts[0].contains(' ') || repo.contains(' ') {
+            if !valid_github_host(&host) || parts.len() < 2 || (kind == "github-short" && parts.len() != 2) || !valid_name(&parts[0]) || !valid_name(&repo) || parts[0].contains(' ') || repo.contains(' ') {
                 return Err(bad());
             }
-            Ok(Some(Remote::Github { owner: parts[0].clone(), repo }))
+            Ok(Some(Remote::Github { host, owner: parts[0].clone(), repo }))
         }
         "ado" if parts.len() == 3 && parts.iter().all(|p| valid_name(p)) => Ok(Some(Remote::Ado { org: parts[0].clone(), project: parts[1].clone(), repo: parts[2].clone() })),
         "ado-url" if parts.len() >= 4 && parts[2] == "_git" && [&parts[0], &parts[1], &parts[3]].iter().all(|p| valid_name(p)) => Ok(Some(Remote::Ado { org: parts[0].clone(), project: parts[1].clone(), repo: parts[3].trim_end_matches(".git").to_string() })),
@@ -75,7 +89,8 @@ pub fn parse_remote(input: &str) -> Result<Option<Remote>, String> {
 
 pub fn canonical(r: &Remote) -> String {
     match r {
-        Remote::Github { owner, repo } => format!("github:{owner}/{repo}"),
+        Remote::Github { host, owner, repo } if host == "github.com" => format!("github:{owner}/{repo}"),
+        Remote::Github { host, owner, repo } => format!("github:{host}/{owner}/{repo}"),
         Remote::Ado { org, project, repo } => format!("ado:{org}/{project}/{repo}"),
     }
 }
@@ -176,10 +191,15 @@ pub fn parse_github(repo: &Value, commits: &Value, readme: Option<String>, chang
     d
 }
 
-fn github_digest(owner: &str, repo: &str, token: Option<String>) -> RepoDigest {
-    let path = canonical(&Remote::Github { owner: owner.into(), repo: repo.into() });
+/// The API of GitHub.com, or of a GitHub Enterprise Cloud address (`acme.ghe.com` is served at `api.acme.ghe.com`).
+fn github_api(host: &str) -> String {
+    if host == "github.com" { "https://api.github.com".into() } else { format!("https://api.{host}") }
+}
+
+fn github_digest(host: &str, owner: &str, repo: &str, token: Option<String>) -> RepoDigest {
+    let path = canonical(&Remote::Github { host: host.into(), owner: owner.into(), repo: repo.into() });
     let fail = |e: String| RepoDigest { path: path.clone(), name: repo.into(), error: Some(e), ..Default::default() };
-    let base = format!("https://api.github.com/repos/{owner}/{repo}");
+    let base = format!("{}/repos/{owner}/{repo}", github_api(host));
     let json = |url: String| -> Result<Reply, String> { get(&url, &gh_headers(&token, "application/vnd.github+json")) };
     let first = match json(base.clone()) {
         Ok(r) => r,
@@ -242,66 +262,94 @@ fn ado_digest(org: &str, project: &str, repo: &str, token: Option<String>) -> Re
 /// Reads one remote repository with the token saved for its service (none is fine for a public GitHub repository).
 pub fn digest_remote(r: &Remote) -> RepoDigest {
     match r {
-        Remote::Github { owner, repo } => github_digest(owner, repo, OsKeyStore::with_account(GITHUB).get().ok().flatten().filter(|t| !t.is_empty())),
-        Remote::Ado { org, project, repo } => ado_digest(org, project, repo, OsKeyStore::with_account(AZURE).get().ok().flatten().filter(|t| !t.is_empty())),
+        Remote::Github { host, owner, repo } => github_digest(host, owner, repo, token_of(&github_account(host))),
+        Remote::Ado { org, project, repo } => ado_digest(org, project, repo, token_of(AZURE)),
     }
+}
+
+/// One token per GitHub address, so a token never travels to a different one.
+fn github_account(host: &str) -> String {
+    if host == "github.com" { GITHUB.to_string() } else { format!("{GITHUB}@{host}") }
+}
+
+fn token_of(account: &str) -> Option<String> {
+    OsKeyStore::with_account(account).get().ok().flatten().filter(|t| !t.is_empty())
 }
 
 // ---- tokens ----------------------------------------------------------------------------------------------------
 
 #[derive(Clone, Serialize, Deserialize, PartialEq, Debug, TS)]
 #[ts(export)]
+pub struct EnterpriseToken {
+    /// A GitHub Enterprise Cloud address such as `acme.ghe.com`.
+    pub host: String,
+    pub saved: bool,
+}
+
+#[derive(Clone, Serialize, Deserialize, PartialEq, Debug, TS)]
+#[ts(export)]
 pub struct HostingStatus {
-    /// A GitHub token is saved.
+    /// A GitHub.com token is saved.
     pub github: bool,
     /// An Azure DevOps token is saved.
     pub azure_devops: bool,
+    /// For each GitHub Enterprise Cloud address asked about: is a token saved.
+    pub enterprise: Vec<EnterpriseToken>,
 }
 
-fn status() -> HostingStatus {
-    let has = |a: &str| OsKeyStore::with_account(a).get().ok().flatten().is_some_and(|t| !t.is_empty());
-    HostingStatus { github: has(GITHUB), azure_devops: has(AZURE) }
+fn status(enterprise: &[String]) -> HostingStatus {
+    HostingStatus {
+        github: token_of(GITHUB).is_some(),
+        azure_devops: token_of(AZURE).is_some(),
+        enterprise: enterprise.iter().filter(|h| valid_github_host(h) && h.as_str() != "github.com").map(|h| EnterpriseToken { host: h.clone(), saved: token_of(&github_account(h)).is_some() }).collect(),
+    }
 }
 
+/// Which tokens are saved. `enterprise` lists the GitHub Enterprise Cloud addresses the window knows about.
 #[tauri::command]
-pub fn hosting_status() -> HostingStatus {
-    status()
+pub fn hosting_status(enterprise: Vec<String>) -> HostingStatus {
+    status(&enterprise)
 }
 
-/// Saves a token for `github` or `ado` in the system's secure store. A GitHub token is checked first; a wrong one is never saved.
+/// Where a token goes: `github`, `ado`, or `github:<company>.ghe.com`. Anything else is refused.
+fn account_of(host: &str) -> Result<(String, Option<String>), String> {
+    match host {
+        "github" => Ok((GITHUB.into(), Some("github.com".into()))),
+        "ado" => Ok((AZURE.into(), None)),
+        other => match other.strip_prefix("github:") {
+            Some(h) if valid_github_host(&h.to_ascii_lowercase()) && h != "github.com" => Ok((github_account(&h.to_ascii_lowercase()), Some(h.to_ascii_lowercase()))),
+            _ => Err("choose github, ado, or a GitHub Enterprise address like company.ghe.com".into()),
+        },
+    }
+}
+
+/// Saves a token in the system's secure store. A GitHub token is checked first against its own address; a wrong one is never saved.
 #[tauri::command]
-pub async fn hosting_save_token(host: String, token: String) -> Result<HostingStatus, String> {
+pub async fn hosting_save_token(host: String, token: String, enterprise: Vec<String>) -> Result<HostingStatus, String> {
     let t = token.trim().to_string();
     if t.len() < 20 || t.len() > 500 || t.chars().any(|c| c.is_whitespace() || c.is_control()) {
         return Err("that does not look like an access token (it has no spaces and is at least 20 characters long)".into());
     }
+    let (account, gh_host) = account_of(&host)?;
     tauri::async_runtime::spawn_blocking(move || -> Result<HostingStatus, String> {
-        match host.as_str() {
-            "github" => {
-                let r = get("https://api.github.com/user", &gh_headers(&Some(t.clone()), "application/vnd.github+json"))?;
-                if r.status != 200 {
-                    return Err("GitHub rejected this token".into());
-                }
-                OsKeyStore::with_account(GITHUB).set(&t)?;
+        if let Some(h) = gh_host {
+            let r = get(&format!("{}/user", github_api(&h)), &gh_headers(&Some(t.clone()), "application/vnd.github+json"))?;
+            if r.status != 200 {
+                return Err(format!("{h} rejected this token"));
             }
-            "ado" => OsKeyStore::with_account(AZURE).set(&t)?, // checked on first use: it needs the organisation name
-            _ => return Err("choose github or ado".into()),
-        }
-        Ok(status())
+        } // Azure DevOps is checked on first use: it needs the organisation name
+        OsKeyStore::with_account(&account).set(&t)?;
+        Ok(status(&enterprise))
     })
     .await
     .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub fn hosting_remove_token(host: String) -> Result<HostingStatus, String> {
-    let account = match host.as_str() {
-        "github" => GITHUB,
-        "ado" => AZURE,
-        _ => return Err("choose github or ado".into()),
-    };
-    OsKeyStore::with_account(account).set("")?;
-    Ok(status())
+pub fn hosting_remove_token(host: String, enterprise: Vec<String>) -> Result<HostingStatus, String> {
+    let (account, _) = account_of(&host)?;
+    OsKeyStore::with_account(&account).set("")?;
+    Ok(status(&enterprise))
 }
 
 #[cfg(test)]
@@ -311,11 +359,18 @@ mod tests {
 
     #[test]
     fn addresses_of_both_services_are_understood() {
-        let gh = Some(Remote::Github { owner: "acme".into(), repo: "payslip-portal".into() });
+        let gh = Some(Remote::Github { host: "github.com".into(), owner: "acme".into(), repo: "payslip-portal".into() });
         assert_eq!(parse_remote("github:acme/payslip-portal"), Ok(gh.clone()));
         assert_eq!(parse_remote("https://github.com/acme/payslip-portal"), Ok(gh.clone()));
         assert_eq!(parse_remote("https://github.com/acme/payslip-portal.git"), Ok(gh.clone()));
         assert_eq!(parse_remote("https://github.com/acme/payslip-portal/tree/main/docs?x=1"), Ok(gh));
+        let ghe = Some(Remote::Github { host: "acme.ghe.com".into(), owner: "hr".into(), repo: "payslips".into() });
+        assert_eq!(parse_remote("https://acme.ghe.com/hr/payslips"), Ok(ghe.clone()));
+        assert_eq!(parse_remote("github:acme.ghe.com/hr/payslips"), Ok(ghe.clone()));
+        assert_eq!(canonical(ghe.as_ref().unwrap()), "github:acme.ghe.com/hr/payslips");
+        assert_eq!(parse_remote(&canonical(ghe.as_ref().unwrap())), Ok(ghe));
+        assert_eq!(github_api("acme.ghe.com"), "https://api.acme.ghe.com");
+        assert_eq!(github_api("github.com"), "https://api.github.com");
         let ado = Some(Remote::Ado { org: "acme".into(), project: "HR Platform".into(), repo: "payslips".into() });
         assert_eq!(parse_remote("ado:acme/HR Platform/payslips"), Ok(ado.clone()));
         assert_eq!(parse_remote("https://dev.azure.com/acme/HR%20Platform/_git/payslips"), Ok(ado.clone()));
@@ -327,7 +382,7 @@ mod tests {
     fn a_local_folder_is_not_remote_and_odd_addresses_are_refused() {
         assert_eq!(parse_remote("/Users/you/code/payslips"), Ok(None));
         assert_eq!(parse_remote("C:\\code\\payslips"), Ok(None));
-        for bad in ["http://github.com/a/b", "https://evil.example/a/b", "git@github.com:a/b.git", "github:onlyowner", "github:a/b/../c", "ado:a/b", "https://dev.azure.com/a/b/c/d", "github:a b/c"] {
+        for bad in ["http://github.com/a/b", "https://evil.example/a/b", "git@github.com:a/b.git", "github:onlyowner", "github:a/b/../c", "ado:a/b", "https://dev.azure.com/a/b/c/d", "github:a b/c", "https://api.acme.ghe.com/hr/x", "https://acme.ghe.com.evil.example/a/b", "https://ghe.com/a/b", "github:evil.example/a/b", "https://acme.ghe.com/onlyowner"] {
             assert!(parse_remote(bad).is_err(), "{bad} should be refused");
         }
     }
@@ -365,6 +420,16 @@ mod tests {
         assert_eq!(d.docs, vec!["roles.md".to_string()]);
         assert_eq!(d.releases[0].name, "v1.1");
         assert!(!format!("{d:?}").contains("example.com"));
+    }
+
+    #[test]
+    fn every_github_address_has_its_own_token() {
+        assert_eq!(github_account("github.com"), "github-token");
+        assert_eq!(github_account("acme.ghe.com"), "github-token@acme.ghe.com");
+        assert!(account_of("github:evil.example").is_err());
+        assert!(account_of("github:github.com").is_err());
+        assert_eq!(account_of("github:acme.ghe.com").unwrap().1.as_deref(), Some("acme.ghe.com"));
+        assert!(valid_github_host("acme-hr.ghe.com") && !valid_github_host("ACME.ghe.com.x") && !valid_github_host("api.acme.ghe.com") && !valid_github_host(".ghe.com"));
     }
 
     #[test]
