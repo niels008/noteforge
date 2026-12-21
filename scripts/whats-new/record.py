@@ -564,8 +564,12 @@ def flame_unlock():
 
 def product_repos():
     """A product with two repositories: what is built, the suggestion, and the badge on an idea."""
-    start("/?mock#/product"); wait(.6)
-    run('S.products = await call("products_create", {name: "Payslip portal", about: "HR admins publish payslips and employees read them.", book: null}); S.products = await call("products_set_repos", {id: S.products.active, repos: ["/Users/you/code/payslip-portal", "/Users/you/code/payslip-mobile"]}); await call("po_start", {days: 30}).catch(() => {}); await reload(); location.hash = "#/today"; await new Promise(r => setTimeout(r, 300)); location.hash = "#/product"'); wait(3)
+    start("/?mock#/settings"); wait(.6)
+    # Settings > Products: a company GitHub address next to a local folder, each address with its own token
+    run('S.products = await call("products_create", {name: "Payslip portal", about: "HR admins publish payslips and employees read them.", book: null}); S.products = await call("products_set_repos", {id: S.products.active, repos: ["/Users/you/code/payslip-portal", "https://acme.ghe.com/hr/payslip-portal"]}); await reload()')
+    js('[...document.querySelectorAll("nav button")].find(b=>b.textContent.includes("Products"))?.click(); 1'); wait(.9)
+    js('[...document.querySelectorAll("div")].find(d=>d.textContent==="Code hosting access")?.scrollIntoView({block:"start"}); 1'); wait(.6); shot(3200)
+    run('S.products = await call("products_set_repos", {id: S.products.active, repos: ["/Users/you/code/payslip-portal", "/Users/you/code/payslip-mobile"]}); await call("po_start", {days: 30}).catch(() => {}); await reload(); location.hash = "#/today"; await new Promise(r => setTimeout(r, 300)); location.hash = "#/product"'); wait(3)
     js('document.querySelector("h3")?.scrollIntoView({block:"start"}); 1'); wait(.6); shot(2600)
     click_text("What it says it can do (5)", "summary"); wait(.5); shot(2400)
     click_text("Suggest what to build next", "button"); wait(1.2); shot(3000)
