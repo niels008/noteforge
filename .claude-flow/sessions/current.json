@@ -1,0 +1,12 @@
+{
+  "id": "session-1797839815022",
+  "startedAt": "2026-12-21T07:56:55.022Z",
+  "cwd": "/Users/nielsdebont/orca/noteforge",
+  "context": {},
+  "metrics": {
+    "edits": 0,
+    "commands": 0,
+    "tasks": 0,
+    "errors": 0
+  }
+}
