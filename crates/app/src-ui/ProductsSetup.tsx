@@ -5,7 +5,7 @@ import type { Product } from "./bindings/Product";
 import { call, toast } from "./ui";
 import { S, reload } from "./store";
 import { Button, Chip } from "./components/ui/button";
-import { RepoList } from "./ProductRepos";
+import { HostingCard, RepoList } from "./ProductRepos";
 import { Input } from "./components/ui/input";
 import { Checkbox } from "./components/ui/checkbox";
 import { Monogram } from "./ProductSwitcher";
@@ -129,6 +129,7 @@ export function ProductsSettings() {
   if (products.length === 0) return <p className="text-sm text-muted-foreground">No products yet. Use “New product…” in the product menu at the top, or open Product.</p>;
   return (
     <div className="flex flex-col gap-3">
+      <HostingCard />
       {products.map((p) => <ProductRow key={p.id + p.about + p.jira_projects.join() + p.confluence_spaces.join()} p={p} busy={saving === p.id} onSave={(about, jira, spaces) => { setSaving(p.id); void apply(() => call("products_update", { id: p.id, about, jiraProjects: jira, confluenceSpaces: spaces })); }} onDelete={() => void apply(() => call("products_delete", { id: p.id }))} />)}
     </div>
   );

@@ -51,6 +51,7 @@ const jira = { connected: false, site: "", email: "", jql: "assignee = currentUs
 type MockProduct = { id: string; name: string; about: string; color: string; book: string | null; tag: string | null; jira_projects: string[]; confluence_spaces: string[]; repos: string[] };
 const products: MockProduct[] = [];
 let activeProductId: string | null = null;
+const hosting = { github: false, azure_devops: false };
 const confluence = { spaces: [] as string[], share_claude: false, ideas: true };
 const poProduct = { name: "", about: "" };
 const confluenceState = (): Result<"confluence_status"> => ({ connected: jira.connected, ...confluence });
@@ -286,9 +287,13 @@ const handlers: Handlers = {
     const p = products.find((x) => x.id === id); if (p) { p.about = about; p.jira_projects = jiraProjects; p.confluence_spaces = confluenceSpaces; }
     return { products: products.map((x) => ({ ...x })), active: activeProductId };
   },
+  hosting_status: () => ({ ...hosting }),
+  hosting_save_token: ({ host, token }) => { if (token.trim().length < 20) throw "that does not look like an access token (it has no spaces and is at least 20 characters long)"; if (host === "github") hosting.github = true; else hosting.azure_devops = true; return { ...hosting }; },
+  hosting_remove_token: ({ host }) => { if (host === "github") hosting.github = false; else hosting.azure_devops = false; return { ...hosting }; },
   products_set_repos: ({ id, repos }) => {
     const p = products.find((x) => x.id === id);
-    for (const r of repos) if (!r.startsWith("/")) throw "that folder does not exist";
+    const canon = (r: string): string => { const m = /^(?:github:|https:\/\/github\.com\/)([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(r); if (m) return `github:${m[1]}/${m[2]}`; const a = /^https:\/\/(?:\w+@)?dev\.azure\.com\/([\w.-]+)\/([^/]+)\/_git\/([\w.-]+)/.exec(r); if (a) return `ado:${a[1]}/${decodeURIComponent(a[2]!)}/${a[3]}`; if (!r.startsWith("/")) throw "that folder does not exist"; return r; };
+    repos = repos.map(canon);
     if (p) p.repos = repos;
     return { products: products.map((x) => ({ ...x })), active: activeProductId };
   },

@@ -13,6 +13,7 @@ Only the latest release receives security fixes.
 - Notes, the planner and keys stay on your computer; keys live in the operating system keychain.
 - The notes database and vault files are encrypted at rest; backups (`.nfbackup`) are encrypted with their own recovery key.
 - Network access is limited to the services you switch on (AI provider, calendar, Jira, Confluence, sync), over TLS.
+- Optional read-only tokens for GitHub and Azure DevOps (to read a product's repositories) live in the system keychain and are only sent to `api.github.com` and `dev.azure.com`, over https, without redirects. Create them with the smallest scope: Contents read-only on GitHub, Code read on Azure DevOps.
 - The MCP server is off by default, needs a token, and is read-only unless you allow writes.
 
 See the privacy table in the [README](README.md) for details.

@@ -201,6 +201,11 @@ fn day(ms: i64) -> String {
 
 /// Reads one repository. A folder that cannot be read gives a digest with `error` set, so one bad path never hides the others.
 pub fn digest(path: &str) -> RepoDigest {
+    match crate::hosting::parse_remote(path) {
+        Ok(Some(remote)) => return crate::hosting::digest_remote(&remote),
+        Err(e) => return RepoDigest { path: path.trim().to_string(), name: path.trim().to_string(), error: Some(e), ..Default::default() },
+        Ok(None) => {}
+    }
     let repo = match check_repo(path) {
         Ok(r) => r,
         Err(e) => return RepoDigest { path: path.trim().to_string(), name: Path::new(path.trim()).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), error: Some(e), ..Default::default() },
@@ -296,7 +301,10 @@ pub fn products_set_repos(p: ProductsShared, id: String, repos: Vec<String>) -> 
     }
     let mut clean: Vec<String> = Vec::new();
     for r in repos.iter().filter(|r| !r.trim().is_empty()) {
-        let canon = check_repo(r)?.to_string_lossy().into_owned();
+        let canon = match crate::hosting::parse_remote(r)? {
+            Some(remote) => crate::hosting::canonical(&remote), // a repository on GitHub or Azure DevOps: read with your token when it is used
+            None => check_repo(r)?.to_string_lossy().into_owned(),
+        };
         if !clean.contains(&canon) {
             clean.push(canon);
         }

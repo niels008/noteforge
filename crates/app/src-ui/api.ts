@@ -15,6 +15,7 @@ import type { BriefStatus } from "./bindings/BriefStatus";
 import type { PoStatus } from "./bindings/PoStatus";
 import type { PoNext } from "./bindings/PoNext";
 import type { RepoDigest } from "./bindings/RepoDigest";
+import type { HostingStatus } from "./bindings/HostingStatus";
 import type { AskStatus } from "./bindings/AskStatus";
 import type { AskTurn } from "./bindings/AskTurn";
 import type { EventInput } from "./bindings/EventInput";
@@ -166,6 +167,9 @@ export interface Commands {
   products_assign: Cmd<{ ids: string[]; id: string; moveNotes: boolean }, number>;
   products_update: Cmd<{ id: string; about: string; jiraProjects: string[]; confluenceSpaces: string[] }, ProductsStatus>;
   products_set_repos: Cmd<{ id: string; repos: string[] }, ProductsStatus>;
+  hosting_status: Cmd<{}, HostingStatus>;
+  hosting_save_token: Cmd<{ host: string; token: string }, HostingStatus>;
+  hosting_remove_token: Cmd<{ host: string }, HostingStatus>;
   repos_digest: Cmd<{ id: string }, RepoDigest[]>;
   repos_suggest: Cmd<{ id: string }, PoNext[]>;
   products_rename: Cmd<{ id: string; name: string }, ProductsStatus>;

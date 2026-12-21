@@ -60,7 +60,7 @@ For product owners. Everything below runs on your computer; Jira and Confluence 
 
 **Find ideas with proof.** The Product page finds feature ideas in your calls, customer emails and Confluence pages and checks them against your Jira list. Each idea shows every quote with who said it and when, how many different customers asked, which segments, and whether it is rising.
 
-**See what is already built.** Point a product at the folders where its git repositories are cloned (Settings > Products). The Product page then shows what each repository says it does (README and changelog), its recent changes and releases, marks ideas that look built already, and can ask the model on this computer what to build next. It is read-only and local: only git queries and a few documentation files are read, never source code, authors or passwords.
+**See what is already built.** Point a product at the folders where its git repositories are cloned (Settings > Products). The Product page then shows what each repository says it does (README and changelog), its recent changes and releases, marks ideas that look built already, and can ask the model on this computer what to build next. Repositories can be local clones or live on GitHub or Azure DevOps (with a read-only token you create; it stays in your computer's secure store). It is read-only: only commit subjects and a few documentation files are read, never source code, authors or passwords.
 
 <p align="center"><img src="docs/images/product.png" alt="The Product page with feature ideas" width="820"></p>
 

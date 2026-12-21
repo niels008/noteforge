@@ -511,7 +511,15 @@ Dioxus/Leptos code, so they are not used directly: this app's window is React 19
 - **Looks built:** when Find ideas runs, an idea whose title shares at least two words (covering most of the title) with a README or changelog line, or else with a recent commit subject, gets a green "Looks built" badge naming the repository. This is plain word matching, done on this computer.
 - **Suggest what to build next:** the model on this computer compares what the repositories do with the open customer requests of the last Find ideas run (ideas not built, not matching a Jira issue, not done or rejected) and lists up to five that look missing.
 
-What is read: `git rev-parse`, `git log` (subjects only), `git rev-list`, `git for-each-ref`, and the README, changelog and `docs/` file names. Never read: source files, other files, commit authors or e-mail addresses. Never done: fetch, pull, push, checkout, or anything that changes the repository or needs a password or network. Files larger than 96 KB and links that point outside the repository are skipped.
+**GitHub and Azure DevOps.** A repository can also be given as `github:owner/repo` or by pasting its address (github.com, or dev.azure.com `…/_git/…`; a clone address with the organisation in front works too). Then Noteforge reads it over the service's web API instead of a folder:
+
+- *Token:* Settings > Products > Code hosting access. Create a token that can only read: on GitHub a **fine-grained token** limited to the repositories you need with *Contents: Read-only*; on Azure DevOps a token with only the **Code: Read** scope, with a short expiry. The token is checked (GitHub) and kept in the system's secure store, one item per service. It is never written to a file or a log and cannot be shown again, only removed. A public GitHub repository works without a token.
+- *Network:* only `api.github.com` and `dev.azure.com`, always https, no redirects, GET requests only, so the token cannot go anywhere else. Only the repository name and the questions below are sent; nothing from your notes, meetings or customers.
+- *What is asked:* the repository, the commits of the last 90 days (subject lines only; authors and e-mail addresses in the answer are ignored), the README, the changelog, the names in `docs/`, and the newest releases (GitHub) or tags (Azure DevOps).
+- *Commits in 90 days* is capped at 100 for remote repositories.
+- A wrong or too-narrow token shows a clear message on the repository's row; the other repositories still load.
+
+What is read from a local folder: `git rev-parse`, `git log` (subjects only), `git rev-list`, `git for-each-ref`, and the README, changelog and `docs/` file names. Never read: source files, other files, commit authors or e-mail addresses. Never done for a local folder: fetch, pull, push, checkout, or anything that changes the repository or needs a password or network. Files larger than 96 KB and links that point outside the repository are skipped.
 
 ## Research proof (Product)
 

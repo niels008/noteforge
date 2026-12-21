@@ -7,7 +7,7 @@ When a feature is added, add a scenario to `scripts/whats-new/record.py`, record
 ## 2026-12-21
 
 ### See what is already built in your git repositories
-Add the folders where a product's repositories are cloned (Settings > Products). The Product page shows what each repository says it does, its recent changes and releases, marks ideas that look built already, and can suggest what to build next. Read-only and local: no password, no source code, no authors.
+Add the folders where a product's repositories are cloned, or repositories on GitHub and Azure DevOps (Settings > Products, with a read-only token that stays in your secure store). The Product page shows what each repository says it does, its recent changes and releases, marks ideas that look built already, and can suggest what to build next. Read-only and local: no password, no source code, no authors.
 
 ![Repositories on the Product page](product-repos.gif)
 

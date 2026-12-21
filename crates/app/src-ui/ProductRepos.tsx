@@ -2,6 +2,7 @@
 // Read-only and local: Noteforge only runs git queries and reads the README, the changelog and the file names in docs/.
 
 import { useEffect, useState } from "react";
+import type { HostingStatus } from "./bindings/HostingStatus";
 import type { PoNext } from "./bindings/PoNext";
 import type { RepoDigest } from "./bindings/RepoDigest";
 import { go } from "./nav";
@@ -29,7 +30,7 @@ export function RepoList({ id, repos, onChange }: { id: string; repos: string[];
   return (
     <div className="flex flex-col gap-1.5">
       <div className="text-sm font-medium">Code repositories</div>
-      <p className="text-xs text-muted-foreground">Folders on this computer where the product's git repositories are cloned. Noteforge only reads them (git history, README, changelog and the file names in docs/), needs no password and never changes them.</p>
+      <p className="text-xs text-muted-foreground">Folders on this computer where the product's git repositories are cloned (nothing else needed), or repositories on GitHub (github:owner/repo) and Azure DevOps (paste the address of the repository). Noteforge only reads them: commit subjects, README, changelog and the file names in docs/. It never changes a repository.</p>
       {repos.map((r) => (
         <div key={r} className="flex items-center gap-2 text-sm">
           <Icon name="folder" className="size-4 text-muted-foreground" /><span className="grow truncate" title={r}>{r}</span>
@@ -37,9 +38,47 @@ export function RepoList({ id, repos, onChange }: { id: string; repos: string[];
         </div>
       ))}
       <div className="flex gap-2">
-        <Input aria-label="Folder of a git repository" placeholder="/Users/you/code/payslip-portal" value={path} onChange={(e) => setPath(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && path.trim()) void save([...repos, path.trim()]); }} />
+        <Input aria-label="Folder of a git repository" placeholder="/Users/you/code/app, github:owner/repo, or an Azure DevOps repo address" value={path} onChange={(e) => setPath(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && path.trim()) void save([...repos, path.trim()]); }} />
         <Button variant="outline" disabled={busy || !path.trim()} onClick={() => void save([...repos, path.trim()])}>Add</Button>
       </div>
+    </div>
+  );
+}
+
+
+/** Settings > Products: the read-only access tokens for GitHub and Azure DevOps. Kept in the system's secure store, never shown again. */
+export function HostingCard() {
+  const [st, setSt] = useState<HostingStatus | null>(null);
+  useEffect(() => { void call("hosting_status").then(setSt).catch(() => {}); }, []);
+  return (
+    <div className="flex flex-col gap-3 rounded-xl border border-border p-4">
+      <div className="font-semibold">Code hosting access</div>
+      <p className="text-xs text-muted-foreground">Only needed for repositories on GitHub or Azure DevOps (a public GitHub repository works without). Create a token that can only read: on GitHub a fine-grained token limited to the repositories you need with Contents: Read-only; on Azure DevOps a token with only the Code: Read scope. Noteforge keeps it in your computer's secure store and sends it only to github.com or dev.azure.com.</p>
+      <TokenRow host="github" label="GitHub" saved={st?.github ?? false} onStatus={setSt} />
+      <TokenRow host="ado" label="Azure DevOps" saved={st?.azure_devops ?? false} onStatus={setSt} />
+    </div>
+  );
+}
+
+function TokenRow({ host, label, saved, onStatus }: { host: "github" | "ado"; label: string; saved: boolean; onStatus: (s: HostingStatus) => void }) {
+  const [token, setToken] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function save() {
+    setBusy(true);
+    try { onStatus(await call("hosting_save_token", { host, token })); setToken(""); toast(`${label} token saved`); } catch (e) { toast(String(e), true); } finally { setBusy(false); }
+  }
+  async function remove() {
+    setBusy(true);
+    try { onStatus(await call("hosting_remove_token", { host })); toast(`${label} token removed`); } catch (e) { toast(String(e), true); } finally { setBusy(false); }
+  }
+  return (
+    <div className="flex items-center gap-2 text-sm">
+      <span className="w-28 shrink-0 font-medium">{label}</span>
+      {saved ? (
+        <><span className="grow text-muted-foreground">A token is saved</span><Button variant="outline" size="sm" disabled={busy} onClick={() => void remove()}>Remove token</Button></>
+      ) : (
+        <><Input type="password" autoComplete="off" spellCheck={false} aria-label={`${label} access token`} placeholder="Paste a read-only token" value={token} onChange={(e) => setToken(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && token.trim()) void save(); }} /><Button variant="outline" disabled={busy || !token.trim()} onClick={() => void save()}>Save</Button></>
+      )}
     </div>
   );
 }
