@@ -89,7 +89,7 @@ jobs:
         run: cargo install tauri-cli --version "^2" --locked
       - run: npm ci
         working-directory: crates/app
-      - uses: tauri-apps/tauri-action@v0
+      - uses: tauri-apps/tauri-action@v1
         id: tauri
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
