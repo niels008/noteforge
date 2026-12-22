@@ -87,6 +87,8 @@ pub struct MeetStatus {
     pub ram_gb: u32,
     /// "idle", "starting", "recording", "transcribing" or "summarizing".
     pub phase: String,
+    /// While recording: paused. The microphone is released and the clock stands still.
+    pub paused: bool,
     #[ts(type = "number")]
     pub elapsed_ms: u64,
     pub level: f32,
@@ -97,9 +99,20 @@ pub struct MeetStatus {
     pub error: Option<String>,
 }
 
+impl Active {
+    /// How long has been recorded: the time since the start without the paused stretches.
+    fn recorded_ms(&self) -> u64 {
+        let paused = self.paused_for + self.paused_at.map(|t| t.elapsed()).unwrap_or_default();
+        self.started.elapsed().saturating_sub(paused).as_millis() as u64
+    }
+}
+
 struct Active {
     meeting: Meeting,
     started: std::time::Instant,
+    /// Since when it is paused, and how long it was paused before; neither counts as recording time.
+    paused_at: Option<std::time::Instant>,
+    paused_for: std::time::Duration,
     started_label: String,
     audio: Option<PathBuf>,
 }
@@ -186,8 +199,9 @@ impl MeetState {
         let rec_llm = models::recommended_llm(ram).id;
         let dir = self.models_dir();
         let phase = self.phase.lock().unwrap().to_string();
+        let paused = self.active.lock().unwrap().as_ref().is_some_and(|a| a.paused_at.is_some());
         let elapsed_ms = match self.active.lock().unwrap().as_ref() {
-            Some(a) if phase == "recording" => a.started.elapsed().as_millis() as u64,
+            Some(a) if phase == "recording" => a.recorded_ms(),
             _ => *self.elapsed_ms.lock().unwrap(),
         };
         MeetStatus {
@@ -207,6 +221,7 @@ impl MeetState {
             settings,
             ram_gb: ram as u32,
             phase,
+            paused,
             elapsed_ms,
             level: *self.level.lock().unwrap(),
             lines: self.lines.lock().unwrap().iter().map(|l| MeetLine { start_ms: l.start_ms, text: l.text.clone(), speaker: l.speaker.clone() }).collect(),
@@ -397,7 +412,7 @@ pub async fn meet_start(app: tauri::AppHandle, s: State<'_, MeetState>, started_
             }
         });
         let meeting = Meeting::start_mic(Box::new(asr), Config { language: settings.language.clone(), audio_path: audio.clone(), system_audio: settings.system_audio, vocabulary: terms.clone() }, events).map_err(|e| mic_hint(&e))?;
-        Ok(Active { meeting, started: std::time::Instant::now(), started_label, audio })
+        Ok(Active { meeting, started: std::time::Instant::now(), paused_at: None, paused_for: std::time::Duration::ZERO, started_label, audio })
     })
     .await
     .map_err(|e| e.to_string())?;
@@ -424,11 +439,42 @@ fn mic_hint(e: &str) -> String {
     }
 }
 
+/// Pauses the recording: the microphone is released and nothing is heard or kept until it is resumed.
+#[tauri::command]
+pub async fn meet_pause(app: tauri::AppHandle, s: State<'_, MeetState>) -> Result<MeetStatus, String> {
+    {
+        let mut guard = s.active.lock().unwrap();
+        let a = guard.as_mut().ok_or("no meeting is being recorded")?;
+        if a.paused_at.is_none() {
+            a.meeting.pause();
+            a.paused_at = Some(std::time::Instant::now());
+        }
+    }
+    changed(&app);
+    Ok(s.status())
+}
+
+/// Carries on recording after a pause.
+#[tauri::command]
+pub async fn meet_resume(app: tauri::AppHandle, s: State<'_, MeetState>) -> Result<MeetStatus, String> {
+    {
+        let mut guard = s.active.lock().unwrap();
+        let a = guard.as_mut().ok_or("no meeting is being recorded")?;
+        if let Some(since) = a.paused_at {
+            a.meeting.resume().map_err(|e| mic_hint(&e))?; // stays paused if the microphone cannot be opened
+            a.paused_for += since.elapsed();
+            a.paused_at = None;
+        }
+    }
+    changed(&app);
+    Ok(s.status())
+}
+
 /// Stops, transcribes what is left, writes the summary (if a summary model is installed) and saves a note.
 #[tauri::command]
 pub async fn meet_stop(app: tauri::AppHandle, s: State<'_, MeetState>, title: String, notes: String) -> Result<NoteView, String> {
     let active = s.active.lock().unwrap().take().ok_or("no meeting is being recorded")?;
-    *s.elapsed_ms.lock().unwrap() = active.started.elapsed().as_millis() as u64;
+    *s.elapsed_ms.lock().unwrap() = active.recorded_ms();
     s.set_phase("transcribing");
     changed(&app);
     let (label, audio) = (active.started_label.clone(), active.audio.clone());

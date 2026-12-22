@@ -91,6 +91,10 @@ function Widget() {
       setDone({ id: n.id, title: n.title });
     } catch { /* call() showed why */ } finally { setBusy(false); }
   };
+  const pauseOrResume = async () => {
+    setBusy(true);
+    try { await call(st?.paused ? "meet_resume" : "meet_pause"); await poll(); } catch { /* call() showed why */ } finally { setBusy(false); }
+  };
   // A picture of the screen (for example a shared slide) goes into your notes. It needs the Screen Recording permission.
   const snapshot = async () => {
     setBusy(true);
@@ -108,7 +112,7 @@ function Widget() {
         <div className="min-w-0 grow" data-tauri-drag-region>
           <div className="truncate text-sm font-semibold" data-tauri-drag-region>{view === "done" ? "Meeting saved" : title.current || (view === "prompt" ? "A call started" : "Meeting")}</div>
           {view === "prompt" && <div className="truncate text-xs text-muted-foreground" data-tauri-drag-region>{prompt?.customer ? `Looks like a call with ${prompt.customer}` : prompt?.kind === "event" ? "Has started" : "Your microphone is in use"}</div>}
-          {recording && <div className="flex items-center gap-2 text-xs text-muted-foreground" data-tauri-drag-region><span className="size-2 animate-pulse rounded-full bg-destructive" /><span className="tabular-nums">{clock(Number(st?.elapsed_ms ?? 0))}</span><Bars level={st?.level ?? 0} />{speaker && <span className="rounded-full bg-muted px-2 py-0.5 text-foreground" aria-live="polite">{speakerLabel(speaker)}</span>}</div>}
+          {recording && <div className="flex items-center gap-2 text-xs text-muted-foreground" data-tauri-drag-region><span className={"size-2 rounded-full " + (st?.paused ? "bg-muted-foreground" : "animate-pulse bg-destructive")} /><span className="tabular-nums">{clock(Number(st?.elapsed_ms ?? 0))}</span>{st?.paused ? <span>Paused</span> : <Bars level={st?.level ?? 0} />}{speaker && <span className="rounded-full bg-muted px-2 py-0.5 text-foreground" aria-live="polite">{speakerLabel(speaker)}</span>}</div>}
           {working && <div className="text-xs text-muted-foreground">{phase === "transcribing" ? "Transcribing…" : "Writing the summary…"}</div>}
         </div>
         {(view === "prompt" || view === "done") && <Button variant="ghost" size="icon" className="size-7" aria-label="Close" onClick={view === "prompt" ? dismiss : close}><Icon name="x" className="size-4" /></Button>}
@@ -133,6 +137,7 @@ function Widget() {
               <Button size="sm" variant="ghost" title="Open Noteforge" aria-label="Open Noteforge" onClick={() => openApp(null)}>Open</Button>
               <Button size="sm" variant="ghost" disabled={busy} title="Add a picture of your screen to the notes" onClick={() => void snapshot()}><Icon name="image" className="size-3.5" />Snapshot</Button>
             </div>
+            <Button size="sm" disabled={busy || phase === "starting"} onClick={() => void pauseOrResume()}><Icon name={st?.paused ? "play" : "pause"} className="size-3.5" />{st?.paused ? "Resume" : "Pause"}</Button>
             <Button size="sm" variant="destructive" disabled={busy || phase === "starting"} onClick={() => void stop()}><Icon name="x" className="size-3.5" />Stop and save</Button>
           </div>
         </>

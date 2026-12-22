@@ -180,6 +180,7 @@ sequenceDiagram
   M->>A: audio chunks
   A-->>M: transcript lines (Me / Them)
   U->>M: notes, snapshots (screen capture as image)
+  U->>Wd: Pause / Resume (releases the microphone; the clock stands still)
   U->>Wd: Stop and save
   M->>L: summarize transcript
   L-->>M: summary, action items

@@ -222,6 +222,8 @@ export interface Commands {
   jira_set_create_project: Cmd<{ key: string }, JiraStatus>;
   jira_create_story: Cmd<{ summary: string; description: string; project: string | null }, JiraCreated>;
   jira_issue: Cmd<{ url: string }, JiraCard>;
+  meet_pause: Cmd<{}, MeetStatus>;
+  meet_resume: Cmd<{}, MeetStatus>;
   meet_stop: Cmd<{ title: string; notes: string }, NoteView>;
   meet_discard: Cmd<{}, void>;
   meet_regenerate: Cmd<{ id: string }, NoteView>;

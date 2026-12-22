@@ -87,7 +87,7 @@ const sync = { enabled: false, name: "My Mac", offer: false, devices: [] as { id
 const perms = { microphone: "undetermined", onboarded: !location.search.includes("onboard"), platform: "macos" };
 
 // ---- meetings (simulated: no microphone or models in the browser) ----
-const meet = { phase: "idle", startedAt: 0, installed: new Set<string>(["whisper-small-q5_1", "gemma-4-e4b"]), settings: { language: "auto", keep_audio: false, vocabulary: "", system_audio: false, audio_days: 0, asr: "whisper-small-q5_1", llm: "gemma-4-e4b" }, download: null as { id: string; done: number; total: number; error: string | null } | null, lines: [] as { start_ms: number; text: string; speaker: string }[] };
+const meet = { phase: "idle", startedAt: 0, pausedAt: 0, pausedFor: 0, installed: new Set<string>(["whisper-small-q5_1", "gemma-4-e4b"]), settings: { language: "auto", keep_audio: false, vocabulary: "", system_audio: false, audio_days: 0, asr: "whisper-small-q5_1", llm: "gemma-4-e4b" }, download: null as { id: string; done: number; total: number; error: string | null } | null, lines: [] as { start_ms: number; text: string; speaker: string }[] };
 const MEET_MODELS = [
   { id: "whisper-small-q5_1", name: "Whisper small", kind: "speech", bytes: 190_085_487, license: "MIT" },
   { id: "whisper-large-v3-turbo-q5_0", name: "Whisper large v3 turbo (most accurate)", kind: "speech", bytes: 574_041_195, license: "MIT" },
@@ -98,10 +98,10 @@ const MEET_MODELS = [
 ];
 const SPOKEN = ["Welcome everyone, today we plan the payroll migration.", "Testing is ninety percent done, two blocking bugs remain.", "We decide to go live on the first of April if the bugs are fixed."];
 const meetState = (): Result<"meet_status"> => {
-  const elapsed = meet.phase === "recording" ? Date.now() - meet.startedAt : 0;
+  const elapsed = meet.phase === "recording" ? (meet.pausedAt || Date.now()) - meet.startedAt - meet.pausedFor : 0;
   if (meet.download) { meet.download.done = Math.min(meet.download.total, meet.download.done + meet.download.total / 8); if (meet.download.done >= meet.download.total && !meet.download.error) { meet.installed.add(meet.download.id); meet.download = null; } }
   if (meet.phase === "recording") meet.lines = SPOKEN.slice(0, Math.floor(elapsed / 3000)).map((text, i) => ({ start_ms: i * 3000, text, speaker: meet.settings.system_audio ? (i % 2 ? "Me" : "Them") : "" }));
-  return { settings: meet.settings, models: MEET_MODELS.map((m) => ({ ...m, installed: meet.installed.has(m.id), selected: m.id === meet.settings.asr || m.id === meet.settings.llm, recommended: m.id === "whisper-large-v3-turbo-q5_0" || m.id === "gemma-4-e4b" })), ram_gb: 24, phase: meet.phase, elapsed_ms: elapsed, level: meet.phase === "recording" ? 0.2 + Math.random() * 0.5 : 0, lines: meet.lines, summary: "", download: meet.download, error: null };
+  return { settings: meet.settings, models: MEET_MODELS.map((m) => ({ ...m, installed: meet.installed.has(m.id), selected: m.id === meet.settings.asr || m.id === meet.settings.llm, recommended: m.id === "whisper-large-v3-turbo-q5_0" || m.id === "gemma-4-e4b" })), ram_gb: 24, phase: meet.phase, paused: meet.pausedAt > 0, elapsed_ms: elapsed, level: meet.phase === "recording" && !meet.pausedAt ? 0.2 + Math.random() * 0.5 : 0, lines: meet.lines, summary: "", download: meet.download, error: null };
 };
 const syncState = (): Result<"sync_status"> => ({
   available: true, enabled: sync.enabled, listening: sync.enabled ? 47900 : null, name: sync.name, devices: sync.devices, error: null,
@@ -429,7 +429,9 @@ const handlers: Handlers = {
   widget_resize: () => {},
   widget_hide: () => {},
   widget_open: () => {},
-  meet_start: () => { meet.phase = "recording"; meet.startedAt = Date.now(); meet.lines = []; return meetState(); },
+  meet_pause: () => { if (!meet.pausedAt) meet.pausedAt = Date.now(); return meetState(); },
+  meet_resume: () => { if (meet.pausedAt) { meet.pausedFor += Date.now() - meet.pausedAt; meet.pausedAt = 0; } return meetState(); },
+  meet_start: () => { meet.phase = "recording"; meet.startedAt = Date.now(); meet.pausedAt = 0; meet.pausedFor = 0; meet.lines = []; return meetState(); },
   meet_regenerate: ({ id }) => { const n = notes.find((x) => x.id === id) ?? missing("note"); n.body = n.body.replace(/## Summary[\s\S]*?(?=## )/, "## Summary\nRewritten from the current transcript.\n\n"); return view(n); },
   meet_discard: () => { meet.phase = "idle"; meet.lines = []; },
   meet_stop: ({ title, notes: mine }) => {

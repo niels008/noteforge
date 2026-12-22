@@ -8,7 +8,11 @@ export type MeetStatus = { settings: MeetSettings, models: Array<MeetModel>, ram
 /**
  * "idle", "starting", "recording", "transcribing" or "summarizing".
  */
-phase: string, elapsed_ms: number, level: number, lines: Array<MeetLine>, 
+phase: string, 
+/**
+ * While recording: paused. The microphone is released and the clock stands still.
+ */
+paused: boolean, elapsed_ms: number, level: number, lines: Array<MeetLine>, 
 /**
  * The summary as far as it has been written.
  */

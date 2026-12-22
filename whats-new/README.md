@@ -4,6 +4,13 @@ Short GIFs of what was added, newest first. They are recorded from the app's **p
 
 When a feature is added, add a scenario to `scripts/whats-new/record.py`, record it, and put it at the top of this list with its date.
 
+## 2026-12-22
+
+### Pause a recording
+Press **Pause** in the Meetings page or the small meeting window to stop for a moment, for example for a private word. The microphone (and the call's audio) is released, the clock stands still, nothing is heard or kept, and what was said before is transcribed straight away. **Resume** carries on in the same note; the paused time is not part of the transcript's timeline.
+
+![Pausing a recording](pause-recording.gif)
+
 ## 2026-12-21
 
 ### Updates with one click

@@ -148,6 +148,7 @@ export function MeetingsPage() {
     if (n) { setTitle(""); setNotes(""); toast("Meeting saved as a note."); go({ page: "notes" }); openItem("note", n.id); void loadRecent(); }
   };
   const regenerate = async (id: string) => { const n = await run(() => call("meet_regenerate", { id })); if (n) { toast("Summary written again."); void loadRecent(); } };
+  const pauseOrResume = async () => { const s = await run(() => call(st.paused ? "meet_resume" : "meet_pause")); if (s) setSt(s); };
   const discard = async () => { setTitle(""); setNotes(""); await run(() => call("meet_discard")); void refresh(); };
 
   const recording = st.phase === "recording";
@@ -175,14 +176,14 @@ export function MeetingsPage() {
           {(recording || working || st.phase === "starting") && (
             <>
               <div className="flex items-center gap-3" role="status">
-                <span className={"inline-block size-3 rounded-full " + (recording ? "animate-pulse bg-red-600" : "bg-muted-foreground")} />
-                <b>{st.phase === "starting" ? "Starting…" : recording ? "Recording" : st.phase === "transcribing" ? "Finishing the transcript…" : "Writing the summary…"}</b>
+                <span className={"inline-block size-3 rounded-full " + (recording && !st.paused ? "animate-pulse bg-red-600" : "bg-muted-foreground")} />
+                <b>{st.phase === "starting" ? "Starting…" : recording ? (st.paused ? "Paused" : "Recording") : st.phase === "transcribing" ? "Finishing the transcript…" : "Writing the summary…"}</b>
                 <span className="tabular-nums text-muted-foreground">{clock(Number(st.elapsed_ms))}</span>
-                {recording && speakingNow(st.lines, Number(st.elapsed_ms)) && <span className="rounded-full bg-muted px-2 py-0.5 text-xs" aria-live="polite">{speakerLabel(speakingNow(st.lines, Number(st.elapsed_ms))!)}</span>}
-                {recording && <div className="h-2 w-28 overflow-hidden rounded bg-muted" aria-hidden><div className="h-full bg-green-600 transition-[width]" style={{ width: `${Math.round(st.level * 100)}%` }} /></div>}
+                {recording && !st.paused && speakingNow(st.lines, Number(st.elapsed_ms)) && <span className="rounded-full bg-muted px-2 py-0.5 text-xs" aria-live="polite">{speakerLabel(speakingNow(st.lines, Number(st.elapsed_ms))!)}</span>}
+                {recording && !st.paused && <div className="h-2 w-28 overflow-hidden rounded bg-muted" aria-hidden><div className="h-full bg-green-600 transition-[width]" style={{ width: `${Math.round(st.level * 100)}%` }} /></div>}
               </div>
               <div ref={feed} className="max-h-60 overflow-auto rounded-md border border-border bg-muted p-3 text-sm" aria-label="Live transcript" aria-live="polite">
-                {st.lines.length === 0 && <span className="text-muted-foreground">{recording ? "Listening… the first words appear after a few seconds of speech." : "…"}</span>}
+                {st.lines.length === 0 && <span className="text-muted-foreground">{recording && st.paused ? "Paused: nothing is heard or kept until you resume." : recording ? "Listening… the first words appear after a few seconds of speech." : "…"}</span>}
                 {st.lines.map((l, i) => <p key={i} className="mb-2 last:mb-0"><span className="mr-2 tabular-nums text-muted-foreground">{clock(Number(l.start_ms))}</span>{l.speaker && <b className="mr-1">{l.speaker}:</b>}{l.text}</p>)}
               </div>
               {st.phase === "summarizing" && <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-md border border-border p-3 text-sm">{st.summary || "…"}</pre>}
@@ -190,6 +191,7 @@ export function MeetingsPage() {
                 <>
                   <Textarea aria-label="My notes" rows={4} placeholder="Your own notes (added to the summary)" value={notes} onChange={(e) => setNotes(e.target.value)} />
                   <div className="flex flex-wrap gap-2">
+                    <Button disabled={busy || !recording} onClick={() => void pauseOrResume()}><Icon name={st.paused ? "play" : "pause"} />{st.paused ? "Resume" : "Pause"}</Button>
                     <Button variant="default" disabled={busy || !recording} onClick={() => void stop()}><Icon name="square" />Stop and save</Button>
                     <Button variant="destructive" disabled={busy || !recording} onClick={() => void discard()}>Discard</Button>
                   </div>

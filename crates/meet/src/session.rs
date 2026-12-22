@@ -119,10 +119,15 @@ pub struct Meeting {
     worker: Option<JoinHandle<Result<Transcript, String>>>,
     capture: Option<Capture>,
     system: Option<SystemCapture>,
+    /// The call's audio was being recorded, so resuming records it again.
+    want_system: bool,
+    paused: bool,
 }
 
 const MIC: u8 = 0;
 const SYSTEM: u8 = 1;
+/// Not audio: tells the worker to transcribe what is waiting now (a pause), so words before a pause are not glued to words after it.
+const FLUSH: u8 = 2;
 
 impl Meeting {
     pub fn new(asr: Box<dyn Transcribe>, cfg: Config, events: Arc<dyn Fn(Event) + Send + Sync>) -> Meeting {
@@ -164,6 +169,20 @@ impl Meeting {
             };
             loop {
                 match rx.recv_timeout(Duration::from_millis(100)) {
+                    Ok((FLUSH, _)) => {
+                        // a pause: everything recorded so far is transcribed now
+                        if cfg.system_audio {
+                            let rest = gate.finish_mic();
+                            for c in chunkers[MIC as usize].push(&rest) {
+                                handle(MIC, c, &mut lines, &mut langs, &mut errors);
+                            }
+                        }
+                        for source in [MIC, SYSTEM] {
+                            if let Some(c) = chunkers[source as usize].finish() {
+                                handle(source, c, &mut lines, &mut langs, &mut errors);
+                            }
+                        }
+                    }
                     Ok((source, samples)) => {
                         // the length of the recording is the microphone's (the call's audio only adds to it)
                         if source == MIC {
@@ -217,7 +236,7 @@ impl Meeting {
             let language = langs.into_iter().max_by_key(|(_, n)| *n).map(|(l, _)| l).unwrap_or_default();
             Ok(Transcript { lines, language, duration_ms: total * 1000 / RATE as u64 })
         });
-        Meeting { tx: Some(tx), worker: Some(worker), capture: None, system: None }
+        Meeting { tx: Some(tx), worker: Some(worker), capture: None, system: None, want_system: false, paused: false }
     }
 
     /// Records from the default microphone.
@@ -236,11 +255,55 @@ impl Meeting {
         }
         cfg.system_audio = system.is_some(); // labels Me and Them only make sense with both sides
         let mut m = Meeting::spawn(asr, cfg, events, tx.clone(), rx);
+        m.want_system = system.is_some();
         m.system = system;
         m.capture = Some(Capture::start(move |s| {
             let _ = tx.send((MIC, s.to_vec()));
         })?);
         Ok(m)
+    }
+
+    pub fn is_paused(&self) -> bool {
+        self.paused
+    }
+
+    /// Pauses: the microphone (and the call's audio) are released, so nothing is heard or kept until `resume`, and what was
+    /// said before the pause is transcribed now. The time of the paused stretch is not part of the recording.
+    pub fn pause(&mut self) {
+        if self.paused {
+            return;
+        }
+        if let Some(c) = self.capture.take() {
+            c.stop();
+        }
+        if let Some(c) = self.system.take() {
+            c.stop();
+        }
+        if let Some(tx) = &self.tx {
+            let _ = tx.send((FLUSH, Vec::new()));
+        }
+        self.paused = true;
+    }
+
+    /// Records again after a pause. If the microphone cannot be opened it stays paused and says why.
+    pub fn resume(&mut self) -> Result<(), String> {
+        if !self.paused {
+            return Ok(());
+        }
+        let tx = self.tx.clone().ok_or("the meeting has ended")?;
+        let txm = tx.clone();
+        self.capture = Some(Capture::start(move |s| {
+            let _ = txm.send((MIC, s.to_vec()));
+        })?);
+        if self.want_system {
+            // the call's audio is a bonus: if it does not come back, the microphone alone carries on
+            self.system = SystemCapture::start(move |s| {
+                let _ = tx.send((SYSTEM, s.to_vec()));
+            })
+            .ok();
+        }
+        self.paused = false;
+        Ok(())
     }
 
     pub fn feed(&self, samples: &[f32]) {
@@ -293,6 +356,27 @@ mod tests {
     }
     fn cfg() -> Config {
         Config { language: "auto".into(), audio_path: None, system_audio: false, vocabulary: vec![] }
+    }
+
+    #[test]
+    fn a_pause_transcribes_what_came_before_and_the_paused_time_is_not_counted() {
+        let seen: Arc<Mutex<Vec<Line>>> = Arc::default();
+        let s2 = seen.clone();
+        let mut m = Meeting::new(Box::new(Fake(0)), cfg(), Arc::new(move |e| if let Event::Line(l) = e { s2.lock().unwrap().push(l) }));
+        m.feed(&tone(3));
+        m.pause();
+        assert!(m.is_paused());
+        // the line before the pause arrives although the piece was shorter than a normal cut
+        for _ in 0..50 {
+            if !seen.lock().unwrap().is_empty() { break; }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert_eq!(seen.lock().unwrap().len(), 1);
+        m.feed(&tone(3)); // after the pause (the test feeds directly, there is no microphone)
+        let t = m.finish().unwrap();
+        assert_eq!(t.lines.len(), 2);
+        assert_eq!(t.lines[1].start_ms, 3000); // continues where the recording left off
+        assert_eq!(t.duration_ms, 6000);
     }
 
     #[test]
