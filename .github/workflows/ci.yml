@@ -60,7 +60,7 @@ jobs:
           - os: macos-latest   # Apple Silicon
             args: --target aarch64-apple-darwin
             target: aarch64-apple-darwin
-          - os: macos-13       # Intel
+          - os: macos-latest   # Intel (built on the Apple Silicon runner: GitHub retired its Intel runners)
             args: --target x86_64-apple-darwin
             target: x86_64-apple-darwin
           - os: ubuntu-22.04
