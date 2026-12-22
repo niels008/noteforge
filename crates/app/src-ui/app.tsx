@@ -22,6 +22,7 @@ import { initResize, showPane, syncPanes, togglePane } from "./resize";
 import { LockScreen } from "./LockScreen";
 import { TourHost } from "./Tour";
 import { UpdateHost } from "./Updates";
+import { applyHoliday } from "./holiday";
 import { DialogHost } from "./DialogHost";
 import { AskAboutHost } from "./AskAbout";
 import { CommandPalette, closePalette, openPalette, paletteOpen } from "./CommandPalette";
@@ -70,6 +71,7 @@ function setTheme(t: ThemeId) {
   if (nav.route.page === "settings") renderPage();
 }
 document.documentElement.dataset.theme = theme();
+applyHoliday();
 
 // ---- sidebar ------------------------------------------------------------------------------------
 

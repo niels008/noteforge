@@ -6,6 +6,11 @@ When a feature is added, add a scenario to `scripts/whats-new/record.py`, record
 
 ## 2026-12-22
 
+### A Santa hat for the holidays
+From 1 December to 6 January the flame logo wears a Santa hat (on the lock page and next to your vault name) and a little snow falls behind the lock page. It switches itself off after the holidays, and Settings > Appearance > Holiday look turns it off for good.
+
+![The holiday look](holiday-look.gif)
+
 ### Pause a recording
 Press **Pause** in the Meetings page or the small meeting window to stop for a moment, for example for a private word. The microphone (and the call's audio) is released, the clock stands still, nothing is heard or kept, and what was said before is transcribed straight away. **Resume** carries on in the same note; the paused time is not part of the transcript's timeline.
 

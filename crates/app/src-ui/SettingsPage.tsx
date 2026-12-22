@@ -7,6 +7,7 @@ import { S, reload } from "./store";
 import { motionReduced, setMotionReduced } from "./motion";
 import { startTour } from "./Tour";
 import { UpdateRow } from "./Updates";
+import { holidayEnabled, inSeason, setHolidayEnabled } from "./holiday";
 import { DEFAULT_ZOOM, getZoom, setZoom, stepZoom } from "./zoom";
 import { addExampleProducts, addExamples, hasExamples, removeExamples } from "./examples";
 import { call, toast } from "./ui";
@@ -123,6 +124,7 @@ export function AppearanceCard({ current, setCurrent, setTheme, tour = true }: {
           </div>
           <SizeCard />
           <MotionCard />
+          <HolidayCard />
           {tour && <TourRow />}
       {tour && <UpdateRow />}
     </>
@@ -151,6 +153,15 @@ function TourRow() {
   return (
     <SettingRow icon="sparkles" title="Take the tour" text="A one-minute walk through the main parts of Noteforge, the same one shown on first start.">
       <Button variant="outline" size="sm" onClick={startTour}>Start the tour</Button>
+    </SettingRow>
+  );
+}
+
+function HolidayCard() {
+  const [on, setOn] = useState(holidayEnabled());
+  return (
+    <SettingRow icon="sparkles" title="Holiday look" text={`A Santa hat on the logo and light snow on the lock page, from 1 December to 6 January${inSeason() ? " (it is that time of year now)" : ""}. Only decoration.`}>
+      <Switch aria-label="Holiday look" checked={on} onCheckedChange={(v) => { setHolidayEnabled(v); setOn(v); }} />
     </SettingRow>
   );
 }
