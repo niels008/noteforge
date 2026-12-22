@@ -115,7 +115,7 @@ jobs:
           cat checksums/*.txt || true
       # A signed statement from GitHub that these files were built by this workflow from this commit.
       # Verify a download with: gh attestation verify <file> --repo niels008/noteforge
-      - uses: actions/attest-build-provenance@v2
+      - uses: actions/attest-build-provenance@v4
         continue-on-error: true
         with:
           subject-path: |
